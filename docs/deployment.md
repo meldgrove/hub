@@ -1,0 +1,182 @@
+# Deployment
+
+For the person who runs the Hub on a Linux server, such as a VPS with Debian
+or Ubuntu: requirements, [setup](#setup), [deploys from main](#deploys-from-main),
+upgrades, backups and Sentry. Every environment variable is described in
+[Configuration](configuration.md).
+
+## Requirements
+
+- **A server with Debian 12 or later** (or a similar system with systemd and
+  apt, such as Ubuntu 24.04), with Docker Engine and its Compose plugin, and
+  a domain name that points at it.
+- **PostgreSQL 16 or later**: a database of its own, or the one
+  `compose.postgres.yaml` adds.
+- **Caddy** (or another reverse proxy on the server) that terminates HTTPS.
+- **An OpenID Connect provider** for sign-in whose groups decide the roles
+  and teams: Keycloak, or any provider that puts groups into the sign-in
+  ([Identity and access](identity-and-access.md)).
+
+## What runs
+
+Each [release](https://github.com/meldgrove/hub/releases) publishes the image
+`ghcr.io/meldgrove/hub` for linux/amd64 and linux/arm64, tagged with its
+version (`0.1.0`), its series (`0.1`; from 1.0.0 the major version, `1`) and
+`latest`. Every commit on `main` that passes CI is published as
+`sha-<commit>` and `main` (linux/amd64).
+
+| File                    | Contains                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `Dockerfile`            | The image. Its command (`all`, `web`, `worker`, `migrate`) picks the role.   |
+| `compose.yaml`          | A one-off `migrate`, the web app (`web`) and the `worker`.                   |
+| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own. |
+
+The image runs as an unprivileged user (uid 1000). `web` listens on port
+3000, published on `127.0.0.1:3000` for a reverse proxy on the same machine;
+`HUB_PORT` changes the host port.
+
+### One container
+
+Platforms that run a single image (no Compose) can use the command `all`
+with `RUN_MIGRATIONS=true`: the web app and the worker then share one
+process.
+
+## Setup
+
+On a server with Debian 12 or later, or a similar system such as Ubuntu,
+run the commands as root (`sudo -i`).
+
+1. **Docker:** install Docker Engine and the Compose plugin from Docker's
+   apt repository ([Debian](https://docs.docker.com/engine/install/debian/),
+   [Ubuntu](https://docs.docker.com/engine/install/ubuntu/)).
+2. **Get the files:** copy `compose.yaml`, `compose.postgres.yaml` (without a
+   database of its own) and `.env.example` into `/srv/hub`.
+3. **Register the app at the provider** with the redirect URL
+   `<APP_URL>/api/auth/callback/oidc` and the back-channel logout URL
+   `<APP_URL>/api/auth/backchannel-logout`
+   ([Identity and access](identity-and-access.md)).
+4. **Create `.env`** from `.env.example` (`cp .env.example .env`,
+   `chmod 600 .env`) and set production values: `HUB_VERSION` (the newest
+   release, such as `0.1.0`), `APP_URL`, `DATABASE_URL`, new secrets
+   (`openssl rand -base64 32` for `AUTH_SECRET` and `ENCRYPTION_KEY`), the
+   `OIDC_*` values, `DIRECTORY` and the groups, and an
+   address in `ADMIN_EMAILS`. Remove `NODE_ENV=development` and
+   `RUN_MIGRATIONS`. Without a database of its own, add
+   `COMPOSE_FILE=compose.yaml:compose.postgres.yaml`, a `POSTGRES_PASSWORD`
+   (`openssl rand -hex 32`) and
+   `DATABASE_URL=postgres://hub:<POSTGRES_PASSWORD>@postgres:5432/hub`.
+5. **Start:** `docker compose up -d --pull always`.
+6. **HTTPS:** point the domain's DNS at the server, install Caddy
+   (`apt install caddy`), and put this site into `/etc/caddy/Caddyfile`:
+
+   ```text
+   hub.example.org {
+   	reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+   Then `systemctl reload caddy`. Caddy gets the certificate itself. With
+   `HUB_PORT` set, use that port instead of 3000.
+
+7. Open `APP_URL` and sign in.
+
+## Deploys from main
+
+An organisation that runs the newest `main` (such as a pilot) can let GitHub
+Actions deploy each build: `.github/workflows/deploy.yml` builds the image
+after CI passes on `main`, pushes `sha-<commit>` and `main`, and, when the
+repository's GitHub environment `production` has the variable `DEPLOY_HOST`,
+connects to `deploy@<DEPLOY_HOST>` over SSH (secret `DEPLOY_SSH_KEY`,
+variable `DEPLOY_KNOWN_HOSTS`). It sends one JSON request on standard input:
+
+```json
+{
+  "image": "ghcr.io/meldgrove/hub:sha-<commit>",
+  "token": "<token that may read the image, used once>",
+  "settings": { "NAME": "value" }
+}
+```
+
+`settings` are the app's settings from the environment `production` (the
+list is in the workflow; secrets such as `OIDC_CLIENT_SECRET` from its
+secrets). The server's deploy script pulls the image, writes the settings,
+runs the migrations, starts `web` and `worker`, waits until both are healthy
+and goes back to the image before when they are not. Server settings
+(`APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `TRUST_PROXY`)
+stay on the server. Only the newest commit on `main` deploys.
+
+The SSH command runs no command of its own: the server decides what the
+key may do. Bind the key to the deploy script with a forced command in
+`~deploy/.ssh/authorized_keys`, for example:
+
+```text
+restrict,command="sudo -n /usr/local/sbin/deploy-hub deploy" ssh-ed25519 AAAA… github-deploy-hub
+```
+
+with a sudoers rule that lets `deploy` run only that script. The Hub does not
+ship the script; it must read the request above from standard input, check
+that the image is `ghcr.io/meldgrove/hub:sha-<40 hex digits>`, log in to
+`ghcr.io` with the token, and keep the image and settings before for a
+rollback.
+
+## Health checks
+
+- `GET /-/livez`: the web process runs.
+- `GET /-/readyz`: it reaches the database.
+- The worker touches `/tmp/worker-heartbeat` every few seconds;
+  `compose.yaml` checks its age.
+
+## Upgrades
+
+1. Read the release notes. Releases with **Upgrade steps needed** start a
+   new series and list what to do.
+2. Take the steps, copy the release's `compose.yaml` when it changed, change
+   `HUB_VERSION` in `.env` and run `docker compose up -d --pull always`.
+
+The `migrate` service applies database migrations before `web` and `worker`
+start.
+
+## Backups
+
+Back up together:
+
+- the PostgreSQL database (`pg_dump`, or the `postgres` volume),
+- `ENCRYPTION_KEY`, kept separately. Without it, the database still works,
+  but everyone must connect their accounts again.
+
+## Error reports and performance data (Sentry)
+
+With `SENTRY_DSN` set, the server and the web app send error reports to
+Sentry (or a compatible service). The release is `hub@<version>`, so reports
+link to the code; images come with their source maps uploaded when the
+repository has the Sentry secret ([Contributing](../CONTRIBUTING.md)).
+
+- **Errors:** crashes, failed requests and errors the server logs, from the
+  server and from browsers.
+- **Performance:** set `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.2`) to trace
+  that share of requests and page loads.
+- **Logs:** warnings and errors of the server.
+- **Cron monitors:** the directory sync checks in (`hub-directory-sync`), so
+  Sentry raises an alert when it stops running or keeps failing.
+
+Reports never contain names, email addresses, request data or variables;
+error messages are left out because database errors can quote values. There
+are no session replays.
+
+## Logs
+
+Every process logs JSON lines to standard output (`docker compose logs
+worker`). Logs carry identifiers and error codes, never email addresses or
+other personal data. Useful lines: `directory synced`, `access checked at
+sign-in` (with the role), `sessions ended by the provider` and `logout token
+rejected` (with the reason).
+
+## Hardening
+
+- Serve the app over HTTPS only.
+- Use the organisation's own identity provider, where people cannot choose
+  their email address or groups themselves.
+- Keep `ADMIN_EMAILS` to one or two people: they are always admins,
+  whatever their groups.
+- Set up back-channel logout, so that ending someone's sessions at the
+  provider also ends them in the Hub.

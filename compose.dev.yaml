@@ -1,0 +1,47 @@
+# Local development: PostgreSQL 18 and a Keycloak with a development realm.
+#   docker compose -f compose.dev.yaml up -d
+# Keycloak: http://localhost:8110 (admin / admin), realm "hub", test users
+# with the password "hub-dev":
+#   ada@example.org    admin      (/hub-admins; team Engineering)
+#   oscar@example.org  member     (/hub; team Operations)
+#   fiona@example.org  member     (/hub; teams Engineering (via its subgroup backend) and Finance)
+#   erin@example.org   member     (/hub; no team)
+#   nora@example.org   no access  (no group)
+# Keycloak sends back-channel logouts to http://host.docker.internal:3000.
+# The production setup is compose.yaml.
+name: hub-dev
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: hub
+      POSTGRES_DB: hub
+    ports:
+      - "127.0.0.1:55460:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2-3
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # The image sizes the heap from host RAM (up to 70 %); cap it for local use.
+      JAVA_OPTS_KC_HEAP: "-Xms64m -Xmx512m"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8110:8080"
+    volumes:
+      - ./dev/keycloak:/opt/keycloak/data/import:ro
+
+volumes:
+  postgres:

@@ -1,0 +1,80 @@
+# Architecture
+
+How the Hub works inside, for contributors. `AGENTS.md` has the code rules.
+
+## Processes
+
+One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
+`APP_ROLE` picks what runs:
+
+- **web**: the Hono server: the JSON API under `/api/v1`, sign-in under
+  `/api/auth` (Better Auth), the back-channel logout endpoint, health checks
+  under `/-/`, and the built web app.
+- **worker**: scheduled jobs: syncs roles and teams from Keycloak
+  (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`.
+- **migrate**: applies the Drizzle migrations under an advisory lock.
+- **all**: web and worker in one process.
+
+`node --import dist/instrument.mjs` starts Sentry before the app loads, so
+HTTP, Hono, database and outgoing calls can be traced.
+
+## Data
+
+PostgreSQL holds everything.
+
+- `users` (+ Better Auth's `sessions`, `accounts`, `verifications`):
+  everyone the sign-in or the directory sync knows, with their `role`
+  (null: no access), where it came from, their language and time zone.
+  `sessions.oidc_sid` is the provider's session, for back-channel logout.
+- `teams` and `user_teams`: the subgroups of `GROUP_TEAMS` and who is in
+  them. A team that is gone at the provider stays, inactive.
+- `settings`: the last directory sync.
+- `audit_log`: directory syncs and changes by admins.
+
+## Sign-in, roles and teams
+
+Better Auth runs the OpenID Connect flow (generic OAuth, PKCE). Before a
+session starts, the directory module (`directory/index.ts`) decides the role
+and the teams: from the Keycloak Admin API (`DIRECTORY=keycloak`) or from the
+groups claim of the verified ID token or the userinfo response
+(`DIRECTORY=oidc`), with `ADMIN_EMAILS` first. No role, no session. With
+Keycloak, it also syncs everyone in the groups, and every team, on a
+schedule; people who left every group lose their role, and accounts bound
+to another Keycloak user are skipped, never taken over. Only this module reads
+`DIRECTORY`. `auth/resolve.ts` turns a session into the request's principal
+and checks the role on every request.
+
+## Back-channel logout
+
+At sign-in, the session keeps the `sid` claim of the ID token
+(`auth/auth.ts`). The provider posts a logout token to
+`/api/auth/backchannel-logout`; `auth/backchannel.ts` checks it (signature
+with the keys from the provider's `jwks_uri`, issuer, audience, age, the
+logout event, no nonce) and deletes the sessions with that `sid`, or every
+session of the person with that `sub` (`users.directory_id`).
+
+## Web app
+
+`apps/web/src/modules/<area>` holds each area's routes, pages, queries and
+texts (`overview`, `people`, `admin`, `profile`). `routes/app.tsx` loads the
+signed-in person and gates pages by role (`requireRole`); the server checks
+access again on every request. `src/ui/` holds the components (shadcn/ui
+with the Meldgrove theme) and the app frame. Texts come in English and
+German (`defineMessages`); `<UIProvider>` in the root route sets the
+person's language.
+
+## Database restarts
+
+When PostgreSQL restarts, the worker logs a warning and tries again after 5,
+10, 20, then every 30 seconds (`db/outage.ts`); a scheduled job tries for up
+to 5 minutes, then waits for its next run. A database unreachable for more
+than 5 minutes is an error in Sentry, once per outage.
+
+## Sentry
+
+Errors, warnings and errors as logs, traces (with
+`SENTRY_TRACES_SAMPLE_RATE`) and cron check-ins. `redactErrorReport` and
+`redactLog` in `packages/shared/src/error-reports.ts` keep only code
+locations, error types, ids and codes: no personal data, request data or
+error messages. Builds upload source maps found by debug IDs
+(`scripts/inject-debug-ids.mjs`).

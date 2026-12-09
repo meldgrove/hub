@@ -1,0 +1,62 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { z } from "zod";
+import type { CheckResult } from "@hub/shared/api/common";
+import type { DirectoryStatus } from "@hub/shared/api/directory";
+import type { auditListSchema, User } from "@hub/shared/api/users";
+import { api } from "@/lib/api";
+
+export type Access = "with" | "without" | "all";
+export type AuditList = z.infer<typeof auditListSchema>;
+
+export const adminKeys = {
+  users: ["users"] as const,
+  list: (access: Access, q: string) => ["users", { access, q }] as const,
+  directory: ["directory"] as const,
+  audit: (limit: number, offset: number) => ["audit", { limit, offset }] as const,
+};
+
+/** Everyone the app knows, with their role, teams and where the role came from. */
+export function useUsers(access: Access, q: string) {
+  return useQuery({
+    queryKey: adminKeys.list(access, q),
+    queryFn: ({ signal }) => api.get<{ items: User[] }>("/users", { access, q }, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Where roles come from, the groups and the last sync. */
+export function useDirectory() {
+  return useQuery({
+    queryKey: adminKeys.directory,
+    queryFn: ({ signal }) => api.get<DirectoryStatus>("/directory", undefined, signal),
+  });
+}
+
+/** Keycloak only: can the service account read every group? */
+export function useCheckDirectory() {
+  return useMutation({ mutationFn: () => api.post<CheckResult>("/directory/check") });
+}
+
+/** Keycloak only: reads the groups now and updates everyone's role and teams. */
+export function useSyncDirectory() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<CheckResult>("/directory/sync"),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: adminKeys.users }),
+        client.invalidateQueries({ queryKey: adminKeys.directory }),
+        client.invalidateQueries({ queryKey: ["people"] }),
+        client.invalidateQueries({ queryKey: ["audit"] }),
+      ]),
+  });
+}
+
+/** The newest entries first. */
+export function useAudit(limit: number, offset: number) {
+  return useQuery({
+    queryKey: adminKeys.audit(limit, offset),
+    queryFn: ({ signal }) => api.get<AuditList>("/audit", { limit, offset }, signal),
+    placeholderData: keepPreviousData,
+  });
+}

@@ -1,0 +1,56 @@
+# Maintainers start a release in Actions > Release > Run workflow; the steps
+# are in CONTRIBUTING.md (Releases). The jobs are the release workflow that every
+# Meldgrove repository shares (https://github.com/meldgrove/.github): this
+# file holds the triggers and this repository's values.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version part to raise (the first release starts from 0.0.0)
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      candidate:
+        description: "Release candidate: publish vX.Y.Z-rc.N for testing (no latest)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry run: build, show the version and notes, publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      actions: read # find the CI run of the commit
+      contents: write # push the tag, create the GitHub Release, move stable
+      pull-requests: read # read the labels of the merged pull requests
+      packages: write # push the image, store the attestation
+      id-token: write # sign the attestation
+      attestations: write
+      artifact-metadata: write
+    uses: meldgrove/.github/.github/workflows/release.yml@b021c4298d70e4fdcdfbd4f46563de9bf72c8be3 # v1.1.2
+    with:
+      bump: ${{ inputs.bump || 'patch' }}
+      candidate: ${{ inputs.candidate || false }}
+      dry_run: ${{ inputs.dry_run || false }}
+      image: ghcr.io/meldgrove/hub
+      upgrade_doc: docs/deployment.md#upgrades
+      title: Meldgrove Hub
+      description: "A self-hosted start page for small organisations: the day's meetings, important emails, open tasks and decisions in one place, with people and teams from Keycloak or any OpenID Connect provider."
+      # Releases upload their source maps to this Sentry project, with the
+      # SENTRY_AUTH_TOKEN secret (an organization token); empty uploads nothing.
+      sentry_org: ${{ vars.SENTRY_ORG }}
+      sentry_project: ${{ vars.SENTRY_PROJECT }}
+    secrets:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
