@@ -1,0 +1,110 @@
+import { expect, test } from "@playwright/test";
+import { apiCall, keycloakAdmin, sidebar, signIn } from "./helpers";
+
+/*
+ * One story through the Hub with the Keycloak of compose.dev.yaml: who gets
+ * in, the overview, people and teams, language and time zone, the admins'
+ * pages, and sign-out at Keycloak ending the Hub's session.
+ */
+
+test("someone in none of the groups cannot sign in", async ({ browser }) => {
+  const page = await signIn(browser, "nora");
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page.getByText(/This account has no access/)).toBeVisible();
+  await page.context().close();
+});
+
+test("a member's first visit takes the browser's time zone and language", async ({ browser }) => {
+  const page = await signIn(browser, "erin", { locale: "de-DE" });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Erin");
+  // The first visit stores the browser's language and time zone; the page turns German.
+  await expect(sidebar(page).getByRole("link", { name: "Übersicht" })).toBeVisible();
+  const me = await apiCall<{ locale: string; timeZone: string | null }>(page, "GET", "/me");
+  expect(me).toMatchObject({ locale: "de", timeZone: "Europe/Berlin" });
+  await expect(page.getByRole("heading", { name: "Wichtige Entscheidungen" })).toBeVisible();
+  await page.context().close();
+});
+
+test("members find people and their teams; the admin pages stay closed", async ({ browser }) => {
+  const page = await signIn(browser, "oscar");
+  await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "Access" })).toHaveCount(0);
+
+  await sidebar(page).getByRole("link", { name: "People" }).click();
+  // Ada is in the admins group, Fiona in a subgroup of Engineering and in Finance.
+  const fiona = page.getByRole("main").getByRole("listitem").filter({ hasText: "Fiona Backend" });
+  await expect(fiona).toContainText("Engineering");
+  await expect(fiona).toContainText("Finance");
+  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Ada Admin" })).toContainText(
+    "Engineering",
+  );
+  await expect(page.getByText("Nora Nobody")).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Team" }).selectOption({ label: "Finance" });
+  await expect(page).toHaveURL(/team=/);
+  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("main").getByRole("listitem")).toContainText("Fiona Backend");
+
+  await page.goto("/admin/access");
+  await expect(page.getByText("Not found")).toBeVisible();
+  await page.context().close();
+});
+
+test("a member switches the language and the time zone", async ({ browser }) => {
+  const page = await signIn(browser, "fiona");
+  await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText("Engineering, Finance")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Time zone" }).selectOption("America/New_York");
+  await expect
+    .poll(async () => (await apiCall<{ timeZone: string }>(page, "GET", "/me")).timeZone)
+    .toBe("America/New_York");
+  await page.getByRole("combobox", { name: "Language" }).selectOption("de");
+  await expect(page.getByRole("heading", { name: "Meine Einstellungen" })).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "Personen" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Sprache" }).selectOption("en");
+  await expect(page.getByRole("heading", { name: "My settings" })).toBeVisible();
+  await page.context().close();
+});
+
+test("an admin sees everyone's access, syncs the directory and reads the audit log", async ({ browser }) => {
+  const page = await signIn(browser, "ada");
+  await sidebar(page).getByRole("link", { name: "Access" }).click();
+  await expect(page.getByRole("heading", { name: "Directory" })).toBeVisible();
+  await expect(page.getByText("/hub-admins")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect(page.getByText("Connection works")).toBeVisible();
+  await expect(page.getByText(/Synced \d+ people and 3 teams/).first()).toBeVisible();
+  const erin = page.getByRole("row").filter({ hasText: "erin@example.org" });
+  await expect(erin).toContainText("Member");
+
+  await page.getByRole("tab", { name: "Without access" }).click();
+  await expect(page).toHaveURL(/access=without/);
+
+  await sidebar(page).getByRole("link", { name: "Audit log" }).click();
+  await expect(page.getByText("directory.synced").first()).toBeVisible();
+  await page.context().close();
+});
+
+test("signing out at Keycloak ends the Hub's session", async ({ browser }) => {
+  const page = await signIn(browser, "erin");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Erin");
+
+  const users = (await (await keycloakAdmin("GET", "/users?username=erin&exact=true")).json()) as {
+    id: string;
+  }[];
+  const logout = await keycloakAdmin("POST", `/users/${users[0]!.id}/logout`);
+  expect(logout.ok).toBe(true);
+
+  // Keycloak posted a logout token to the Hub, which ended the session.
+  await expect
+    .poll(async () =>
+      (await page.request.get("/api/v1/me", { headers: { accept: "application/json" } })).status(),
+    )
+    .toBe(401);
+  await page.reload();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.context().close();
+});

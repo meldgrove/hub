@@ -1,0 +1,36 @@
+import { defineMessages } from "@/i18n";
+
+export const messages = defineMessages({
+  en: {
+    title: "Overview",
+    greetingMorning: "Good morning, {name}",
+    greetingDay: "Hello, {name}",
+    greetingEvening: "Good evening, {name}",
+    meetings: "Today's meetings",
+    meetingsHint: "From your Google Calendar.",
+    emails: "Important emails",
+    emailsHint: "Unread and marked important in Gmail, from people, not newsletters.",
+    tasks: "Open tasks",
+    tasksHint: "Assigned to you in Notion.",
+    decisions: "Important decisions",
+    decisionsHint: "New decisions with a large impact.",
+    soon: "Coming soon",
+    soonText: "This part of the overview is being built.",
+  },
+  de: {
+    title: "Übersicht",
+    greetingMorning: "Guten Morgen, {name}",
+    greetingDay: "Hallo, {name}",
+    greetingEvening: "Guten Abend, {name}",
+    meetings: "Heutige Termine",
+    meetingsHint: "Aus deinem Google Kalender.",
+    emails: "Wichtige E-Mails",
+    emailsHint: "Ungelesen und in Gmail als wichtig markiert, von Menschen, nicht von Newslettern.",
+    tasks: "Offene Aufgaben",
+    tasksHint: "Dir in Notion zugewiesen.",
+    decisions: "Wichtige Entscheidungen",
+    decisionsHint: "Neue Entscheidungen mit großer Wirkung.",
+    soon: "Bald verfügbar",
+    soonText: "Dieser Teil der Übersicht entsteht gerade.",
+  },
+});

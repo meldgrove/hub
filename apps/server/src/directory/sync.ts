@@ -1,0 +1,172 @@
+import { and, eq, isNotNull, notInArray, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { highestRole, type Role } from "@hub/shared/roles";
+import type { DirectoryStatus } from "@hub/shared/api/directory";
+import { config } from "../config";
+import { getDb, type DbOrTx } from "../db/client";
+import { settings, users } from "../db/schema";
+import { putSetting } from "../core/settings";
+import { logger } from "../logger";
+import { roleGroups } from "./groups";
+import { DirectoryError, displayNameOf, type KeycloakClient, type KeycloakUser } from "./keycloak";
+import { grantedRole } from "./admins";
+import { deactivateOtherTeams, setUserTeams, upsertTeam } from "./teams";
+
+const lastSyncSchema = z.object({
+  at: z.string(),
+  ok: z.boolean(),
+  message: z.string(),
+  people: z.number().int(),
+});
+
+export async function directoryStatus(
+  db: DbOrTx,
+  mode: DirectoryStatus["mode"],
+  syncMinutes: number | null,
+): Promise<DirectoryStatus> {
+  const settingsRow = await db.select().from(settings).where(eq(settings.key, "directory"));
+  const lastSync = lastSyncSchema.safeParse(settingsRow[0]?.value);
+  const groups = roleGroups();
+  return {
+    mode,
+    groups: { member: groups.member, admin: groups.admin, teams: config().GROUP_TEAMS },
+    syncMinutes,
+    lastSync: lastSync.success ? lastSync.data : null,
+  };
+}
+
+type Found = { user: KeycloakUser; roles: Set<Role> };
+type FoundTeam = { id: string; name: string; members: Set<string> };
+
+/**
+ * DIRECTORY=keycloak: reads the members of every role group and of every
+ * team (the direct subgroups of GROUP_TEAMS), and updates everyone's role and
+ * teams, so people are known before they ever sign in. People who left every
+ * group lose their role; teams that are gone become inactive. Runs in one
+ * transaction under a lock, so two processes never sync at once. A sync that
+ * finds nobody changes nothing.
+ */
+export async function syncDirectory(client: KeycloakClient): Promise<{ people: number }> {
+  const db = getDb();
+  try {
+    const found = new Map<string, Found>();
+    for (const [role, path] of Object.entries(roleGroups()) as [Role, string | null][]) {
+      if (!path) continue;
+      for (const [id, user] of await client.membersOf(path)) {
+        const entry = found.get(id) ?? { user, roles: new Set<Role>() };
+        entry.roles.add(role);
+        found.set(id, entry);
+      }
+    }
+    const teamsGroup = config().GROUP_TEAMS;
+    const foundTeams: FoundTeam[] = [];
+    if (teamsGroup) {
+      for (const group of await client.subgroups(teamsGroup)) {
+        const members = await client.membersOfId(group.id);
+        foundTeams.push({ id: group.id, name: group.name, members: new Set(members.keys()) });
+      }
+    }
+    const people = [...found.values()].filter(
+      (entry) => entry.user.enabled !== false && entry.user.email?.includes("@"),
+    );
+    if (people.length === 0) {
+      throw new DirectoryError("The sync found nobody in the role groups, so nothing was changed");
+    }
+    const count = await db.transaction(async (tx) => {
+      const [lock] = await tx
+        .execute<{ locked: boolean }>(
+          sql`select pg_try_advisory_xact_lock(hashtext('hub.directory_sync')) as locked`,
+        )
+        .then((result) => result.rows);
+      if (!lock?.locked) return null;
+      const admins = config().adminEmails;
+      const userIds = new Map<string, string>();
+      for (const { user, roles } of people) {
+        const email = user.email!.trim().toLowerCase();
+        const name = displayNameOf(user);
+        const [existing] = await tx
+          .select({ id: users.id, email: users.email, directoryId: users.directoryId })
+          .from(users)
+          .where(or(eq(users.directoryId, user.id), eq(users.email, email)))
+          .orderBy(sql`(${users.directoryId} = ${user.id}) desc nulls last`)
+          .limit(1);
+        const values = {
+          name,
+          ...grantedRole(email, highestRole(roles), "directory"),
+          roleCheckedAt: new Date(),
+          directoryId: user.id,
+          updatedAt: new Date(),
+        };
+        if (existing) {
+          // A new email address only when no one else has it.
+          const [taken] =
+            existing.email === email
+              ? []
+              : await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
+          await tx
+            .update(users)
+            .set({ ...values, ...(taken ? {} : { email }) })
+            .where(eq(users.id, existing.id));
+          userIds.set(user.id, existing.id);
+        } else {
+          const [created] = await tx
+            .insert(users)
+            .values({ email, ...values })
+            .returning({ id: users.id });
+          userIds.set(user.id, created!.id);
+        }
+      }
+      // Everyone else the directory gave a role to has left the groups.
+      const ids = people.map((entry) => entry.user.id);
+      await tx
+        .update(users)
+        .set({ role: null, roleSource: null, roleCheckedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(users.roleSource, "directory"),
+            isNotNull(users.role),
+            notInArray(users.directoryId, ids),
+            admins.length > 0 ? notInArray(users.email, admins) : sql`true`,
+          ),
+        );
+
+      if (teamsGroup) {
+        const teamIds = new Map<string, string>();
+        for (const team of foundTeams) teamIds.set(team.id, await upsertTeam(tx, team.id, team.name));
+        await deactivateOtherTeams(
+          tx,
+          foundTeams.map((team) => team.id),
+        );
+        for (const [keycloakId, userId] of userIds) {
+          const memberOf = foundTeams
+            .filter((team) => team.members.has(keycloakId))
+            .map((team) => teamIds.get(team.id)!);
+          await setUserTeams(tx, userId, memberOf);
+        }
+      } else {
+        await deactivateOtherTeams(tx, []);
+        for (const userId of userIds.values()) await setUserTeams(tx, userId, []);
+      }
+
+      await putSetting(tx, "directory", {
+        at: new Date().toISOString(),
+        ok: true,
+        message: `Synced ${people.length} people and ${foundTeams.length} teams`,
+        people: people.length,
+      });
+      return people.length;
+    });
+    if (count === null) {
+      logger.info("directory sync skipped: another process is syncing");
+      return { people: 0 };
+    }
+    logger.info({ people: count, teams: foundTeams.length }, "directory synced");
+    return { people: count };
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 300) : "Unknown error";
+    await putSetting(db, "directory", { at: new Date().toISOString(), ok: false, message, people: 0 }).catch(
+      () => undefined,
+    );
+    throw error;
+  }
+}

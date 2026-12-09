@@ -1,0 +1,22 @@
+import { z } from "zod";
+
+/** Where roles and teams come from, and how the last sync went. */
+export const directoryStatusSchema = z.object({
+  mode: z.enum(["keycloak", "oidc"]),
+  groups: z.object({
+    member: z.string().nullable(),
+    admin: z.string().nullable(),
+    /** The parent group whose direct subgroups are teams; null: no teams. */
+    teams: z.string().nullable(),
+  }),
+  syncMinutes: z.number().int().nullable(),
+  lastSync: z
+    .object({
+      at: z.string(),
+      ok: z.boolean(),
+      message: z.string(),
+      people: z.number().int(),
+    })
+    .nullable(),
+});
+export type DirectoryStatus = z.infer<typeof directoryStatusSchema>;

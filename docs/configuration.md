@@ -1,0 +1,68 @@
+# Configuration
+
+Every environment variable. Blank values count as unset.
+
+## Required
+
+| Variable             | Description                                                                     |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | PostgreSQL connection, e.g. `postgres://hub:secret@db:5432/hub`.                |
+| `APP_URL`            | The public address, e.g. `https://hub.example.org`.                             |
+| `AUTH_SECRET`        | Signs sessions; at least 32 characters (`openssl rand -base64 32`).             |
+| `ENCRYPTION_KEY`     | Encrypts stored tokens; 32 bytes, base64 (`openssl rand -base64 32`).           |
+| `OIDC_ISSUER`        | The sign-in provider's issuer URL, e.g. `https://auth.example.org/realms/acme`. |
+| `OIDC_CLIENT_ID`     | The client registered there.                                                    |
+| `OIDC_CLIENT_SECRET` | Its secret.                                                                     |
+
+## Sign-in, roles and teams
+
+See [Identity and access](identity-and-access.md).
+
+| Variable                 | Default                | Description                                                                                                    |
+| ------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DIRECTORY`              | `oidc`                 | Where roles and teams come from: `keycloak` (Admin API) or `oidc` (the groups claim of the sign-in).           |
+| `GROUP_MEMBERS`          | `/hub`                 | Members (and members of its subgroups) may use the Hub.                                                        |
+| `GROUP_ADMINS`           | `/hub-admins`          | Admins also see everyone's access, sync the directory and read the audit log.                                  |
+| `GROUP_TEAMS`            | `/teams`               | The parent group whose direct subgroups are the teams; members of deeper subgroups count. `-` turns teams off. |
+| `ADMIN_EMAILS`           |                        | Comma-separated addresses that are always admins: the first sign-in and the way back in.                       |
+| `OIDC_GROUPS_CLAIM`      | `groups`               | `DIRECTORY=oidc`: the claim with the groups (full paths); a dotted name reads a nested claim.                  |
+| `KEYCLOAK_CLIENT_ID`     | `OIDC_CLIENT_ID`       | `DIRECTORY=keycloak`: the client whose service account reads users and groups.                                 |
+| `KEYCLOAK_CLIENT_SECRET` | `OIDC_CLIENT_SECRET`   | Its secret.                                                                                                    |
+| `DIRECTORY_SYNC_MINUTES` | `15`                   | `DIRECTORY=keycloak`: how often everyone's roles and teams are synced (also at each sign-in).                  |
+| `OIDC_PROVIDER_NAME`     | `single sign-on`       | Shown on the sign-in button ("Sign in with …").                                                                |
+| `OIDC_SCOPES`            | `openid email profile` | Scopes to request; add `groups` if the provider needs it for the groups claim.                                 |
+| `OIDC_PKCE`              | `true`                 | Proof Key for Code Exchange; turn off only for providers that reject it.                                       |
+
+## The app
+
+| Variable                | Default                              | Description                                                                                    |
+| ----------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `APP_NAME`              | `Hub`                                | Shown in the app.                                                                              |
+| `DEFAULT_TIME_ZONE`     | `UTC`                                | The time zone of people who have not chosen one yet (IANA name, e.g. `Europe/Berlin`).         |
+| `APP_ROLE`              | `all`                                | `all`, `web`, `worker` or `migrate`; the image's command sets it.                              |
+| `RUN_MIGRATIONS`        | `false`                              | Apply migrations at start (single-container setups).                                           |
+| `TRUST_PROXY`           | `false`                              | Reverse proxies in front that append to `X-Forwarded-For`: `true` (one), a number, or `false`. |
+| `PORT`, `HOST`          | `3000`, `0.0.0.0`                    | Where the web process listens.                                                                 |
+| `DATABASE_POOL_SIZE`    | `10`                                 | Database connections per process.                                                              |
+| `LOG_LEVEL`             | `info`                               | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`.                                |
+| `WORKER_HEARTBEAT_FILE` | `/tmp/worker-heartbeat` in the image | The worker touches it for health checks.                                                       |
+
+People choose their language (English or German) and time zone in My
+settings. On their first visit, the Hub takes both from their browser.
+
+## Sentry
+
+| Variable                    | Default         | Description                                                              |
+| --------------------------- | --------------- | ------------------------------------------------------------------------ |
+| `SENTRY_DSN`                |                 | Error reports, logs and performance data to Sentry; off when unset.      |
+| `SENTRY_ENVIRONMENT`        | `NODE_ENV`      | E.g. `production`.                                                       |
+| `SENTRY_RELEASE`            | `hub@<version>` | Images set the version (a release, or the commit for builds of main).    |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0`             | Share of requests and page loads traced (0 to 1); `0` turns tracing off. |
+
+## Docker Compose
+
+| Variable            | Description                                                                  |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `HUB_VERSION`       | The image to run: a release such as `0.1.0`, or `main` for the newest build. |
+| `HUB_PORT`          | Host port of `web` on `127.0.0.1` (default `3000`), for the reverse proxy.   |
+| `POSTGRES_PASSWORD` | With `compose.postgres.yaml`.                                                |

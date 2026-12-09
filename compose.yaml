@@ -1,0 +1,88 @@
+# Production on a Linux server (Debian, Ubuntu) with Docker Compose: the
+# release image as two processes, the web app (`web`) and the worker
+# (`worker`, syncs the directory), after a one-off migration. Settings live
+# in .env next to this file:
+#
+#   cp .env.example .env    # then set the production values (docs/configuration.md)
+#   docker compose up -d --pull always
+#
+# HUB_VERSION in .env selects the image of ghcr.io/meldgrove/hub: a release
+# such as 0.1.0, or `main` for the newest build of the main branch. To
+# upgrade, read the release notes, change it, and run
+# `docker compose up -d --pull always` again.
+#
+# Without a PostgreSQL of your own, add compose.postgres.yaml
+# (COMPOSE_FILE=compose.yaml:compose.postgres.yaml in .env).
+#
+# `web` listens on 127.0.0.1:3000 (HUB_PORT changes the host port), for a
+# reverse proxy on the same server, such as Caddy, that terminates HTTPS; set
+# APP_URL to its public https URL. All data lives in the database: back it up.
+
+x-image: &image ghcr.io/meldgrove/hub:${HUB_VERSION:?Set HUB_VERSION to a release, e.g. 0.1.0}
+
+# Every variable in .env reaches the containers (docs/configuration.md); the
+# required ones are checked here so a missing value stops the start.
+x-app-environment: &app-environment
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+  APP_URL: ${APP_URL:?Set APP_URL}
+  AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+  OIDC_ISSUER: ${OIDC_ISSUER:?Set OIDC_ISSUER}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Set OIDC_CLIENT_SECRET}
+  # The reverse proxy in front of the app sets X-Forwarded-For.
+  TRUST_PROXY: ${TRUST_PROXY:-true}
+
+x-app: &app
+  image: *image
+  env_file:
+    - path: .env
+      required: false
+  environment: *app-environment
+
+services:
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    restart: "no"
+
+  web:
+    <<: *app
+    command: ["web"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      # Only on the server itself, for the reverse proxy. HUB_PORT picks
+      # another host port when 3000 is taken, e.g. by another app.
+      - "127.0.0.1:${HUB_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/-/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The worker touches the file every few seconds while it runs.
+      test:
+        - CMD
+        - node
+        - -e
+        - "const s = require('node:fs').statSync('/tmp/worker-heartbeat', { throwIfNoEntry: false }); process.exit(s && Date.now() - s.mtimeMs < 60000 ? 0 : 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

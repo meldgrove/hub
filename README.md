@@ -1,7 +1,47 @@
 # Meldgrove Hub
 
-One app for a small organization: each person's day on one page (meetings,
-important emails, open tasks, new decisions), the organization's decisions,
-and a morning brief.
+A self-hosted start page for a small organisation. Each person sees their
+day at a glance, and everyone shares one place for people, teams and
+decisions.
 
-Work in progress.
+- **Overview**: today's meetings, important emails, open tasks and new
+  important decisions. Each person connects their own Google and Notion
+  accounts. _In progress._
+- **People and teams** from Keycloak groups (read through the Admin API) or
+  from the groups claim of any OpenID Connect provider.
+- **Roles from your sign-in**: member and admin, from groups. Signing out at
+  the provider ends the Hub's session too (OpenID Connect back-channel
+  logout).
+- English and German, per person, with their own time zone. Light and dark,
+  works on phones.
+
+Coming next: decisions and updates (the Logbook), connected Google and Notion
+accounts, and a morning brief at the top of the overview.
+
+Hono server, React web app and PostgreSQL in one Docker image, with error
+reports and performance data for Sentry.
+
+## Try it
+
+Docker and Node.js 26 are needed.
+
+```sh
+docker compose -f compose.dev.yaml up -d   # PostgreSQL, Keycloak with test users
+cp .env.example .env.local
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173 and sign in as `erin@example.org` (member),
+`fiona@example.org` (member in two teams) or `ada@example.org` (admin),
+password `hub-dev`. `compose.dev.yaml` lists every test user.
+
+## Documentation
+
+- [Deployment](docs/deployment.md): a Linux server (Debian, Ubuntu), deploys
+  from main, releases, backups, Sentry.
+- [Configuration](docs/configuration.md): every environment variable.
+- [Identity and access](docs/identity-and-access.md): roles, teams, Keycloak
+  and other providers, back-channel logout.
+- [Architecture](docs/architecture.md): how it works inside.
+- [Contributing](CONTRIBUTING.md): development setup, checks, releases.

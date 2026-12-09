@@ -1,0 +1,174 @@
+{
+  "realm": "hub",
+  "displayName": "Meldgrove Hub (development)",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "groups": [
+    {
+      "name": "hub",
+      "path": "/hub"
+    },
+    {
+      "name": "hub-admins",
+      "path": "/hub-admins"
+    },
+    {
+      "name": "teams",
+      "path": "/teams",
+      "subGroups": [
+        {
+          "name": "Engineering",
+          "path": "/teams/Engineering",
+          "subGroups": [
+            {
+              "name": "backend",
+              "path": "/teams/Engineering/backend"
+            }
+          ]
+        },
+        {
+          "name": "Operations",
+          "path": "/teams/Operations"
+        },
+        {
+          "name": "Finance",
+          "path": "/teams/Finance"
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "hub",
+      "name": "Hub (development)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "hub-dev-client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email", "kc-admin-api"],
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback/oidc",
+        "http://localhost:5173/api/auth/callback/oidc"
+      ],
+      "webOrigins": ["http://localhost:3000", "http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "backchannel.logout.url": "http://host.docker.internal:3000/api/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "post.logout.redirect.uris": "http://localhost:3000/##http://localhost:5173/"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-hub",
+      "enabled": true,
+      "serviceAccountClientId": "hub",
+      "clientRoles": {
+        "realm-management": ["view-users"]
+      }
+    },
+    {
+      "username": "ada",
+      "enabled": true,
+      "email": "ada@example.org",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "hub-dev",
+          "temporary": false
+        }
+      ],
+      "groups": ["/hub-admins", "/teams/Engineering"]
+    },
+    {
+      "username": "oscar",
+      "enabled": true,
+      "email": "oscar@example.org",
+      "emailVerified": true,
+      "firstName": "Oscar",
+      "lastName": "Operations",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "hub-dev",
+          "temporary": false
+        }
+      ],
+      "groups": ["/hub", "/teams/Operations"]
+    },
+    {
+      "username": "fiona",
+      "enabled": true,
+      "email": "fiona@example.org",
+      "emailVerified": true,
+      "firstName": "Fiona",
+      "lastName": "Backend",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "hub-dev",
+          "temporary": false
+        }
+      ],
+      "groups": ["/hub", "/teams/Engineering/backend", "/teams/Finance"]
+    },
+    {
+      "username": "erin",
+      "enabled": true,
+      "email": "erin@example.org",
+      "emailVerified": true,
+      "firstName": "Erin",
+      "lastName": "Everyone",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "hub-dev",
+          "temporary": false
+        }
+      ],
+      "groups": ["/hub"]
+    },
+    {
+      "username": "nora",
+      "enabled": true,
+      "email": "nora@example.org",
+      "emailVerified": true,
+      "firstName": "Nora",
+      "lastName": "Nobody",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "hub-dev",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
