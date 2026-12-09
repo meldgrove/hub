@@ -8,22 +8,6 @@ function withEnv(name: string, value: string | undefined) {
   return config;
 }
 
-describe("DEFAULT_TIME_ZONE", () => {
-  afterEach(() => withEnv("DEFAULT_TIME_ZONE", undefined));
-
-  it("defaults to UTC", () => {
-    expect(withEnv("DEFAULT_TIME_ZONE", undefined)().DEFAULT_TIME_ZONE).toBe("UTC");
-  });
-
-  it("takes an IANA time zone", () => {
-    expect(withEnv("DEFAULT_TIME_ZONE", "Europe/Berlin")().DEFAULT_TIME_ZONE).toBe("Europe/Berlin");
-  });
-
-  it("refuses an unknown zone", () => {
-    expect(withEnv("DEFAULT_TIME_ZONE", "Mars/Olympus")).toThrow(/DEFAULT_TIME_ZONE/);
-  });
-});
-
 describe("ADMIN_EMAILS", () => {
   afterEach(() => withEnv("ADMIN_EMAILS", undefined));
 

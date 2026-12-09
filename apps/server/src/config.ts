@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { isTimeZone } from "@hub/shared/locale";
 
 /**
  * Settings from the environment. Read them only through `config()`; blank
@@ -65,11 +64,6 @@ const schema = z
     /** Directory with the built web app. */
     WEB_DIST_DIR: optional(z.string()),
     MIGRATIONS_DIR: optional(z.string()),
-    /** The time zone of people who have not chosen one (IANA name, e.g. Europe/Berlin). */
-    DEFAULT_TIME_ZONE: withDefault(
-      z.string().refine(isTimeZone, { message: "Must be an IANA time zone, e.g. Europe/Berlin" }),
-      "UTC",
-    ),
     /** Sign-in with an OpenID Connect provider (Keycloak, Microsoft Entra ID, Authentik, …). */
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),

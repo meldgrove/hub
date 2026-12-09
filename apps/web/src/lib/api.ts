@@ -55,10 +55,6 @@ export async function parse<T>(response: Response): Promise<T> {
     const body = data as Partial<ErrorBody> | { error?: unknown } | null;
     const error = body?.error;
     if (response.status === 401) sessionEnded();
-    // Most errors are `{ error: { code, message } }`; the updates routes answer `{ error: "…", … }`.
-    if (typeof error === "string") {
-      throw new ApiError(response.status, "conflict", error, undefined, data);
-    }
     const details = error as Partial<ErrorBody["error"]> | undefined;
     throw new ApiError(
       response.status,
@@ -89,20 +85,6 @@ async function request<T>(
   return parse<T>(response);
 }
 
-/** Uploads one file as multipart form data (field `file`). */
-async function upload<T>(path: string, file: File, signal?: AbortSignal): Promise<T> {
-  const body = new FormData();
-  body.append("file", file);
-  const response = await fetch(apiUrl(path), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { accept: "application/json" },
-    body,
-    signal,
-  });
-  return parse<T>(response);
-}
-
 /** Typed calls to the REST API. Types come from @hub/shared/api/*. */
 export const api = {
   get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>("GET", path, { query, signal }),
@@ -111,7 +93,6 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body: body ?? {} }),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, { body: body ?? {} }),
   delete: <T = void>(path: string, query?: Query) => request<T>("DELETE", path, { query }),
-  upload: <T>(path: string, file: File, signal?: AbortSignal) => upload<T>(path, file, signal),
 };
 
 /** A user-facing message for any error. */

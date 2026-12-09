@@ -59,7 +59,7 @@ run the commands as root (`sudo -i`).
    `chmod 600 .env`) and set production values: `HUB_VERSION` (the newest
    release, such as `0.1.0`), `APP_URL`, `DATABASE_URL`, new secrets
    (`openssl rand -base64 32` for `AUTH_SECRET` and `ENCRYPTION_KEY`), the
-   `OIDC_*` values, `DIRECTORY` and the groups, `DEFAULT_TIME_ZONE`, and an
+   `OIDC_*` values, `DIRECTORY` and the groups, and an
    address in `ADMIN_EMAILS`. Remove `NODE_ENV=development` and
    `RUN_MIGRATIONS`. Without a database of its own, add
    `COMPOSE_FILE=compose.yaml:compose.postgres.yaml`, a `POSTGRES_PASSWORD`
@@ -104,6 +104,20 @@ runs the migrations, starts `web` and `worker`, waits until both are healthy
 and goes back to the image before when they are not. Server settings
 (`APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `TRUST_PROXY`)
 stay on the server. Only the newest commit on `main` deploys.
+
+The SSH command runs no command of its own: the server decides what the
+key may do. Bind the key to the deploy script with a forced command in
+`~deploy/.ssh/authorized_keys`, for example:
+
+```text
+restrict,command="sudo -n /usr/local/sbin/deploy-hub deploy" ssh-ed25519 AAAA… github-deploy-hub
+```
+
+with a sudoers rule that lets `deploy` run only that script. The Hub does not
+ship the script; it must read the request above from standard input, check
+that the image is `ghcr.io/meldgrove/hub:sha-<40 hex digits>`, log in to
+`ghcr.io` with the token, and keep the image and settings before for a
+rollback.
 
 ## Health checks
 

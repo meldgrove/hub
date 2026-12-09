@@ -276,13 +276,37 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     ]);
   });
 
-  it("changes nothing when the sync finds nobody", async () => {
+  it("removes the role of the last person who left the groups", async () => {
     const member = await createUser("member", { email: "ada@example.org" });
     await getDb().update(users).set({ directoryId: "kc-ada" }).where(eq(users.id, member.id));
     const directory = createDirectory({ keycloak: fakeKeycloak({}) });
-    await expect(directory.sync!.run()).rejects.toThrow(/found nobody/);
-    expect((await roleOf(member.id)).role).toBe("member");
-    expect((await directory.status()).lastSync).toMatchObject({ ok: false, people: 0 });
+    expect(await directory.sync!.run()).toEqual({ people: 0 });
+    expect((await roleOf(member.id)).role).toBeNull();
+    expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 0 });
+  });
+
+  it("never gives an account bound to another subject to a new holder of its email address", async () => {
+    const former = await createUser("member", { email: "kim@example.org" });
+    await getDb().update(users).set({ directoryId: "kc-old-kim" }).where(eq(users.id, former.id));
+    await createDirectory({
+      keycloak: fakeKeycloak({ "/hub-admins": [{ id: "kc-new-kim", email: "kim@example.org" }] }),
+    }).sync!.run();
+    // The former holder left the groups: no role, still bound to the old subject.
+    expect(await roleOf(former.id)).toMatchObject({ role: null, directoryId: "kc-old-kim" });
+    const rows = await getDb().select().from(users).where(eq(users.email, "kim@example.org"));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("sets the teams of ADMIN_EMAILS outside the role groups", async () => {
+    const root = await createUser(null, { email: "root@example.org" }); // ADMIN_EMAILS in test/env.ts
+    await getDb().update(users).set({ directoryId: "kc-root" }).where(eq(users.id, root.id));
+    const rootInKeycloak = { id: "kc-root", email: "root@example.org" };
+    await createDirectory({
+      keycloak: fakeKeycloak({ "/hub": [{ id: "kc-erin", email: "erin@example.org" }] }, {}, [
+        { id: "g-fin", name: "Finance", members: [rootInKeycloak] },
+      ]),
+    }).sync!.run();
+    expect(await teamNames(root.id)).toEqual(["Finance"]);
   });
 
   it("reports the sync interval and the last sync, also a failed one", async () => {

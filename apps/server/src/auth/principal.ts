@@ -10,7 +10,7 @@ export type UserPrincipal = {
   role: Role;
   image: string | null;
   locale: Locale;
-  /** The person's own time zone; null: DEFAULT_TIME_ZONE. */
+  /** The person's own time zone; null until the first visit sets the browser's. */
   timeZone: string | null;
 };
 

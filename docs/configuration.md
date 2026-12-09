@@ -38,7 +38,6 @@ See [Identity and access](identity-and-access.md).
 | Variable                | Default                              | Description                                                                                    |
 | ----------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `APP_NAME`              | `Hub`                                | Shown in the app.                                                                              |
-| `DEFAULT_TIME_ZONE`     | `UTC`                                | The time zone of people who have not chosen one yet (IANA name, e.g. `Europe/Berlin`).         |
 | `APP_ROLE`              | `all`                                | `all`, `web`, `worker` or `migrate`; the image's command sets it.                              |
 | `RUN_MIGRATIONS`        | `false`                              | Apply migrations at start (single-container setups).                                           |
 | `TRUST_PROXY`           | `false`                              | Reverse proxies in front that append to `X-Forwarded-For`: `true` (one), a number, or `false`. |

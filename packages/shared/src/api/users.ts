@@ -14,7 +14,7 @@ export const meSchema = z.object({
   role: roleSchema,
   image: z.string().nullable(),
   locale: localeSchema,
-  /** Null until the person or their browser sets one; the server then uses DEFAULT_TIME_ZONE. */
+  /** Null until the person or their browser sets one (the first visit takes the browser's). */
   timeZone: z.string().nullable(),
   teams: z.array(teamSchema),
 });

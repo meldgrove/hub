@@ -23,7 +23,7 @@ export const users = pgTable(
     directoryId: text("directory_id").unique(),
     /** Language of the interface: en or de (`@hub/shared/locale`). */
     locale: text("locale").notNull().default("en"),
-    /** IANA time zone; null: DEFAULT_TIME_ZONE. */
+    /** IANA time zone; null until the first visit sets the browser's. */
     timeZone: text("time_zone"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

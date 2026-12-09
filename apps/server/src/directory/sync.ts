@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { highestRole, type Role } from "@hub/shared/roles";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
@@ -8,7 +8,7 @@ import { settings, users } from "../db/schema";
 import { putSetting } from "../core/settings";
 import { logger } from "../logger";
 import { roleGroups } from "./groups";
-import { DirectoryError, displayNameOf, type KeycloakClient, type KeycloakUser } from "./keycloak";
+import { displayNameOf, type KeycloakClient, type KeycloakUser } from "./keycloak";
 import { grantedRole } from "./admins";
 import { deactivateOtherTeams, setUserTeams, upsertTeam } from "./teams";
 
@@ -43,8 +43,7 @@ type FoundTeam = { id: string; name: string; members: Set<string> };
  * team (the direct subgroups of GROUP_TEAMS), and updates everyone's role and
  * teams, so people are known before they ever sign in. People who left every
  * group lose their role; teams that are gone become inactive. Runs in one
- * transaction under a lock, so two processes never sync at once. A sync that
- * finds nobody changes nothing.
+ * transaction under a lock, so two processes never sync at once.
  */
 export async function syncDirectory(client: KeycloakClient): Promise<{ people: number }> {
   const db = getDb();
@@ -69,9 +68,6 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
     const people = [...found.values()].filter(
       (entry) => entry.user.enabled !== false && entry.user.email?.includes("@"),
     );
-    if (people.length === 0) {
-      throw new DirectoryError("The sync found nobody in the role groups, so nothing was changed");
-    }
     const count = await db.transaction(async (tx) => {
       const [lock] = await tx
         .execute<{ locked: boolean }>(
@@ -84,12 +80,21 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
       for (const { user, roles } of people) {
         const email = user.email!.trim().toLowerCase();
         const name = displayNameOf(user);
-        const [existing] = await tx
-          .select({ id: users.id, email: users.email, directoryId: users.directoryId })
-          .from(users)
-          .where(or(eq(users.directoryId, user.id), eq(users.email, email)))
-          .orderBy(sql`(${users.directoryId} = ${user.id}) desc nulls last`)
-          .limit(1);
+        const columns = { id: users.id, email: users.email, directoryId: users.directoryId };
+        let [existing] = await tx.select(columns).from(users).where(eq(users.directoryId, user.id));
+        if (!existing) {
+          // The email address claims an entry only when no other subject is bound to it:
+          // a reused address must not take over the account (and sessions) of the person before.
+          const [byEmail] = await tx.select(columns).from(users).where(eq(users.email, email));
+          if (byEmail?.directoryId) {
+            logger.warn(
+              { userId: byEmail.id },
+              "directory sync: the email address belongs to another subject",
+            );
+            continue;
+          }
+          existing = byEmail;
+        }
         const values = {
           name,
           ...grantedRole(email, highestRole(roles), "directory"),
@@ -125,10 +130,21 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
           and(
             eq(users.roleSource, "directory"),
             isNotNull(users.role),
-            notInArray(users.directoryId, ids),
+            ids.length > 0 ? notInArray(users.directoryId, ids) : sql`true`,
             admins.length > 0 ? notInArray(users.email, admins) : sql`true`,
           ),
         );
+
+      // ADMIN_EMAILS may be outside the role groups and still in teams.
+      if (admins.length > 0) {
+        const environmentAdmins = await tx
+          .select({ id: users.id, directoryId: users.directoryId })
+          .from(users)
+          .where(and(inArray(users.email, admins), isNotNull(users.directoryId)));
+        for (const admin of environmentAdmins) {
+          if (!userIds.has(admin.directoryId!)) userIds.set(admin.directoryId!, admin.id);
+        }
+      }
 
       if (teamsGroup) {
         const teamIds = new Map<string, string>();
