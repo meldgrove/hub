@@ -333,10 +333,14 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
       await signIn.query("commit");
       expect(await running).toEqual({ people: 0, skipped: 1 });
     } finally {
-      // After a failure: release the row, let the sync finish, return a clean connection.
-      await signIn.query("rollback").catch(() => undefined);
+      // After a failure: release the row and the connection (discarded if the
+      // rollback fails), then let the sync finish, also with a pool of one.
+      const rolledBack = await signIn.query("rollback").then(
+        () => true,
+        () => false,
+      );
+      signIn.release(!rolledBack);
       await running?.catch(() => undefined);
-      signIn.release();
     }
     expect(await roleOf(kim.id)).toMatchObject({ role: null, directoryId: "kc-signed-in" });
   });
