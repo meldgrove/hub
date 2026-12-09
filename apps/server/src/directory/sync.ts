@@ -134,14 +134,15 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
           userIds.set(user.id, created!.id);
         }
       }
-      // Everyone else the directory gave a role to has left the groups.
+      // Everyone else with a role from groups has left them. That includes roles
+      // from sign-ins under DIRECTORY=oidc before the switch to Keycloak.
       const ids = people.map((entry) => entry.user.id);
       await tx
         .update(users)
         .set({ role: null, roleSource: null, roleCheckedAt: new Date(), updatedAt: new Date() })
         .where(
           and(
-            eq(users.roleSource, "directory"),
+            inArray(users.roleSource, ["directory", "sign_in"]),
             isNotNull(users.role),
             ids.length > 0 ? notInArray(users.directoryId, ids) : sql`true`,
             admins.length > 0 ? notInArray(users.email, admins) : sql`true`,

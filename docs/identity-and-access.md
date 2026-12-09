@@ -89,9 +89,11 @@ loses access at the next sync or sign-in.
 
 Admins can check the connection and start a sync on the **Access** page.
 When the Admin API cannot be reached at a sign-in, the person keeps the role
-they had; someone the Hub does not know yet cannot sign in. A sync that finds
-nobody in the role groups removes everyone's role, except for `ADMIN_EMAILS`.
-A misconfigured group fails the sync instead and changes nothing.
+they had; someone the Hub does not know yet cannot sign in. Each sync removes
+the role of everyone outside the role groups except `ADMIN_EMAILS`, also
+roles from sign-ins under an earlier `DIRECTORY=oidc`. A sync that finds
+nobody leaves only `ADMIN_EMAILS` with access. A missing group fails the sync
+instead and changes nothing.
 
 The sync matches people by their Keycloak user ID first. An email address
 only claims a Hub account that no other Keycloak user is bound to: when an

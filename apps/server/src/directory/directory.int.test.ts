@@ -279,9 +279,13 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
   it("removes the role of the last person who left the groups", async () => {
     const member = await createUser("member", { email: "ada@example.org" });
     await getDb().update(users).set({ directoryId: "kc-ada" }).where(eq(users.id, member.id));
+    // A role from a sign-in under DIRECTORY=oidc, before the switch to Keycloak.
+    const earlier = await createUser("member", { email: "bo@example.org" });
+    await getDb().update(users).set({ roleSource: "sign_in" }).where(eq(users.id, earlier.id));
     const directory = createDirectory({ keycloak: fakeKeycloak({}) });
     expect(await directory.sync!.run()).toEqual({ people: 0, skipped: 0 });
     expect((await roleOf(member.id)).role).toBeNull();
+    expect((await roleOf(earlier.id)).role).toBeNull();
     expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 0 });
   });
 
@@ -306,26 +310,32 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
   it("skips an account that a sign-in binds to another subject while the sync runs", async () => {
     const kim = await createUser(null, { email: "kim@example.org" });
     const signIn = await getPool().connect();
+    let running: Promise<unknown> | undefined;
     try {
+      const { rows } = await signIn.query<{ pid: number }>("select pg_backend_pid() as pid");
       // The sign-in binds the account and holds the row until it commits.
       await signIn.query("begin");
       await signIn.query("update users set directory_id = 'kc-signed-in' where id = $1", [kim.id]);
-      const running = createDirectory({
+      running = createDirectory({
         keycloak: fakeKeycloak({ "/hub-admins": [{ id: "kc-kim", email: "kim@example.org" }] }),
       }).sync!.run();
-      // The sync read the unbound row and now waits for the lock.
+      // The sync read the unbound row and now waits for the sign-in's lock.
       await vi.waitFor(
         async () => {
-          const { rows } = await getPool().query<{ waiting: number }>(
-            "select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock'",
+          const blocked = await getPool().query<{ count: number }>(
+            "select count(*)::int as count from pg_stat_activity where $1 = any(pg_blocking_pids(pid))",
+            [rows[0]!.pid],
           );
-          expect(rows[0]!.waiting).toBeGreaterThan(0);
+          expect(blocked.rows[0]!.count).toBe(1);
         },
         { timeout: 5_000, interval: 20 },
       );
       await signIn.query("commit");
       expect(await running).toEqual({ people: 0, skipped: 1 });
     } finally {
+      // After a failure: release the row, let the sync finish, return a clean connection.
+      await signIn.query("rollback").catch(() => undefined);
+      await running?.catch(() => undefined);
       signIn.release();
     }
     expect(await roleOf(kim.id)).toMatchObject({ role: null, directoryId: "kc-signed-in" });
