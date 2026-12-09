@@ -51,7 +51,13 @@ const keycloak: DirectoryStatus = {
   mode: "keycloak",
   groups: { member: "/hub", admin: "/hub-admins", teams: "/teams" },
   syncMinutes: 15,
-  lastSync: { at: "2026-11-16T09:00:00.000Z", ok: true, message: "Synced 2 people and 1 teams", people: 2 },
+  lastSync: {
+    at: "2026-11-16T09:00:00.000Z",
+    ok: true,
+    message: "Synced 2 people and 1 teams",
+    people: 2,
+    skipped: 0,
+  },
 };
 
 type Reply = { status?: number; body?: unknown };

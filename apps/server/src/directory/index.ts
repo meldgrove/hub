@@ -45,9 +45,10 @@ export type DirectorySync = {
   /**
    * Updates everyone's role from the role groups and records the outcome for
    * `status`. Fails when Keycloak cannot be read; does nothing (0 people)
-   * while another process syncs.
+   * while another process syncs. `skipped`: people whose account belongs to
+   * another Keycloak user.
    */
-  run(): Promise<{ people: number }>;
+  run(): Promise<{ people: number; skipped: number }>;
   /** Fails with a plain message unless the service account can read every role group and the teams group. */
   check(): Promise<void>;
 };

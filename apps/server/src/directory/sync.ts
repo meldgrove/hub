@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { highestRole, type Role } from "@hub/shared/roles";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
@@ -17,6 +17,7 @@ const lastSyncSchema = z.object({
   ok: z.boolean(),
   message: z.string(),
   people: z.number().int(),
+  skipped: z.number().int().default(0),
 });
 
 export async function directoryStatus(
@@ -43,9 +44,11 @@ type FoundTeam = { id: string; name: string; members: Set<string> };
  * team (the direct subgroups of GROUP_TEAMS), and updates everyone's role and
  * teams, so people are known before they ever sign in. People who left every
  * group lose their role; teams that are gone become inactive. Runs in one
- * transaction under a lock, so two processes never sync at once.
+ * transaction under a lock, so two processes never sync at once. `skipped`
+ * counts people whose Hub account belongs to another Keycloak user (a reused
+ * email address); they keep no role until an admin resolves it.
  */
-export async function syncDirectory(client: KeycloakClient): Promise<{ people: number }> {
+export async function syncDirectory(client: KeycloakClient): Promise<{ people: number; skipped: number }> {
   const db = getDb();
   try {
     const found = new Map<string, Found>();
@@ -68,7 +71,7 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
     const people = [...found.values()].filter(
       (entry) => entry.user.enabled !== false && entry.user.email?.includes("@"),
     );
-    const count = await db.transaction(async (tx) => {
+    const counts = await db.transaction(async (tx) => {
       const [lock] = await tx
         .execute<{ locked: boolean }>(
           sql`select pg_try_advisory_xact_lock(hashtext('hub.directory_sync')) as locked`,
@@ -77,6 +80,11 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
       if (!lock?.locked) return null;
       const admins = config().adminEmails;
       const userIds = new Map<string, string>();
+      let skipped = 0;
+      const skip = (userId: string) => {
+        logger.warn({ userId }, "directory sync: the account belongs to another Keycloak user");
+        skipped += 1;
+      };
       for (const { user, roles } of people) {
         const email = user.email!.trim().toLowerCase();
         const name = displayNameOf(user);
@@ -87,10 +95,7 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
           // a reused address must not take over the account (and sessions) of the person before.
           const [byEmail] = await tx.select(columns).from(users).where(eq(users.email, email));
           if (byEmail?.directoryId) {
-            logger.warn(
-              { userId: byEmail.id },
-              "directory sync: the email address belongs to another subject",
-            );
+            skip(byEmail.id);
             continue;
           }
           existing = byEmail;
@@ -108,10 +113,18 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
             existing.email === email
               ? []
               : await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
-          await tx
+          // A sign-in may have bound the entry to another subject since it was read.
+          const [updated] = await tx
             .update(users)
             .set({ ...values, ...(taken ? {} : { email }) })
-            .where(eq(users.id, existing.id));
+            .where(
+              and(eq(users.id, existing.id), or(isNull(users.directoryId), eq(users.directoryId, user.id))),
+            )
+            .returning({ id: users.id });
+          if (!updated) {
+            skip(existing.id);
+            continue;
+          }
           userIds.set(user.id, existing.id);
         } else {
           const [created] = await tx
@@ -164,25 +177,33 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
         for (const userId of userIds.values()) await setUserTeams(tx, userId, []);
       }
 
+      const synced = people.length - skipped;
       await putSetting(tx, "directory", {
         at: new Date().toISOString(),
         ok: true,
-        message: `Synced ${people.length} people and ${foundTeams.length} teams`,
-        people: people.length,
+        message:
+          `Synced ${synced} people and ${foundTeams.length} teams` +
+          (skipped > 0 ? `; skipped ${skipped} whose account belongs to another Keycloak user` : ""),
+        people: synced,
+        skipped,
       });
-      return people.length;
+      return { people: synced, skipped };
     });
-    if (count === null) {
+    if (counts === null) {
       logger.info("directory sync skipped: another process is syncing");
-      return { people: 0 };
+      return { people: 0, skipped: 0 };
     }
-    logger.info({ people: count, teams: foundTeams.length }, "directory synced");
-    return { people: count };
+    logger.info({ ...counts, teams: foundTeams.length }, "directory synced");
+    return counts;
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : "Unknown error";
-    await putSetting(db, "directory", { at: new Date().toISOString(), ok: false, message, people: 0 }).catch(
-      () => undefined,
-    );
+    await putSetting(db, "directory", {
+      at: new Date().toISOString(),
+      ok: false,
+      message,
+      people: 0,
+      skipped: 0,
+    }).catch(() => undefined);
     throw error;
   }
 }

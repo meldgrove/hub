@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { getDb } from "../db/client";
+import { getDb, getPool } from "../db/client";
 import { accounts, settings, teams, users } from "../db/schema";
 import { logger } from "../logger";
 import { resetConfigForTests } from "../config";
@@ -250,7 +250,7 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
         ],
       ),
     }).sync!.run();
-    expect(result).toEqual({ people: 2 });
+    expect(result).toEqual({ people: 2, skipped: 0 });
     expect(await roleOf(known.id)).toMatchObject({
       role: "member",
       name: "Erin Example",
@@ -280,7 +280,7 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     const member = await createUser("member", { email: "ada@example.org" });
     await getDb().update(users).set({ directoryId: "kc-ada" }).where(eq(users.id, member.id));
     const directory = createDirectory({ keycloak: fakeKeycloak({}) });
-    expect(await directory.sync!.run()).toEqual({ people: 0 });
+    expect(await directory.sync!.run()).toEqual({ people: 0, skipped: 0 });
     expect((await roleOf(member.id)).role).toBeNull();
     expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 0 });
   });
@@ -288,13 +288,47 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
   it("never gives an account bound to another subject to a new holder of its email address", async () => {
     const former = await createUser("member", { email: "kim@example.org" });
     await getDb().update(users).set({ directoryId: "kc-old-kim" }).where(eq(users.id, former.id));
-    await createDirectory({
+    const directory = createDirectory({
       keycloak: fakeKeycloak({ "/hub-admins": [{ id: "kc-new-kim", email: "kim@example.org" }] }),
-    }).sync!.run();
+    });
+    expect(await directory.sync!.run()).toEqual({ people: 0, skipped: 1 });
     // The former holder left the groups: no role, still bound to the old subject.
     expect(await roleOf(former.id)).toMatchObject({ role: null, directoryId: "kc-old-kim" });
     const rows = await getDb().select().from(users).where(eq(users.email, "kim@example.org"));
     expect(rows).toHaveLength(1);
+    expect((await directory.status()).lastSync).toMatchObject({
+      people: 0,
+      skipped: 1,
+      message: "Synced 0 people and 0 teams; skipped 1 whose account belongs to another Keycloak user",
+    });
+  });
+
+  it("skips an account that a sign-in binds to another subject while the sync runs", async () => {
+    const kim = await createUser(null, { email: "kim@example.org" });
+    const signIn = await getPool().connect();
+    try {
+      // The sign-in binds the account and holds the row until it commits.
+      await signIn.query("begin");
+      await signIn.query("update users set directory_id = 'kc-signed-in' where id = $1", [kim.id]);
+      const running = createDirectory({
+        keycloak: fakeKeycloak({ "/hub-admins": [{ id: "kc-kim", email: "kim@example.org" }] }),
+      }).sync!.run();
+      // The sync read the unbound row and now waits for the lock.
+      await vi.waitFor(
+        async () => {
+          const { rows } = await getPool().query<{ waiting: number }>(
+            "select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock'",
+          );
+          expect(rows[0]!.waiting).toBeGreaterThan(0);
+        },
+        { timeout: 5_000, interval: 20 },
+      );
+      await signIn.query("commit");
+      expect(await running).toEqual({ people: 0, skipped: 1 });
+    } finally {
+      signIn.release();
+    }
+    expect(await roleOf(kim.id)).toMatchObject({ role: null, directoryId: "kc-signed-in" });
   });
 
   it("sets the teams of ADMIN_EMAILS outside the role groups", async () => {
@@ -316,7 +350,7 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     expect(directory.roleMaxAgeSeconds).toBeNull();
     expect(await directory.status()).toMatchObject({ mode: "keycloak", syncMinutes: 15, lastSync: null });
     await directory.sync!.run();
-    expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 1 });
+    expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 1, skipped: 0 });
 
     const failing = createDirectory({
       keycloak: { ...fakeKeycloak({}), membersOf: async () => Promise.reject(new Error("Keycloak is down")) },

@@ -39,7 +39,8 @@ and the teams: from the Keycloak Admin API (`DIRECTORY=keycloak`) or from the
 groups claim of the verified ID token or the userinfo response
 (`DIRECTORY=oidc`), with `ADMIN_EMAILS` first. No role, no session. With
 Keycloak, it also syncs everyone in the groups, and every team, on a
-schedule; a sync that finds nobody changes nothing. Only this module reads
+schedule; people who left every group lose their role, and accounts bound
+to another Keycloak user are skipped, never taken over. Only this module reads
 `DIRECTORY`. `auth/resolve.ts` turns a session into the request's principal
 and checks the role on every request.
 

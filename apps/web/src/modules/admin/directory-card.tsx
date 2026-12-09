@@ -45,6 +45,9 @@ function LastSync({ lastSync }: { lastSync: DirectoryStatus["lastSync"] }) {
         {lastSync.ok ? (
           <span className="text-muted-foreground">{t("syncPeople", { count: lastSync.people })}</span>
         ) : null}
+        {lastSync.ok && lastSync.skipped > 0 ? (
+          <Badge variant="outline">{t("syncSkipped", { count: lastSync.skipped })}</Badge>
+        ) : null}
       </div>
       {lastSync.message ? <p className="text-muted-foreground break-words">{lastSync.message}</p> : null}
     </div>

@@ -120,8 +120,11 @@ router.post("/directory/sync", async (c) => {
   const started = Date.now();
   let result: z.infer<typeof checkResultSchema>;
   try {
-    const { people } = await sync.run();
-    result = { ok: true, message: `Synced ${people} people`, latencyMs: Date.now() - started };
+    const { people, skipped } = await sync.run();
+    const message =
+      `Synced ${people} people` +
+      (skipped > 0 ? `; skipped ${skipped} whose account belongs to another Keycloak user` : "");
+    result = { ok: true, message, latencyMs: Date.now() - started };
   } catch (error) {
     result = {
       ok: false,

@@ -16,6 +16,8 @@ export const directoryStatusSchema = z.object({
       ok: z.boolean(),
       message: z.string(),
       people: z.number().int(),
+      /** People left out because their account belongs to another identity-provider user. */
+      skipped: z.number().int(),
     })
     .nullable(),
 });
