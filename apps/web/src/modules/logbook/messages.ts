@@ -163,6 +163,8 @@ export const messages = defineMessages({
     gos: "Gos",
     giveGo: "Give your Go",
     goOn: "Give your Go on version {number}",
+    newVersionWhileOpen:
+      "Version {number} was added while this dialog was open. Close it and read the new version first.",
     goComment: "Comment (optional)",
     goGiven: "Go given",
     withdrawGo: "Withdraw my Go",
@@ -563,6 +565,8 @@ export const messages = defineMessages({
     gos: "Gos",
     giveGo: "Go geben",
     goOn: "Go auf Version {number} geben",
+    newVersionWhileOpen:
+      "Version {number} kam hinzu, während dieser Dialog offen war. Schließe ihn und lies zuerst die neue Version.",
     goComment: "Kommentar (optional)",
     goGiven: "Go gegeben",
     withdrawGo: "Mein Go zurückziehen",

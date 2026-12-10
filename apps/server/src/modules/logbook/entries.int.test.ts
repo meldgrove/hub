@@ -211,10 +211,14 @@ describe("impact and addenda", () => {
     await expectError(changeImpact(db, ada, decision.id, "large"), 403);
     await changeImpact(db, amy, decision.id, "medium"); // unchanged: no event
     const history = await getEntryHistory(db, decision.id);
-    expect(history.events.filter((e) => e.action === "entry.impact_changed").map((e) => e.payload)).toEqual([
-      { from: "medium", to: "large" },
-      { from: "large", to: "small" },
-      { from: "small", to: "medium" },
+    expect(
+      history.events
+        .filter((e) => e.action === "entry.impact_changed")
+        .map((e) => [e.details.from, e.details.to]),
+    ).toEqual([
+      ["medium", "large"],
+      ["large", "small"],
+      ["small", "medium"],
     ]);
   });
 

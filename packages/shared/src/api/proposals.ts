@@ -105,6 +105,14 @@ export type ResponseInput = z.infer<typeof responseSchema>;
 /** The version shown to the person: a Go or a decision counts only for what they read. */
 const readVersion = z.coerce.number().int().min(1);
 
+/** An optional public text needs the confirmation only when there is one. */
+const confirmationIfText = z.boolean().optional();
+const CONFIRM_TEXT = {
+  path: ["personalDataConfirmed"],
+  message: "Confirm that the text contains no personal data",
+};
+const confirmed = (text: string | null, confirmation: boolean | undefined) => !text || confirmation === true;
+
 /** A comment on a Go is visible to everyone, so it needs the confirmation too. */
 export const goSchema = z
   .object({
@@ -112,12 +120,9 @@ export const goSchema = z
       .optional()
       .transform((value) => value ?? null),
     version: readVersion,
-    personalDataConfirmed: z.boolean().optional(),
+    personalDataConfirmed: confirmationIfText,
   })
-  .refine((input) => !input.text || input.personalDataConfirmed === true, {
-    path: ["personalDataConfirmed"],
-    message: "Confirm that the text contains no personal data",
-  });
+  .refine((input) => confirmed(input.text, input.personalDataConfirmed), CONFIRM_TEXT);
 
 export const answerSchema = z.object({
   questionId: idSchema,
@@ -125,11 +130,15 @@ export const answerSchema = z.object({
   personalDataConfirmed,
 });
 
-export const resolveSchema = z.object({
-  note: nullableText(NOTE_MAX)
-    .optional()
-    .transform((value) => value ?? null),
-});
+/** Notes and reasons below are shown on the proposal or its history, so they need the confirmation too. */
+export const resolveSchema = z
+  .object({
+    note: nullableText(NOTE_MAX)
+      .optional()
+      .transform((value) => value ?? null),
+    personalDataConfirmed: confirmationIfText,
+  })
+  .refine((input) => confirmed(input.note, input.personalDataConfirmed), CONFIRM_TEXT);
 
 export const extendSchema = z.object({
   phase: z.enum(["feedback", "objection"]),
@@ -141,6 +150,7 @@ export const changeReversibilitySchema = z.object({
   reason: requiredText(NOTE_MAX),
   reversibilityReason: optionalText(NOTE_MAX),
   consentGiverIds: idList(PEOPLE_MAX),
+  personalDataConfirmed,
 });
 export type ChangeReversibilityInput = z.infer<typeof changeReversibilitySchema>;
 
@@ -149,26 +159,33 @@ export const addParticipantSchema = z.object({
   role: z.enum(REQUESTED_ROLES),
 });
 
-export const removeParticipantSchema = z.object({
-  personId: idSchema,
-  role: z.enum(REQUESTED_ROLES),
-  reason: nullableText(NOTE_MAX)
-    .optional()
-    .transform((value) => value ?? null),
-});
+export const removeParticipantSchema = z
+  .object({
+    personId: idSchema,
+    role: z.enum(REQUESTED_ROLES),
+    reason: nullableText(NOTE_MAX)
+      .optional()
+      .transform((value) => value ?? null),
+    personalDataConfirmed: confirmationIfText,
+  })
+  .refine((input) => confirmed(input.reason, input.personalDataConfirmed), CONFIRM_TEXT);
 
 export const replaceConsentGiverSchema = z.object({
   personId: idSchema,
   replacementId: idSchema,
   reason: requiredText(NOTE_MAX),
+  personalDataConfirmed,
 });
 
-export const changeDeciderSchema = z.object({
-  deciderId: idSchema,
-  reason: nullableText(NOTE_MAX)
-    .optional()
-    .transform((value) => value ?? null),
-});
+export const changeDeciderSchema = z
+  .object({
+    deciderId: idSchema,
+    reason: nullableText(NOTE_MAX)
+      .optional()
+      .transform((value) => value ?? null),
+    personalDataConfirmed: confirmationIfText,
+  })
+  .refine((input) => confirmed(input.reason, input.personalDataConfirmed), CONFIRM_TEXT);
 
 export const publishSchema = z.object({
   summary: requiredText(SUMMARY_MAX),

@@ -54,8 +54,9 @@ function TextDialog(props: {
   submitLabel: string;
   done: string;
   destructive?: boolean;
-  confirmPersonalData?: boolean;
   optional?: boolean;
+  onOpen?: () => void;
+  children?: ReactNode;
   send: (text: string, personalDataConfirmed: boolean) => Promise<unknown>;
 }) {
   const [text, setText] = useState("");
@@ -71,11 +72,13 @@ function TextDialog(props: {
       onOpen={() => {
         setText("");
         setConfirmed(false);
+        props.onOpen?.();
       }}
       onSubmit={() => props.send(text, confirmed)}
     >
       {(problems) => (
         <>
+          {props.children}
           <TextField
             label={props.label}
             value={text}
@@ -88,16 +91,26 @@ function TextDialog(props: {
               problems.fields.note
             }
           />
-          {props.confirmPersonalData !== false ? (
-            <PersonalDataCheckbox
-              checked={confirmed}
-              onChange={setConfirmed}
-              error={problems.fields.personalDataConfirmed}
-            />
-          ) : null}
+          <PersonalDataCheckbox
+            checked={confirmed}
+            onChange={setConfirmed}
+            error={problems.fields.personalDataConfirmed}
+          />
         </>
       )}
     </FormDialog>
+  );
+}
+
+/** Shown in a dialog when a new version arrived after it opened; the server refuses the old one. */
+function NewVersionNotice(props: { read: number; current: number }) {
+  const t = useT(messages);
+  if (props.current === props.read) return null;
+  return (
+    <Alert variant="destructive">
+      <AlertTriangle />
+      <AlertDescription>{t("newVersionWhileOpen", { number: props.current })}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -204,6 +217,7 @@ function Readiness({ entry, proposal }: Props) {
   const ref = formatEntryRef(entry.number);
   const { readiness, permissions } = proposal;
   const isOpen = proposal.status === "feedback" || proposal.status === "objection_round";
+  const [readVersion, setReadVersion] = useState(proposal.currentVersion);
   return (
     <Card className={readiness.ready ? "border-emerald-500/60" : undefined}>
       <CardHeader>
@@ -258,14 +272,17 @@ function Readiness({ entry, proposal }: Props) {
                 submitLabel={t("reject")}
                 done={t("rejected")}
                 destructive
+                onOpen={() => setReadVersion(proposal.currentVersion)}
                 send={(text, personalDataConfirmed) =>
                   act("post", `/proposals/${entry.id}/reject`, {
                     rationale: text,
-                    version: proposal.currentVersion,
+                    version: readVersion,
                     personalDataConfirmed,
                   })
                 }
-              />
+              >
+                <NewVersionNotice read={readVersion} current={proposal.currentVersion} />
+              </TextDialog>
             ) : null}
             {permissions.withdraw ? (
               <TextDialog
@@ -414,6 +431,7 @@ function People({ entry, proposal }: Props) {
   const [replacementId, setReplacementId] = useState("");
   const [reversibilityReason, setReversibilityReason] = useState("");
   const [consentGiverIds, setConsentGiverIds] = useState<string[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
   const { permissions, choices } = proposal;
   const roleChoices = role === "consent_giver" ? choices.consentGivers : choices.feedbackGivers;
   const groups: { role: "consent_giver" | "feedback_giver"; title: string }[] = [
@@ -453,9 +471,14 @@ function People({ entry, proposal }: Props) {
                 onOpen={() => {
                   setDeciderId("");
                   setReason("");
+                  setConfirmed(false);
                 }}
                 onSubmit={() =>
-                  act("post", `/proposals/${entry.id}/decider`, { deciderId, reason: reason || null })
+                  act("post", `/proposals/${entry.id}/decider`, {
+                    deciderId,
+                    reason: reason || null,
+                    personalDataConfirmed: confirmed,
+                  })
                 }
               >
                 {(problems) => (
@@ -468,14 +491,21 @@ function People({ entry, proposal }: Props) {
                       error={problems.fields.deciderId}
                     />
                     {proposal.deciderChange.reasonRequired ? (
-                      <TextField
-                        label={t("reason")}
-                        description={t("reasonRequired")}
-                        value={reason}
-                        onChange={setReason}
-                        rows={2}
-                        error={problems.fields.reason}
-                      />
+                      <>
+                        <TextField
+                          label={t("reason")}
+                          description={t("reasonRequired")}
+                          value={reason}
+                          onChange={setReason}
+                          rows={2}
+                          error={problems.fields.reason}
+                        />
+                        <PersonalDataCheckbox
+                          checked={confirmed}
+                          onChange={setConfirmed}
+                          error={problems.fields.personalDataConfirmed}
+                        />
+                      </>
                     ) : null}
                   </>
                 )}
@@ -517,25 +547,36 @@ function People({ entry, proposal }: Props) {
                           submitLabel={t("remove")}
                           done={t("personRemoved")}
                           destructive
-                          onOpen={() => setReason("")}
+                          onOpen={() => {
+                            setReason("");
+                            setConfirmed(false);
+                          }}
                           onSubmit={() =>
                             act("post", `/proposals/${entry.id}/participants/remove`, {
                               personId: participant.person.id,
                               role: participant.role,
                               reason: reason || null,
+                              personalDataConfirmed: confirmed,
                             })
                           }
                         >
                           {(problems) =>
                             participant.removal.reasonRequired ? (
-                              <TextField
-                                label={t("reason")}
-                                description={t("reasonRequired")}
-                                value={reason}
-                                onChange={setReason}
-                                rows={2}
-                                error={problems.fields.reason}
-                              />
+                              <>
+                                <TextField
+                                  label={t("reason")}
+                                  description={t("reasonRequired")}
+                                  value={reason}
+                                  onChange={setReason}
+                                  rows={2}
+                                  error={problems.fields.reason}
+                                />
+                                <PersonalDataCheckbox
+                                  checked={confirmed}
+                                  onChange={setConfirmed}
+                                  error={problems.fields.personalDataConfirmed}
+                                />
+                              </>
                             ) : null
                           }
                         </FormDialog>
@@ -553,12 +594,14 @@ function People({ entry, proposal }: Props) {
                           onOpen={() => {
                             setReplacementId("");
                             setReason("");
+                            setConfirmed(false);
                           }}
                           onSubmit={() =>
                             act("post", `/proposals/${entry.id}/participants/replace`, {
                               personId: participant.person.id,
                               replacementId,
                               reason,
+                              personalDataConfirmed: confirmed,
                             })
                           }
                         >
@@ -579,6 +622,11 @@ function People({ entry, proposal }: Props) {
                                 rows={2}
                                 required
                                 error={problems.fields.reason}
+                              />
+                              <PersonalDataCheckbox
+                                checked={confirmed}
+                                onChange={setConfirmed}
+                                error={problems.fields.personalDataConfirmed}
                               />
                             </>
                           )}
@@ -654,6 +702,7 @@ function People({ entry, proposal }: Props) {
                 setReason("");
                 setReversibilityReason("");
                 setConsentGiverIds([]);
+                setConfirmed(false);
               }}
               onSubmit={() =>
                 act("post", `/proposals/${entry.id}/reversibility`, {
@@ -661,6 +710,7 @@ function People({ entry, proposal }: Props) {
                   reason,
                   reversibilityReason,
                   consentGiverIds,
+                  personalDataConfirmed: confirmed,
                 })
               }
             >
@@ -707,6 +757,11 @@ function People({ entry, proposal }: Props) {
                       </Field>
                     </>
                   ) : null}
+                  <PersonalDataCheckbox
+                    checked={confirmed}
+                    onChange={setConfirmed}
+                    error={problems.fields.personalDataConfirmed}
+                  />
                 </>
               )}
             </FormDialog>
@@ -727,6 +782,7 @@ function Responses({ entry, proposal }: Props) {
       act("post", `/proposals/${entry.id}/responses`, { kind, text, personalDataConfirmed });
   const [goText, setGoText] = useState("");
   const [goConfirmed, setGoConfirmed] = useState(false);
+  const [goVersion, setGoVersion] = useState(proposal.currentVersion);
   const empty =
     proposal.questions.length +
       proposal.feedback.length +
@@ -748,16 +804,17 @@ function Responses({ entry, proposal }: Props) {
                   {t("giveGo")}
                 </Button>
               }
-              title={t("goOn", { number: proposal.currentVersion })}
+              title={t("goOn", { number: goVersion })}
               submitLabel={t("giveGo")}
               done={t("goGiven")}
               onOpen={() => {
                 setGoText("");
                 setGoConfirmed(false);
+                setGoVersion(proposal.currentVersion);
               }}
               onSubmit={() =>
                 act("post", `/proposals/${entry.id}/go`, {
-                  version: proposal.currentVersion,
+                  version: goVersion,
                   text: goText || null,
                   personalDataConfirmed: goConfirmed,
                 })
@@ -765,6 +822,7 @@ function Responses({ entry, proposal }: Props) {
             >
               {(problems) => (
                 <>
+                  <NewVersionNotice read={goVersion} current={proposal.currentVersion} />
                   <TextField
                     label={t("goComment")}
                     value={goText}
@@ -973,10 +1031,10 @@ function ResolveButton(props: { entryId: string; responseId: string }) {
       submitLabel={t("resolve")}
       done={t("resolved")}
       optional
-      confirmPersonalData={false}
-      send={(text) =>
+      send={(text, personalDataConfirmed) =>
         act("post", `/proposals/${props.entryId}/objections/${props.responseId}/resolve`, {
           note: text || null,
+          personalDataConfirmed,
         })
       }
     />

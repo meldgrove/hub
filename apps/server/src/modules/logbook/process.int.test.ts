@@ -47,6 +47,7 @@ import {
 import { readiness, type Actor } from "./rules";
 import { putProcessSettings } from "./settings";
 import { loadProposal } from "./snapshot";
+import { getEntryHistory } from "./queries";
 import { getMyTasks, getProposalView } from "./view";
 
 // Ported from the Logbook's process tests. Deadlines end in Amsterdam.
@@ -131,6 +132,7 @@ const toOneWay = (
   reason: "Contracts change.",
   reversibilityReason,
   consentGiverIds,
+  personalDataConfirmed: true,
 });
 
 async function submitted(input: ProposalDraftInput, now = WEDNESDAY) {
@@ -436,6 +438,16 @@ describe("a one-way proposal", () => {
     );
     await giveGo(db, dan, draft.id, go(1), after);
     expect((await state(draft.id, after)).readiness.ready).toBe(true);
+
+    const removal = (await getEntryHistory(db, draft.id)).events.find(
+      (e) => e.action === "proposal.participant_removed",
+    );
+    expect(removal?.details).toMatchObject({
+      person: "Eve",
+      role: "consent_giver",
+      replacement: "Dan",
+      reason: "Eve left.",
+    });
   });
 
   it("becomes ready when the objection deadline passes, through the worker", async () => {
@@ -506,6 +518,7 @@ describe("type changes", () => {
       reason: "Easy to undo after all.",
       reversibilityReason: "",
       consentGiverIds: [],
+      personalDataConfirmed: true,
     };
     await changeReversibility(db, ada, draft.id, toTwoWay, WEDNESDAY);
     const changed = await state(draft.id);

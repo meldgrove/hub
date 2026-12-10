@@ -393,14 +393,28 @@ export const entryHistorySchema = z.object({
     z.object({
       id: idSchema,
       action: z.string(),
-      /** Ids, dates and short values (from/to, phase, reason); never long texts. */
-      payload: z.record(z.string(), z.unknown()),
+      /**
+       * What the event recorded, ready to show: people by name, the old and
+       * new value (impact, reversibility, deadline, decider), the role,
+       * phase, version and reason. Fields an event doesn't have are null.
+       */
+      details: z.object({
+        person: z.string().nullable(),
+        role: z.string().nullable(),
+        replacement: z.string().nullable(),
+        phase: z.string().nullable(),
+        from: z.string().nullable(),
+        to: z.string().nullable(),
+        version: z.number().int().nullable(),
+        reason: z.string().nullable(),
+      }),
       actor: z.string().nullable(),
       createdAt: z.string(),
     }),
   ),
 });
 export type EntryHistory = z.infer<typeof entryHistorySchema>;
+export type EventDetails = EntryHistory["events"][number]["details"];
 
 // ---------------------------------------------------------------------------
 // Admin: tags and process settings

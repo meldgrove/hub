@@ -7,6 +7,7 @@ import {
   parseEntryRef,
   type EntryDetailBase,
   type EntryHistory,
+  type EventDetails,
   type ImportantDecisions,
   type LogbookOptions,
   type NoteValues,
@@ -684,13 +685,19 @@ export async function getEntryHistory(db: DbOrTx, entryId: string): Promise<Entr
   const teamIds = new Set<string>();
   const tagIds = new Set<string>();
   const entryIds = new Set<string>();
+  const personIds = new Set<string>();
+  for (const { action, payload } of events)
+    for (const key of PERSON_KEYS[action] ?? []) {
+      const id = textOf(payload?.[key]);
+      if (id) personIds.add(id);
+    }
   for (const { revision } of revisions) {
     if (revision.teamId) teamIds.add(revision.teamId);
     revision.affectedTeamIds.forEach((id) => teamIds.add(id));
     revision.tagIds.forEach((id) => tagIds.add(id));
     revision.relatedEntryIds.forEach((id) => entryIds.add(id));
   }
-  const [teamRows, tagRows, entryRows] = await Promise.all([
+  const [teamRows, tagRows, entryRows, personRows] = await Promise.all([
     teamIds.size
       ? db
           .select({ id: teams.id, name: teams.name })
@@ -709,8 +716,15 @@ export async function getEntryHistory(db: DbOrTx, entryId: string): Promise<Entr
           .from(logbookEntries)
           .where(inArray(logbookEntries.id, [...entryIds]))
       : [],
+    personIds.size
+      ? db
+          .select({ id: users.id, name: personName(users) })
+          .from(users)
+          .where(inArray(users.id, [...personIds]))
+      : [],
   ]);
   const teamName = new Map(teamRows.map((t) => [t.id, t.name]));
+  const personNames = new Map(personRows.map((p) => [p.id, p.name]));
   const tagName = new Map(tagRows.map((t) => [t.id, t.name]));
   const entryNumber = new Map(entryRows.map((r) => [r.id, r.number]));
   const names = (ids: string[], map: Map<string, string>) =>
@@ -744,9 +758,43 @@ export async function getEntryHistory(db: DbOrTx, entryId: string): Promise<Entr
     events: events.map((event) => ({
       id: event.id,
       action: event.action,
-      payload: event.payload ?? {},
+      details: eventDetails(event.action, event.payload ?? {}, personNames),
       actor: event.actorId ? event.actorName : null,
       createdAt: isoRequired(event.createdAt),
     })),
+  };
+}
+
+/** Payload keys that hold person ids, by event action. */
+const PERSON_KEYS: Record<string, string[]> = {
+  "proposal.participant_added": ["personId"],
+  "proposal.participant_removed": ["personId", "replacedBy"],
+  "proposal.decider_changed": ["from", "to"],
+};
+
+const textOf = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
+
+/** An event's payload as the history shows it: person ids become names, nothing else is passed on. */
+function eventDetails(
+  action: string,
+  payload: Record<string, unknown>,
+  names: Map<string, string>,
+): EventDetails {
+  const personKeys = PERSON_KEYS[action] ?? [];
+  const value = (key: string) => {
+    const text = textOf(payload[key]);
+    if (text === null || !personKeys.includes(key)) return text;
+    return names.get(text) ?? null;
+  };
+  const version = payload.version;
+  return {
+    person: value("personId"),
+    role: value("role"),
+    replacement: value("replacedBy"),
+    phase: value("phase"),
+    from: value("from"),
+    to: action === "proposal.objection_round_started" ? value("objectionDeadline") : value("to"),
+    version: typeof version === "number" ? version : null,
+    reason: value("reason"),
   };
 }

@@ -23,9 +23,11 @@ are shown as `LB-<number>`.
 (everyone should read it). Large entries are "Must read": pinned to the top
 of the timeline and shown on the overview for 14 days.
 
-Every form that writes content asks to confirm it holds no personal data:
-the Logbook keeps everything, and nothing is ever deleted (database
-triggers refuse it). Only a draft that was never submitted can be discarded.
+Every form that writes content, reasons and notes included, asks to
+confirm it holds no personal data: the Logbook keeps everything, and nothing
+is ever deleted (database triggers refuse it). Only a draft that was never
+submitted can be discarded. An entry's history lists every recorded event,
+such as a replaced consent giver, with the people and the reason.
 
 ## Roles
 

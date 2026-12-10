@@ -633,7 +633,7 @@ export async function changeReversibility(
   db: Db,
   actor: Actor,
   entryId: string,
-  input: ChangeReversibilityInput,
+  input: Omit<ChangeReversibilityInput, "personalDataConfirmed">,
   now = new Date(),
 ) {
   return withProposal(db, actor, entryId, now, async (tx, loaded) => {
