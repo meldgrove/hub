@@ -7,7 +7,7 @@ import { createApp } from "../http/app";
 /** Empties every table between tests. */
 export async function resetDatabase() {
   await getDb().execute(sql`
-    truncate table user_teams, teams, audit_log, settings, sessions, accounts, verifications, auth_rate_limits, users
+    truncate table connection_requests, connections, user_teams, teams, audit_log, settings, sessions, accounts, verifications, auth_rate_limits, users
       restart identity cascade
   `);
 }

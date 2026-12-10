@@ -48,6 +48,11 @@ export default defineConfig({
       OIDC_PROVIDER_NAME: "Keycloak",
       DIRECTORY: "keycloak",
       WEB_DIST_DIR: "apps/web/dist",
+      // Clients for connecting accounts; the tests never reach Google or Notion.
+      GOOGLE_CLIENT_ID: "e2e-google-client",
+      GOOGLE_CLIENT_SECRET: "e2e-google-secret",
+      NOTION_CLIENT_ID: "e2e-notion-client",
+      NOTION_CLIENT_SECRET: "e2e-notion-secret",
       LOG_LEVEL: "warn",
     },
   },

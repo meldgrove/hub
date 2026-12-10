@@ -32,6 +32,7 @@ apps/server/src/
   db/schema/       Drizzle schema (auth.ts, app.ts); db/client.ts, db/migrate.ts
   auth/            Better Auth, session → principal, back-channel logout
   directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
+  connections/     each person's Google and Notion: OAuth, tokens (store.ts), reading the overview (sources.ts)
   worker/          scheduled jobs (directory sync)
   http/            app factory, middleware (requireUser/requireAdmin), errors
   modules/         one file per API area
@@ -70,8 +71,8 @@ Change the schema in `apps/server/src/db/schema/`, then run
   (`*.int.test.ts`) use the PostgreSQL of `compose.dev.yaml` and
   `src/test/helpers.ts` (`resetDatabase`, `createUser`, `request`).
 - API tests sign in with `vi.mock("../auth/resolve", () => import("../test/resolve-mock"))`.
-- External services in tests: stub `fetch`. Never call real services in
-  tests.
+- External services in tests: stub `fetch` (see `modules/connections.int.test.ts`).
+  Never call real services in tests.
 - End-to-end tests (`e2e/`) run a real browser against the built app and
   Keycloak.
 

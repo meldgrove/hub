@@ -49,6 +49,19 @@ See [Identity and access](identity-and-access.md).
 People choose their language (English or German) and time zone in My
 settings. On their first visit, the Hub takes both from their browser.
 
+## Connected accounts
+
+Each person connects their own Google and Notion accounts for the overview
+([Connected accounts](connected-accounts.md) explains how to set them up).
+Without these, the overview says that the part is not set up.
+
+| Variable               | Description                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `GOOGLE_CLIENT_ID`     | The OAuth client in Google Cloud through which people connect Google.          |
+| `GOOGLE_CLIENT_SECRET` | Its secret.                                                                    |
+| `NOTION_CLIENT_ID`     | The OAuth client ID of the public Notion integration people connect Notion to. |
+| `NOTION_CLIENT_SECRET` | Its secret.                                                                    |
+
 ## Sentry
 
 | Variable                    | Default         | Description                                                              |
