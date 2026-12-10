@@ -89,17 +89,13 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
         const email = user.email!.trim().toLowerCase();
         const name = displayNameOf(user);
         const columns = { id: users.id, email: users.email, directoryId: users.directoryId };
-        let [existing] = await tx.select(columns).from(users).where(eq(users.directoryId, user.id));
-        if (!existing) {
-          // The email address claims an entry only when no other subject is bound to it:
-          // a reused address must not take over the account (and sessions) of the person before.
+        /** The person's entry: bound to this subject, or else the one with the email address. */
+        const find = async () => {
+          const [bySubject] = await tx.select(columns).from(users).where(eq(users.directoryId, user.id));
+          if (bySubject) return bySubject;
           const [byEmail] = await tx.select(columns).from(users).where(eq(users.email, email));
-          if (byEmail?.directoryId) {
-            skip(byEmail.id);
-            continue;
-          }
-          existing = byEmail;
-        }
+          return byEmail;
+        };
         const values = {
           name,
           ...grantedRole(email, highestRole(roles), "directory"),
@@ -107,32 +103,45 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
           directoryId: user.id,
           updatedAt: new Date(),
         };
-        if (existing) {
-          // A new email address only when no one else has it.
-          const [taken] =
-            existing.email === email
-              ? []
-              : await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
-          // A sign-in may have bound the entry to another subject since it was read.
-          const [updated] = await tx
-            .update(users)
-            .set({ ...values, ...(taken ? {} : { email }) })
-            .where(
-              and(eq(users.id, existing.id), or(isNull(users.directoryId), eq(users.directoryId, user.id))),
-            )
-            .returning({ id: users.id });
-          if (!updated) {
-            skip(existing.id);
-            continue;
-          }
-          userIds.set(user.id, existing.id);
-        } else {
+        let existing = await find();
+        if (!existing) {
           const [created] = await tx
             .insert(users)
             .values({ email, ...values })
+            .onConflictDoNothing()
             .returning({ id: users.id });
-          userIds.set(user.id, created!.id);
+          if (created) {
+            userIds.set(user.id, created.id);
+            continue;
+          }
+          // A first sign-in created the person since the read above.
+          existing = await find();
+          if (!existing) throw new Error("directory sync: a new entry conflicts with one it cannot find");
         }
+        // The email address claims an entry only when no other subject is bound to it:
+        // a reused address must not take over the account (and sessions) of the person before.
+        if (existing.directoryId && existing.directoryId !== user.id) {
+          skip(existing.id);
+          continue;
+        }
+        // A new email address only when no one else has it.
+        const [taken] =
+          existing.email === email
+            ? []
+            : await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
+        // A sign-in may have bound the entry to another subject since it was read.
+        const [updated] = await tx
+          .update(users)
+          .set({ ...values, ...(taken ? {} : { email }) })
+          .where(
+            and(eq(users.id, existing.id), or(isNull(users.directoryId), eq(users.directoryId, user.id))),
+          )
+          .returning({ id: users.id });
+        if (!updated) {
+          skip(existing.id);
+          continue;
+        }
+        userIds.set(user.id, existing.id);
       }
       // Everyone else with a role from groups has left them. That includes roles
       // from sign-ins under DIRECTORY=oidc before the switch to Keycloak.
