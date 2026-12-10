@@ -49,6 +49,15 @@ describe("BriefCard", () => {
     expect(screen.getByText("Think about next year.")).toBeInTheDocument();
     expect(screen.getByText(/Your Notion account could not be read/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Brief settings" })).toHaveAttribute("href", "/settings#brief");
+    // Written minutes ago: not again yet.
+    expect(screen.queryByRole("button", { name: "Write again" })).toBeNull();
+  });
+
+  it("offers to write an older brief again", async () => {
+    const createdAt = new Date(Date.now() - 2 * 3600_000).toISOString();
+    stubFetch({ body: { ...ready, brief: { ...ready.brief!, createdAt } } });
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByRole("button", { name: "Write again" })).toBeInTheDocument();
   });
 
   it("says when nothing needs the person", async () => {

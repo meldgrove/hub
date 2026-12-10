@@ -23,6 +23,9 @@ import { useFormatter } from "@/lib/format";
 import { useBrief, useWriteBrief } from "./api";
 import { messages } from "./messages";
 
+/** The server writes a brief again after ten minutes. */
+const REWRITE_AFTER_MS = 10 * 60_000;
+
 const ICONS = { meeting: CalendarDays, email: Mail, task: CheckSquare, decision: Landmark };
 
 function Point({ point }: { point: BriefPoint }) {
@@ -100,7 +103,11 @@ export function BriefCard() {
       body = (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-muted-foreground">
-            {state.scheduledAt ? t("scheduled", { time: format.time(state.scheduledAt) }) : t("notToday")}
+            {!state.scheduledAt
+              ? t("notToday")
+              : Date.parse(state.scheduledAt) > Date.now()
+                ? t("scheduled", { time: format.time(state.scheduledAt) })
+                : t("soon")}
           </p>
           <Button type="button" variant="outline" onClick={start} disabled={busy}>
             {t("writeNow")}
@@ -155,7 +162,7 @@ export function BriefCard() {
           {brief ? t("hintReady", { time: format.relative(brief.createdAt) }) : t("hintOther")}
         </CardDescription>
         <CardAction className="flex items-center gap-1">
-          {brief ? (
+          {brief && Date.now() - Date.parse(brief.createdAt) >= REWRITE_AFTER_MS ? (
             <Button type="button" variant="ghost" size="sm" onClick={start} disabled={busy}>
               {t("writeAgain")}
             </Button>

@@ -221,6 +221,15 @@ describe("the morning brief", () => {
       brief: null,
       scheduledAt: "2026-12-10T06:30:00.000Z",
     });
+    // Past the time: the worker writes it in the next minutes.
+    vi.setSystemTime(new Date("2026-12-10T09:00:00Z"));
+    expect((await request("GET", "/api/v1/brief", { userId: user.id })).body.scheduledAt).toBe(
+      "2026-12-10T06:30:00.000Z",
+    );
+    // Nothing connected: the worker writes none.
+    const unconnected = await createUser("member");
+    await getDb().update(users).set({ timeZone: "Europe/Berlin" }).where(eq(users.id, unconnected.id));
+    expect((await request("GET", "/api/v1/brief", { userId: unconnected.id })).body.scheduledAt).toBeNull();
     // Saturday: no brief planned, the button still writes one.
     vi.setSystemTime(new Date("2026-12-12T09:00:00Z"));
     expect((await request("GET", "/api/v1/brief", { userId: user.id })).body.scheduledAt).toBeNull();

@@ -10,7 +10,7 @@ import { BRIEF_SOURCES, type BriefSource } from "@hub/shared/api/brief";
 import type { Locale } from "@hub/shared/locale";
 import { clockIn, dateIn, instantAt, zoneOrUtc } from "../core/time";
 import type { DbOrTx } from "../db/client";
-import { briefPreferences, briefs } from "../db/schema";
+import { briefPreferences, briefs, connections } from "../db/schema";
 
 /** A brief that has been "writing" this long was interrupted (restart): it counts as failed. */
 export const WRITING_TIMEOUT_MS = 5 * 60_000;
@@ -86,7 +86,19 @@ export async function briefStateOf(
     return { state: "writing", brief: null, scheduledAt: null };
   if (row) return { state: "failed", brief: null, scheduledAt: null };
   const due = dueAt(preferences, now, timeZone);
-  return { state: "scheduled", brief: null, scheduledAt: due && due > now ? due.toISOString() : null };
+  // Past the time, the worker writes it soon, if the person has an account to write from.
+  const coming = due && (due > now || (await hasActiveConnection(db, person.id)));
+  return { state: "scheduled", brief: null, scheduledAt: coming ? due.toISOString() : null };
+}
+
+/** Briefs are written for people with a connected account (`schedule.ts`). */
+async function hasActiveConnection(db: DbOrTx, userId: string) {
+  const [row] = await db
+    .select({ id: connections.id })
+    .from(connections)
+    .where(and(eq(connections.userId, userId), eq(connections.status, "active")))
+    .limit(1);
+  return row !== undefined;
 }
 
 /**

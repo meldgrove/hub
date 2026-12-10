@@ -6,6 +6,7 @@ export const messages = defineMessages({
     hintReady: "Written {time} by AI from your meetings, emails, tasks and decisions. AI can be wrong.",
     hintOther: "A short summary of your day, written by AI from your meetings, emails, tasks and decisions.",
     scheduled: "Your brief comes at {time}.",
+    soon: "Your brief comes in the next few minutes.",
     notToday: "No brief is planned for today.",
     writeNow: "Write it now",
     writeAgain: "Write again",
@@ -36,6 +37,7 @@ export const messages = defineMessages({
     hintOther:
       "Eine kurze Zusammenfassung deines Tages, von KI geschrieben aus deinen Terminen, E-Mails, Aufgaben und Entscheidungen.",
     scheduled: "Dein Überblick kommt um {time}.",
+    soon: "Dein Überblick kommt in den nächsten Minuten.",
     notToday: "Für heute ist kein Überblick geplant.",
     writeNow: "Jetzt schreiben",
     writeAgain: "Neu schreiben",

@@ -7,6 +7,9 @@ decisions.
 - **Overview**: today's meetings and important emails from Google, open
   tasks from Notion, and new important decisions. Each person connects
   their own accounts; the Hub only reads, and stores nothing it reads.
+- **Morning brief** at the top of the overview: a short summary of the
+  day, written by the AI model the installation chose (Mistral, Anthropic,
+  OpenAI or any OpenAI-compatible API), at each person's time.
 - **People and teams** from Keycloak groups (read through the Admin API) or
   from the groups claim of any OpenID Connect provider.
 - **Roles from your sign-in**: member and admin, from groups. Signing out at
@@ -15,8 +18,7 @@ decisions.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
 
-Coming next: decisions and updates (the Logbook), and a morning brief at the
-top of the overview.
+Coming next: decisions and updates (the Logbook).
 
 Hono server, React web app and PostgreSQL in one Docker image, with error
 reports and performance data for Sentry.
@@ -45,5 +47,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   and other providers, back-channel logout.
 - [Connected accounts](docs/connected-accounts.md): Google and Notion, what
   the Hub reads, how to set them up.
+- [Morning brief](docs/morning-brief.md): what the AI model sees, how to
+  set one up.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.
