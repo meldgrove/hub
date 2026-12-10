@@ -10,6 +10,9 @@ decisions.
 - **Morning brief** at the top of the overview: a short summary of the
   day, written by the AI model the installation chose (Mistral, Anthropic,
   OpenAI or any OpenAI-compatible API), at each person's time.
+- **Logbook**: updates, decisions and learnings in one timeline with
+  full-text search, and proposals decided in a consent process (feedback,
+  Go or objection, then the decider publishes).
 - **People and teams** from Keycloak groups (read through the Admin API) or
   from the groups claim of any OpenID Connect provider.
 - **Roles from your sign-in**: member and admin, from groups. Signing out at
@@ -17,8 +20,6 @@ decisions.
   logout).
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
-
-Coming next: decisions and updates (the Logbook).
 
 Hono server, React web app and PostgreSQL in one Docker image, with error
 reports and performance data for Sentry.
@@ -49,5 +50,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   the Hub reads, how to set them up.
 - [Morning brief](docs/morning-brief.md): what the AI model sees, how to
   set one up.
+- [Logbook](docs/logbook.md): entry types, the consent process, roles and
+  deadlines.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.

@@ -5,19 +5,23 @@ export const navMessages = defineMessages({
   en: {
     hub: "Hub",
     overview: "Overview",
+    logbook: "Logbook",
     people: "People",
     admin: "Administration",
     access: "Access",
     ai: "AI model",
+    logbookSettings: "Logbook settings",
     audit: "Audit log",
   },
   de: {
     hub: "Hub",
     overview: "Übersicht",
+    logbook: "Logbuch",
     people: "Personen",
     admin: "Verwaltung",
     access: "Zugriff",
     ai: "KI-Modell",
+    logbookSettings: "Logbuch-Einstellungen",
     audit: "Protokoll",
   },
 });
@@ -34,6 +38,7 @@ export const NAVIGATION: NavGroup[] = [
     role: "member",
     items: [
       { key: "overview", to: "/", shortcut: "o" },
+      { key: "logbook", to: "/logbook", shortcut: "l" },
       { key: "people", to: "/people", shortcut: "p" },
     ],
   },
@@ -43,6 +48,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { key: "access", to: "/admin/access" },
       { key: "ai", to: "/admin/ai" },
+      { key: "logbookSettings", to: "/admin/logbook" },
       { key: "audit", to: "/admin/audit" },
     ],
   },

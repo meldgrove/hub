@@ -1,0 +1,132 @@
+import { useCallback } from "react";
+import { createRoute, type AnyRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { timelineQuerySchema, type TimelineQuery } from "@hub/shared/api/logbook";
+import { appRoute, requireRole } from "@/routes/app";
+import { LogbookAdminPage } from "./admin-page";
+import { DecidePage } from "./decide-page";
+import { EntryPage } from "./entry-page";
+import { HistoryPage } from "./history-page";
+import { EditEntryPage, NewEntryPage } from "./log-form";
+import { NewProposalPage } from "./proposal-form";
+import { TasksPage } from "./tasks-page";
+import { TimelinePage } from "./timeline-page";
+
+const shape = timelineQuerySchema.shape;
+
+const timelineRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook",
+  beforeLoad: requireRole("member"),
+  // A bad value in the address drops that filter instead of failing the page.
+  validateSearch: z.object({
+    q: shape.q.catch(undefined),
+    type: shape.type.catch(undefined),
+    status: shape.status.catch(undefined),
+    impact: shape.impact.catch(undefined),
+    reversibility: shape.reversibility.catch(undefined),
+    how: shape.how.catch(undefined),
+    team: shape.team.catch(undefined),
+    affected: shape.affected.catch(undefined),
+    tag: shape.tag.catch(undefined),
+    person: shape.person.catch(undefined),
+    from: shape.from.catch(undefined),
+    to: shape.to.catch(undefined),
+    page: shape.page.catch(undefined),
+  }),
+  component: function TimelineRoute() {
+    const query = timelineRoute.useSearch();
+    const navigate = timelineRoute.useNavigate();
+    const onQuery = useCallback(
+      (next: TimelineQuery) => void navigate({ search: next, replace: true }),
+      [navigate],
+    );
+    return <TimelinePage query={query} onQuery={onQuery} />;
+  },
+});
+
+const newEntryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/new",
+  beforeLoad: requireRole("member"),
+  validateSearch: z.object({
+    type: z.enum(["update", "learning", "decision"]).optional().catch(undefined),
+  }),
+  component: function NewEntryRoute() {
+    const { type } = newEntryRoute.useSearch();
+    return <NewEntryPage type={type} />;
+  },
+});
+
+const proposeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/propose",
+  beforeLoad: requireRole("member"),
+  component: NewProposalPage,
+});
+
+const tasksRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/tasks",
+  beforeLoad: requireRole("member"),
+  component: TasksPage,
+});
+
+const entryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/$ref",
+  beforeLoad: requireRole("member"),
+  component: function EntryRoute() {
+    const { ref } = entryRoute.useParams();
+    return <EntryPage key={ref} entryRef={ref} />;
+  },
+});
+
+const editRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/$ref/edit",
+  beforeLoad: requireRole("member"),
+  component: function EditRoute() {
+    const { ref } = editRoute.useParams();
+    return <EditEntryPage key={ref} entryRef={ref} />;
+  },
+});
+
+const historyRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/$ref/history",
+  beforeLoad: requireRole("member"),
+  component: function HistoryRoute() {
+    const { ref } = historyRoute.useParams();
+    return <HistoryPage key={ref} entryRef={ref} />;
+  },
+});
+
+const decideRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/logbook/$ref/decide",
+  beforeLoad: requireRole("member"),
+  component: function DecideRoute() {
+    const { ref } = decideRoute.useParams();
+    return <DecidePage key={ref} entryRef={ref} />;
+  },
+});
+
+const adminRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/admin/logbook",
+  beforeLoad: requireRole("admin"),
+  component: LogbookAdminPage,
+});
+
+export const routes: AnyRoute[] = [
+  timelineRoute,
+  newEntryRoute,
+  proposeRoute,
+  tasksRoute,
+  entryRoute,
+  editRoute,
+  historyRoute,
+  decideRoute,
+  adminRoute,
+];

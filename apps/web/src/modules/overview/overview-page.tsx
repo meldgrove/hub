@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import { CalendarDays, CheckSquare, Landmark, Mail } from "lucide-react";
 import { Page, PageHeader } from "@/ui/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { EmptyState } from "@/ui/components/states";
 import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { BriefCard } from "@/modules/brief/brief-card";
+import { ImportantDecisions } from "@/modules/logbook/important-decisions";
 import { messages } from "./messages";
 import { Emails, ManageAccountsLink, Meetings, Tasks } from "./sources";
 
@@ -41,11 +41,6 @@ function Section(props: { id: string; title: string; hint: string; icon: ReactNo
   );
 }
 
-function Soon() {
-  const t = useT(messages);
-  return <EmptyState title={t("soon")} description={t("soonText")} />;
-}
-
 /** The start page: the day at a glance. */
 export function OverviewPage() {
   const t = useT(messages);
@@ -78,7 +73,7 @@ export function OverviewPage() {
           <Tasks timeZone={timeZone} />
         </Section>
         <Section id="overview-decisions" title={t("decisions")} hint={t("decisionsHint")} icon={<Landmark />}>
-          <Soon />
+          <ImportantDecisions />
         </Section>
       </div>
     </Page>
