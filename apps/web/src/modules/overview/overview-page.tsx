@@ -6,6 +6,7 @@ import { EmptyState } from "@/ui/components/states";
 import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
+import { BriefCard } from "@/modules/brief/brief-card";
 import { messages } from "./messages";
 import { Emails, ManageAccountsLink, Meetings, Tasks } from "./sources";
 
@@ -60,6 +61,7 @@ export function OverviewPage() {
         description={format.day(now.toISOString())}
         actions={<ManageAccountsLink />}
       />
+      <BriefCard />
       <div className="grid gap-4 lg:grid-cols-2">
         <Section
           id="overview-meetings"

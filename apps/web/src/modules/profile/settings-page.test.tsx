@@ -19,6 +19,7 @@ const member: Me = {
 
 // Connected accounts have their own test and requests.
 vi.mock("@/modules/connections/connections-card", () => ({ ConnectionsCard: () => null }));
+vi.mock("@/modules/brief/brief-settings-card", () => ({ BriefSettingsCard: () => null }));
 
 afterEach(() => vi.unstubAllGlobals());
 

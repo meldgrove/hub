@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
+import type { AiSettings, AiSettingsUpdate } from "@hub/shared/api/brief";
 import type { CheckResult } from "@hub/shared/api/common";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
 import type { auditListSchema, User } from "@hub/shared/api/users";
@@ -59,4 +60,42 @@ export function useAudit(limit: number, offset: number) {
     queryFn: ({ signal }) => api.get<AuditList>("/audit", { limit, offset }, signal),
     placeholderData: keepPreviousData,
   });
+}
+
+export const aiKey = ["ai"] as const;
+
+/** The installation's AI model for the morning brief; never the key. */
+export function useAiSettings() {
+  return useQuery({
+    queryKey: aiKey,
+    queryFn: ({ signal }) => api.get<AiSettings>("/ai", undefined, signal),
+  });
+}
+
+export function useSaveAiSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AiSettingsUpdate) => api.put<AiSettings>("/ai", input),
+    onSuccess: async (settings) => {
+      client.setQueryData(aiKey, settings);
+      await client.invalidateQueries({ queryKey: ["audit"] });
+    },
+  });
+}
+
+export function useRemoveAiSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete("/ai"),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: aiKey }),
+        client.invalidateQueries({ queryKey: ["audit"] }),
+      ]),
+  });
+}
+
+/** Sends the saved model a tiny request. */
+export function useCheckAi() {
+  return useMutation({ mutationFn: () => api.post<CheckResult>("/ai/check") });
 }

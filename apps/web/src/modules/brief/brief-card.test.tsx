@@ -1,0 +1,80 @@
+import type { ReactNode } from "react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BriefState } from "@hub/shared/api/brief";
+import { renderWithProviders, stubFetch } from "@/test-utils";
+import { BriefCard } from "./brief-card";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: (props: { to: string; hash?: string; children: ReactNode }) => (
+    <a href={`${props.to}#${props.hash ?? ""}`}>{props.children}</a>
+  ),
+}));
+
+afterEach(() => vi.unstubAllGlobals());
+
+const ready: BriefState = {
+  state: "ready",
+  scheduledAt: null,
+  brief: {
+    date: "2026-12-10",
+    createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    summary: "A calm day with one review.",
+    points: [
+      { text: "Prepare the budget review.", kind: "meeting", url: "https://calendar.example.org/1" },
+      { text: "Think about next year.", kind: null, url: null },
+    ],
+    unread: ["notion"],
+  },
+};
+
+describe("BriefCard", () => {
+  it("stays hidden without an AI model", async () => {
+    const fetch = stubFetch({ body: { state: "unavailable", brief: null, scheduledAt: null } });
+    const { container } = renderWithProviders(<BriefCard />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("shows the brief with links from the data, and what it could not read", async () => {
+    stubFetch({ body: ready });
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByText("A calm day with one review.")).toBeInTheDocument();
+    expect(screen.getByText(/Written 5 minutes ago by AI/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      "https://calendar.example.org/1",
+    );
+    expect(screen.getByText("Think about next year.")).toBeInTheDocument();
+    expect(screen.getByText(/Your Notion account could not be read/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Brief settings" })).toHaveAttribute("href", "/settings#brief");
+  });
+
+  it("says when nothing needs the person", async () => {
+    stubFetch({ body: { ...ready, brief: { ...ready.brief!, summary: "", points: [], unread: [] } } });
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByText("Nothing needs you this morning")).toBeInTheDocument();
+  });
+
+  it("says when the brief comes and writes it on request", async () => {
+    const fetch = stubFetch(
+      { body: { state: "scheduled", brief: null, scheduledAt: "2026-12-11T06:30:00Z" } },
+      { body: { state: "writing", brief: null, scheduledAt: null } },
+    );
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByText(/Your brief comes at/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Write it now" }));
+    expect(await screen.findByText("Writing your brief…")).toBeInTheDocument();
+    const [url, init] = fetch.mock.calls[1]!;
+    expect(url).toBe("/api/v1/brief");
+    expect(init?.method).toBe("POST");
+  });
+
+  it("offers to try again after a failure", async () => {
+    stubFetch({ body: { state: "failed", brief: null, scheduledAt: null } });
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByText("Your brief could not be written")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});

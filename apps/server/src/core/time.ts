@@ -47,14 +47,37 @@ function offsetAt(instant: Date, timeZone: string): number {
   return wall - Math.floor(instant.getTime() / 1000) * 1000;
 }
 
+/** The instant a wall-clock time (HH:MM, default midnight) of a date (YYYY-MM-DD) is in a time zone. */
+export function instantAt(date: string, time: string, timeZone: string): Date {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const [hour, minute] = time.split(":").map(Number) as [number, number];
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  // Twice: the offset at that time can differ from the first guess on a daylight-saving day.
+  let instant = wall - offsetAt(new Date(wall), timeZone);
+  instant = wall - offsetAt(new Date(instant), timeZone);
+  return new Date(instant);
+}
+
 /** The instant a calendar date (YYYY-MM-DD) starts in a time zone. */
 export function startOfDate(date: string, timeZone: string): Date {
-  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
-  const midnight = Date.UTC(year, month - 1, day);
-  // Twice: the offset at midnight can differ from the first guess on a daylight-saving day.
-  let start = midnight - offsetAt(new Date(midnight), timeZone);
-  start = midnight - offsetAt(new Date(start), timeZone);
-  return new Date(start);
+  return instantAt(date, "00:00", timeZone);
+}
+
+/** The wall clock (HH:MM) and ISO weekday (1 is Monday) of an instant in a time zone. */
+export function clockIn(instant: Date, timeZone: string): { time: string; weekday: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hourCycle: "h23",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts(instant)
+      .map((part) => [part.type, part.value]),
+  );
+  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(String(parts.weekday)) + 1;
+  return { time: `${parts.hour}:${parts.minute}`, weekday };
 }
 
 /** The day of `now` in a time zone: when it starts and when the next one starts. */

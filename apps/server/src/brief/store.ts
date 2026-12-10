@@ -1,0 +1,155 @@
+import { and, eq, lt, sql } from "drizzle-orm";
+import {
+  briefPreferencesSchema,
+  DEFAULT_BRIEF_PREFERENCES,
+  type BriefPoint,
+  type BriefPreferences,
+  type BriefState,
+} from "@hub/shared/api/brief";
+import { BRIEF_SOURCES, type BriefSource } from "@hub/shared/api/brief";
+import type { Locale } from "@hub/shared/locale";
+import { clockIn, dateIn, instantAt, zoneOrUtc } from "../core/time";
+import type { DbOrTx } from "../db/client";
+import { briefPreferences, briefs } from "../db/schema";
+
+/** A brief that has been "writing" this long was interrupted (restart): it counts as failed. */
+export const WRITING_TIMEOUT_MS = 5 * 60_000;
+/** Briefs are kept this long. */
+export const KEEP_DAYS = 30;
+
+export type BriefPerson = { id: string; timeZone: string | null; locale: Locale };
+
+export type BriefRow = typeof briefs.$inferSelect;
+
+export async function preferencesOf(db: DbOrTx, userId: string): Promise<BriefPreferences> {
+  const [row] = await db.select().from(briefPreferences).where(eq(briefPreferences.userId, userId));
+  if (!row) return DEFAULT_BRIEF_PREFERENCES;
+  const parsed = briefPreferencesSchema.safeParse(row);
+  return parsed.success ? parsed.data : DEFAULT_BRIEF_PREFERENCES;
+}
+
+export async function savePreferences(db: DbOrTx, userId: string, preferences: BriefPreferences) {
+  const values = { enabled: preferences.enabled, time: preferences.time, days: preferences.days };
+  await db
+    .insert(briefPreferences)
+    .values({ userId, ...values })
+    .onConflictDoUpdate({ target: briefPreferences.userId, set: { ...values, updatedAt: sql`now()` } });
+}
+
+/** When today's brief is due, or null when today is not one of the person's days. */
+export function dueAt(preferences: BriefPreferences, now: Date, timeZone: string): Date | null {
+  const { weekday } = clockIn(now, timeZone);
+  if (!preferences.days.includes(weekday)) return null;
+  return instantAt(dateIn(now, timeZone), preferences.time, timeZone);
+}
+
+export async function briefOn(db: DbOrTx, userId: string, date: string): Promise<BriefRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(briefs)
+    .where(and(eq(briefs.userId, userId), eq(briefs.date, date)));
+  return row;
+}
+
+export const isStale = (row: BriefRow, now: Date) =>
+  row.status === "writing" && now.getTime() - row.startedAt.getTime() > WRITING_TIMEOUT_MS;
+
+/** Today's brief as the person sees it. `available`: the installation has an AI model. */
+export async function briefStateOf(
+  db: DbOrTx,
+  person: BriefPerson,
+  available: boolean,
+  now = new Date(),
+): Promise<BriefState> {
+  if (!available) return { state: "unavailable", brief: null, scheduledAt: null };
+  const preferences = await preferencesOf(db, person.id);
+  if (!preferences.enabled) return { state: "off", brief: null, scheduledAt: null };
+  const timeZone = zoneOrUtc(person.timeZone);
+  const date = dateIn(now, timeZone);
+  const row = await briefOn(db, person.id, date);
+  if (row?.status === "ready") {
+    return {
+      state: "ready",
+      scheduledAt: null,
+      brief: {
+        date,
+        createdAt: row.updatedAt.toISOString(),
+        summary: row.summary,
+        points: row.points,
+        unread: row.unread.filter((source): source is BriefSource =>
+          (BRIEF_SOURCES as readonly string[]).includes(source),
+        ),
+      },
+    };
+  }
+  if (row?.status === "writing" && !isStale(row, now))
+    return { state: "writing", brief: null, scheduledAt: null };
+  if (row) return { state: "failed", brief: null, scheduledAt: null };
+  const due = dueAt(preferences, now, timeZone);
+  return { state: "scheduled", brief: null, scheduledAt: due && due > now ? due.toISOString() : null };
+}
+
+/**
+ * Starts writing the person's brief for `date`, unless it is being written or
+ * done. `rewrite` also replaces a finished one. Returns the row's ID, or null.
+ * The unique (person, date) index makes this safe between the worker and a
+ * person pressing the button.
+ */
+export async function claimBrief(
+  db: DbOrTx,
+  userId: string,
+  date: string,
+  options: { rewrite?: boolean } = {},
+): Promise<string | null> {
+  const staleBefore = sql`now() - make_interval(secs => ${WRITING_TIMEOUT_MS / 1000})`;
+  const [row] = await db
+    .insert(briefs)
+    .values({ userId, date, status: "writing" })
+    .onConflictDoUpdate({
+      target: [briefs.userId, briefs.date],
+      set: {
+        status: "writing",
+        error: null,
+        attempts: sql`${briefs.attempts} + 1`,
+        startedAt: sql`now()`,
+        updatedAt: sql`now()`,
+      },
+      setWhere: options.rewrite
+        ? sql`${briefs.status} <> 'writing' or ${briefs.startedAt} < ${staleBefore}`
+        : sql`${briefs.status} = 'failed' or (${briefs.status} = 'writing' and ${briefs.startedAt} < ${staleBefore})`,
+    })
+    .returning({ id: briefs.id });
+  return row?.id ?? null;
+}
+
+export async function finishBrief(
+  db: DbOrTx,
+  id: string,
+  result: {
+    summary: string;
+    points: BriefPoint[];
+    unread: string[];
+    model: string | null;
+    inputTokens: number;
+    outputTokens: number;
+  },
+) {
+  await db
+    .update(briefs)
+    .set({ ...result, status: "ready", error: null, updatedAt: sql`now()` })
+    .where(eq(briefs.id, id));
+}
+
+export async function failBrief(db: DbOrTx, id: string, error: string) {
+  await db
+    .update(briefs)
+    .set({ status: "failed", error, summary: "", points: [], updatedAt: sql`now()` })
+    .where(eq(briefs.id, id));
+}
+
+/** Deletes briefs older than `KEEP_DAYS`. */
+export async function removeOldBriefs(db: DbOrTx, now = new Date()) {
+  const before = new Date(now.getTime() - KEEP_DAYS * 24 * 3600_000);
+  const removed = await db.delete(briefs).where(lt(briefs.createdAt, before)).returning({ id: briefs.id });
+  return removed.length;
+}

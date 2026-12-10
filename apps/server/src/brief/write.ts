@@ -1,0 +1,123 @@
+import type { BriefSource } from "@hub/shared/api/brief";
+import { aiClient, aiConnection, AiError, generateJson, type AiConnection } from "../ai";
+import { emailsOf, meetingsOf, tasksOf } from "../connections/sources";
+import { dateIn, zoneOrUtc } from "../core/time";
+import { getDb } from "../db/client";
+import { logger } from "../logger";
+import { briefData, briefFromReply, briefReplySchema, briefRequest, type BriefSources } from "./prompt";
+import { claimBrief, failBrief, finishBrief, type BriefPerson } from "./store";
+
+/** States in which a source counts as unread: the person has it, but it could not be read. */
+const UNREAD_STATES = new Set(["reconnect", "missing_permission"]);
+
+/** Reads the person's day for the brief. A source that fails is left out and listed as unread. */
+export async function collectSources(
+  person: BriefPerson,
+  now: Date,
+): Promise<{ sources: BriefSources; unread: BriefSource[] }> {
+  const unread = new Set<BriefSource>();
+  const attempt = async <T extends { state: string; items: unknown[] }>(
+    source: BriefSource,
+    read: () => Promise<T>,
+    empty: T,
+  ): Promise<T> => {
+    try {
+      const result = await read();
+      if (UNREAD_STATES.has(result.state)) unread.add(source);
+      return result;
+    } catch (error) {
+      logger.warn({ err: error, source }, "a brief source could not be read");
+      unread.add(source);
+      return empty;
+    }
+  };
+  const [meetings, emails, tasks] = await Promise.all([
+    attempt("google", () => meetingsOf(person, now), { state: "ok", items: [] }),
+    attempt("google", () => emailsOf(person), { state: "ok", items: [] }),
+    attempt("notion", () => tasksOf(person), { state: "ok", items: [], sources: 0 }),
+  ]);
+  return {
+    sources: { meetings: meetings.items, emails: emails.items, tasks: tasks.items, decisions: [] },
+    unread: [...unread],
+  };
+}
+
+/** Writes a claimed brief. Never throws: a failure is stored with its reason. */
+export async function fillBrief(id: string, person: BriefPerson, connection: AiConnection, now = new Date()) {
+  const db = getDb();
+  try {
+    const timeZone = zoneOrUtc(person.timeZone);
+    const context = { locale: person.locale, timeZone, now };
+    const { sources, unread } = await collectSources(person, now);
+    const { data, refs, empty } = briefData(sources, context);
+    if (empty) {
+      // Nothing to write about: no model call.
+      await finishBrief(db, id, {
+        summary: "",
+        points: [],
+        unread,
+        model: null,
+        inputTokens: 0,
+        outputTokens: 0,
+      });
+      return "written" as const;
+    }
+    const reply = await generateJson(
+      aiClient(connection),
+      briefRequest(data, context, connection.model),
+      briefReplySchema,
+    );
+    await finishBrief(db, id, {
+      ...briefFromReply(reply.value, refs),
+      unread,
+      model: connection.model,
+      inputTokens: reply.inputTokens,
+      outputTokens: reply.outputTokens,
+    });
+    return "written" as const;
+  } catch (error) {
+    if (error instanceof AiError) logger.warn({ code: error.code, briefId: id }, "writing a brief failed");
+    else logger.error({ err: error, briefId: id }, "writing a brief failed");
+    await failBrief(db, id, error instanceof AiError ? error.code : "internal").catch((failure: unknown) =>
+      logger.error({ err: failure, briefId: id }, "storing a failed brief failed"),
+    );
+    return "failed" as const;
+  }
+}
+
+/**
+ * Writes today's brief for the person, unless it is being written or done
+ * (`rewrite` replaces a finished one). Returns null when nothing was started.
+ */
+export async function writeBrief(
+  person: BriefPerson,
+  options: { now?: Date; rewrite?: boolean } = {},
+): Promise<"written" | "failed" | null> {
+  const db = getDb();
+  const connection = await aiConnection(db);
+  if (!connection) return null;
+  const now = options.now ?? new Date();
+  const id = await claimBrief(db, person.id, dateIn(now, zoneOrUtc(person.timeZone)), options);
+  if (!id) return null;
+  return fillBrief(id, person, connection, now);
+}
+
+const running = new Set<Promise<unknown>>();
+
+/** Starts `writeBrief` without waiting for it (the button on the overview). */
+export async function startBrief(person: BriefPerson, options: { rewrite?: boolean } = {}): Promise<boolean> {
+  const db = getDb();
+  const connection = await aiConnection(db);
+  if (!connection) return false;
+  const now = new Date();
+  const id = await claimBrief(db, person.id, dateIn(now, zoneOrUtc(person.timeZone)), options);
+  if (!id) return false;
+  const job = fillBrief(id, person, connection, now).finally(() => running.delete(job));
+  running.add(job);
+  return true;
+}
+
+/** Tests and shutdown: waits for the briefs started with `startBrief`. */
+export async function settleBriefs() {
+  await Promise.all([...running]);
+}
