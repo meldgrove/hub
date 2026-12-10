@@ -29,6 +29,9 @@ const REWRITE_AFTER_MS = 10 * 60_000;
 
 const ICONS = { meeting: CalendarDays, email: Mail, task: CheckSquare, decision: Landmark };
 
+/** A path in the Hub (a decision), not another site. */
+const isOwnPage = (url: string) => url.startsWith("/") && !url.startsWith("//");
+
 function Point({ point }: { point: BriefPoint }) {
   const t = useT(messages);
   const Icon = point.kind ? ICONS[point.kind] : Circle;
@@ -44,7 +47,18 @@ function Point({ point }: { point: BriefPoint }) {
       />
       <span className="min-w-0 flex-1">
         {point.text}
-        {point.url ? (
+        {point.url && isOwnPage(point.url) ? (
+          <>
+            {" "}
+            {/* The Hub's own page (a decision): opens here. */}
+            <Link
+              to={point.url}
+              className="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline"
+            >
+              {t("open")}
+            </Link>
+          </>
+        ) : point.url ? (
           <>
             {" "}
             <a

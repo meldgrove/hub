@@ -1,16 +1,53 @@
 import type { BriefSource } from "@hub/shared/api/brief";
 import { aiClient, aiConnection, AiError, generateJson, type AiConnection } from "../ai";
+import { formatEntryRef } from "@hub/shared/api/logbook";
 import { emailsOf, meetingsOf, tasksOf } from "../connections/sources";
 import { dateIn, zoneOrUtc } from "../core/time";
 import { getDb } from "../db/client";
 import { logger } from "../logger";
-import { briefData, briefFromReply, briefReplySchema, briefRequest, type BriefSources } from "./prompt";
-import { claimBrief, failBrief, finishBrief, type BriefClaim, type BriefPerson } from "./store";
+import { listDecisionsSince } from "../modules/logbook/queries";
+import {
+  briefData,
+  briefFromReply,
+  briefReplySchema,
+  briefRequest,
+  type BriefDecision,
+  type BriefSources,
+} from "./prompt";
+import {
+  claimBrief,
+  failBrief,
+  finishBrief,
+  lastBriefBefore,
+  type BriefClaim,
+  type BriefPerson,
+} from "./store";
+
+/** Without an earlier brief, decisions of the last three days are new. */
+const FIRST_BRIEF_DAYS = 3;
+
+/** Decisions decided or logged since the person's last brief (before today's), large ones first. */
+export async function newDecisions(person: BriefPerson, now: Date): Promise<BriefDecision[]> {
+  const db = getDb();
+  const today = dateIn(now, zoneOrUtc(person.timeZone));
+  const since =
+    (await lastBriefBefore(db, person.id, today)) ??
+    new Date(now.getTime() - FIRST_BRIEF_DAYS * 24 * 60 * 60_000);
+  const rows = await listDecisionsSince(db, since);
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    summary: row.summary,
+    impact: row.impact,
+    team: row.team,
+    url: `/logbook/${formatEntryRef(row.number)}`,
+  }));
+}
 
 /** States in which a source counts as unread: the person has it, but it could not be read. */
 const UNREAD_STATES = new Set(["reconnect", "missing_permission"]);
 
-/** Reads the person's day for the brief. A source that fails is left out and listed as unread. */
+/** Reads the person's day for the brief. An account that fails is left out and listed as unread. */
 export async function collectSources(
   person: BriefPerson,
   now: Date,
@@ -31,13 +68,15 @@ export async function collectSources(
       return empty;
     }
   };
-  const [meetings, emails, tasks] = await Promise.all([
+  const [meetings, emails, tasks, decisions] = await Promise.all([
     attempt("google", () => meetingsOf(person, now), { state: "ok", items: [] }),
     attempt("google", () => emailsOf(person), { state: "ok", items: [] }),
     attempt("notion", () => tasksOf(person), { state: "ok", items: [], sources: 0 }),
+    // The Hub's own database: a failure fails the brief, which is tried again.
+    newDecisions(person, now),
   ]);
   return {
-    sources: { meetings: meetings.items, emails: emails.items, tasks: tasks.items, decisions: [] },
+    sources: { meetings: meetings.items, emails: emails.items, tasks: tasks.items, decisions },
     unread: [...unread],
   };
 }

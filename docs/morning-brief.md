@@ -2,8 +2,8 @@
 
 At the top of the overview, each person gets a short summary of their day,
 written by an AI model: what matters most today, and up to five points
-(meetings to prepare, emails that need an answer, tasks that are due), each
-with a link to the item.
+(meetings to prepare, emails that need an answer, tasks that are due, new
+decisions), each with a link to the item.
 
 - An admin sets up one model for the installation under **Administration →
   AI model**. Without one, nobody gets a brief, and the overview and My
@@ -19,13 +19,14 @@ with a link to the item.
 
 ## What the model sees
 
-Only what the overview shows, and only for the person the brief is for:
+Only what the person sees in the Hub, and only for the person the brief is for:
 
-| Source   | What the model gets                                                                                                         |
-| -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Meetings | Title, time, number of people, whether the person answered. No attendee names or addresses, no locations or links.          |
-| Emails   | The [important emails](connected-accounts.md#what-the-overview-reads): sender, subject and Gmail's preview. Never the text. |
-| Tasks    | Title, status, due date, whether it is overdue.                                                                             |
+| Source    | What the model gets                                                                                                                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Meetings  | Title, time, number of people, whether the person answered. No attendee names or addresses, no locations or links.                                                                                                          |
+| Emails    | The [important emails](connected-accounts.md#what-the-overview-reads): sender, subject and Gmail's preview. Never the text.                                                                                                 |
+| Tasks     | Title, status, due date, whether it is overdue.                                                                                                                                                                             |
+| Decisions | From the [Logbook](logbook.md): decisions decided or logged since the person's last brief (the last three days before the first one), still in force, large ones first, at most 10. Title, summary, impact and owning team. |
 
 It also gets today's date. It does not get the person's name or email
 address. The Hub stores what the model wrote (the summary and the points),
@@ -60,6 +61,6 @@ briefs; briefs already written stay until they are 30 days old.
 ## Costs
 
 One brief is one request (a second one when the answer cannot be used): about
-1,000 to 3,000 tokens in and 200 to 400 out. A day without meetings, emails
-or tasks needs no request. A brief that fails is tried twice more,
+1,000 to 3,000 tokens in and 200 to 400 out. A day without meetings, emails,
+tasks or new decisions needs no request. A brief that fails is tried twice more,
 15 minutes apart; the person can also try again.
