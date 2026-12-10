@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n";
 export const messages = defineMessages({
   en: {
     title: "My settings",
-    description: "Your account, language and time zone.",
+    description: "Your account, language, time zone and connected accounts.",
     account: "Account",
     accountHint:
       "Your name, email, role and teams come from your organization's sign-in. Ask your IT team to change them.",
@@ -21,7 +21,7 @@ export const messages = defineMessages({
   },
   de: {
     title: "Meine Einstellungen",
-    description: "Dein Konto, deine Sprache und deine Zeitzone.",
+    description: "Dein Konto, deine Sprache, deine Zeitzone und verbundene Konten.",
     account: "Konto",
     accountHint:
       "Name, E-Mail, Rolle und Teams kommen aus der Anmeldung deiner Organisation. Dein IT-Team kann sie ändern.",

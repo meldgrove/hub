@@ -1,0 +1,59 @@
+# Connected accounts
+
+Each person connects their own Google and Notion accounts in **My settings →
+Connected accounts** (or from the overview). The overview then shows their
+meetings, important emails and open tasks.
+
+- The Hub only reads, and only for the person who connected the account.
+  Nobody else, admins included, sees what it reads.
+- It reads when the person opens the overview and stores none of it: no
+  meetings, emails or tasks. It stores the tokens, encrypted with
+  `ENCRYPTION_KEY`, and the account's name.
+- **Disconnect** deletes the tokens. For Google, the Hub also ends its access
+  at Google. Notion has no way for an app to do that: people remove the Hub
+  under Settings → Connections in Notion.
+- When Google or Notion ends the access (password change, removed in the
+  account), the overview asks the person to connect again.
+
+## What the overview reads
+
+| Part             | Source                                                                                                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Today's meetings | The person's main Google calendar, today in their time zone; without events they declined, working locations, out of office, focus time and birthdays.                                                                       |
+| Important emails | Gmail: unread, marked important, from the last day, not in Promotions, Social, Updates or Forums; without mailing lists, newsletters and automatic messages. Sender, subject and Gmail's short preview only, never the text. |
+| Open tasks       | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group.                                                                            |
+
+## Set up Google (once, by an admin)
+
+An OAuth client in Google Cloud, for people of your Google Workspace:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a
+   project (or pick one), and enable the **Gmail API** and the **Google
+   Calendar API**.
+2. **Google Auth Platform → Branding**: the app name (e.g. Hub), a support
+   address. **Audience**: **Internal**, so only your organisation's accounts
+   can connect and Google needs no review.
+3. **Data access**: add the scopes `gmail.readonly` and
+   `calendar.events.readonly`.
+4. **Clients → Create client**: type **Web application**, authorised redirect
+   URI `https://<your hub>/api/v1/connections/google/callback`.
+5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID and
+   secret, and restart the Hub.
+
+## Set up Notion (once, by an admin)
+
+A public integration (it needs no review while it is not listed in Notion's
+marketplace):
+
+1. At [notion.so/profile/integrations](https://www.notion.so/profile/integrations),
+   create an integration of the type **Public**, in your workspace.
+2. Capabilities: **Read content** and **Read user information** (without
+   email addresses). Nothing else.
+3. Redirect URI: `https://<your hub>/api/v1/connections/notion/callback`.
+4. Set `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` to its OAuth client ID
+   and secret, and restart the Hub.
+
+When people connect, Notion asks which pages the Hub may read: they pick the
+pages that contain their task databases. Only databases of the type **Tasks**
+count (in Notion: the database's settings → Turn into tasks). The overview
+tells people when it finds none.

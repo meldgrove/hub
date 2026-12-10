@@ -1,0 +1,88 @@
+import type { GooglePermission, Provider } from "@hub/shared/api/connections";
+import type { EmailList, MeetingList, SourceState, TaskList } from "@hub/shared/api/overview";
+import { dayBounds, zoneOrUtc } from "../core/time";
+import { getDb } from "../db/client";
+import { AppError } from "../http/errors";
+import { googleEmails, googleMeetings, missingGooglePermissions } from "./google";
+import { ProviderAccessError, ProviderError, ProviderPermissionError } from "./http";
+import { notionTasks } from "./notion";
+import {
+  getConnection,
+  providerAvailable,
+  updateDetails,
+  withAccessToken,
+  type StoredConnection,
+} from "./store";
+
+/** The person whose accounts are read. */
+export type Person = { id: string; timeZone: string | null };
+
+const NAMES: Record<Provider, string> = { google: "Google", notion: "Notion" };
+
+/**
+ * Reads one source of the person's day: the connection's state when it
+ * cannot be read, or the result. A provider that does not answer is a 502.
+ */
+async function read<T>(
+  person: Person,
+  provider: Provider,
+  permission: GooglePermission | null,
+  call: (connection: StoredConnection, token: string) => Promise<T>,
+): Promise<{ state: Exclude<SourceState, "ok"> } | { state: "ok"; value: T }> {
+  if (!providerAvailable(provider)) return { state: "unavailable" };
+  const connection = await getConnection(getDb(), person.id, provider);
+  if (!connection) return { state: "not_connected" };
+  if (connection.status !== "active") return { state: "reconnect" };
+  if (permission && missingGooglePermissions(connection.scopes.split(" ")).includes(permission)) {
+    return { state: "missing_permission" };
+  }
+  try {
+    return { state: "ok", value: await withAccessToken(connection, (token) => call(connection, token)) };
+  } catch (error) {
+    if (error instanceof ProviderAccessError) return { state: "reconnect" };
+    if (error instanceof ProviderPermissionError) return { state: "missing_permission" };
+    if (error instanceof ProviderError) {
+      throw new AppError(
+        502,
+        "provider_unavailable",
+        `${NAMES[provider]} is not answering. Try again later.`,
+      );
+    }
+    throw error;
+  }
+}
+
+/** Today's meetings in the person's main calendar, in their time zone. */
+export async function meetingsOf(person: Person, now = new Date()): Promise<MeetingList> {
+  const timeZone = zoneOrUtc(person.timeZone);
+  const { start, end } = dayBounds(now, timeZone);
+  const result = await read(person, "google", "calendar", (_, token) =>
+    googleMeetings(token, { start, end, timeZone }),
+  );
+  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+}
+
+/** The person's important emails of the last day. */
+export async function emailsOf(person: Person): Promise<EmailList> {
+  const result = await read(person, "google", "email", (connection, token) =>
+    googleEmails(token, connection.accountName),
+  );
+  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+}
+
+/** The person's open Notion tasks. */
+export async function tasksOf(person: Person): Promise<TaskList> {
+  const result = await read(person, "notion", null, async (connection, token) => {
+    const known = Array.isArray(connection.details.taskSources)
+      ? connection.details.taskSources.filter((id): id is string => typeof id === "string")
+      : [];
+    const found = await notionTasks(token, known);
+    const same = found.sources.length === known.length && found.sources.every((id) => known.includes(id));
+    if (!same)
+      await updateDetails(getDb(), connection.id, { ...connection.details, taskSources: found.sources });
+    return found;
+  });
+  return result.state === "ok"
+    ? { state: "ok", items: result.value.tasks, sources: result.value.sources.length }
+    : { state: result.state, items: [], sources: 0 };
+}

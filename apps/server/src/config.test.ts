@@ -30,3 +30,16 @@ describe("GROUP_TEAMS", () => {
     expect(withEnv("GROUP_TEAMS", "-")().GROUP_TEAMS).toBeNull();
   });
 });
+
+describe("GOOGLE_CLIENT_ID and NOTION_CLIENT_ID", () => {
+  afterEach(() => {
+    withEnv("GOOGLE_CLIENT_ID", undefined);
+    withEnv("NOTION_CLIENT_SECRET", undefined);
+  });
+
+  it("need their secret", () => {
+    expect(withEnv("GOOGLE_CLIENT_ID", "client")).toThrow(/GOOGLE_CLIENT_SECRET/);
+    withEnv("GOOGLE_CLIENT_ID", undefined);
+    expect(withEnv("NOTION_CLIENT_SECRET", "secret")).toThrow(/NOTION_CLIENT_ID/);
+  });
+});

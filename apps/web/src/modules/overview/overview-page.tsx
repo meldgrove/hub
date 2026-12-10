@@ -7,6 +7,7 @@ import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { messages } from "./messages";
+import { Emails, ManageAccountsLink, Meetings, Tasks } from "./sources";
 
 type Key = "greetingMorning" | "greetingDay" | "greetingEvening";
 
@@ -22,7 +23,7 @@ export function greetingFor(now: Date, timeZone?: string): Key {
 
 function Section(props: { id: string; title: string; hint: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <Card aria-labelledby={props.id}>
+    <Card role="region" aria-labelledby={props.id}>
       <CardHeader>
         <CardTitle>
           <h2 id={props.id} className="flex items-center gap-2">
@@ -57,6 +58,7 @@ export function OverviewPage() {
       <PageHeader
         title={t(greetingFor(now, timeZone), { name: firstName })}
         description={format.day(now.toISOString())}
+        actions={<ManageAccountsLink />}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Section
@@ -65,13 +67,13 @@ export function OverviewPage() {
           hint={t("meetingsHint")}
           icon={<CalendarDays />}
         >
-          <Soon />
+          <Meetings />
         </Section>
         <Section id="overview-emails" title={t("emails")} hint={t("emailsHint")} icon={<Mail />}>
-          <Soon />
+          <Emails />
         </Section>
         <Section id="overview-tasks" title={t("tasks")} hint={t("tasksHint")} icon={<CheckSquare />}>
-          <Soon />
+          <Tasks timeZone={timeZone} />
         </Section>
         <Section id="overview-decisions" title={t("decisions")} hint={t("decisionsHint")} icon={<Landmark />}>
           <Soon />

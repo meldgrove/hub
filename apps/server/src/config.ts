@@ -93,6 +93,12 @@ const schema = z
     DIRECTORY_SYNC_MINUTES: withDefault(z.coerce.number().int().min(1).max(1440), 15),
     /** Comma-separated email addresses that are always admins (first setup and recovery). */
     ADMIN_EMAILS: withDefault(z.string(), ""),
+    /** OAuth client through which each person connects their own Google account; off when unset. */
+    GOOGLE_CLIENT_ID: optional(z.string().min(1).max(255)),
+    GOOGLE_CLIENT_SECRET: optional(z.string().min(1).max(255)),
+    /** Public Notion integration through which each person connects their own Notion; off when unset. */
+    NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
+    NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),
     /** The worker touches this file every few seconds, for container health checks. */
     WORKER_HEARTBEAT_FILE: optional(z.string()),
     /** Version of a release image, set by the image workflow; unset in images built from source. */
@@ -130,6 +136,17 @@ const schema = z
     }
     if (!value.GROUP_MEMBERS && !value.GROUP_ADMINS) {
       ctx.addIssue({ code: "custom", path: ["GROUP_MEMBERS"], message: "Set at least one group" });
+    }
+    for (const provider of ["GOOGLE", "NOTION"] as const) {
+      const id = value[`${provider}_CLIENT_ID`];
+      const secret = value[`${provider}_CLIENT_SECRET`];
+      if (Boolean(id) !== Boolean(secret)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [id ? `${provider}_CLIENT_SECRET` : `${provider}_CLIENT_ID`],
+          message: `Set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET, or neither`,
+        });
+      }
     }
   });
 
