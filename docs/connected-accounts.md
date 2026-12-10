@@ -9,9 +9,10 @@ meetings, important emails and open tasks.
 - It reads when the person opens the overview and stores none of it: no
   meetings, emails or tasks. It stores the tokens, encrypted with
   `ENCRYPTION_KEY`, and the account's name.
-- **Disconnect** deletes the tokens. For Google, the Hub also ends its access
-  at Google. Notion has no way for an app to do that: people remove the Hub
-  under Settings → Connections in Notion.
+- **Disconnect** deletes the tokens and asks Google or Notion to end the
+  Hub's access. If that request fails, the tokens are deleted anyway; people
+  can also remove the Hub in their Google account or under Settings →
+  Connections in Notion.
 - When Google or Notion ends the access (password change, removed in the
   account), the overview asks the person to connect again.
 

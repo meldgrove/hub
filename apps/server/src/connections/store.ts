@@ -79,7 +79,9 @@ export async function removeConnection(db: DbOrTx, userId: string, provider: Pro
     provider === "google"
       ? googleRevoke(decryptSecret(row.refreshToken ?? row.accessToken))
       : notionRevoke(decryptSecret(row.accessToken));
-  await revoke.catch((error: unknown) => logger.warn({ err: error, provider }, "revoking a connection failed"));
+  await revoke.catch((error: unknown) =>
+    logger.warn({ err: error, provider }, "revoking a connection failed"),
+  );
   return true;
 }
 
