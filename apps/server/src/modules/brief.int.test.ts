@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
+import { decisionInputSchema, type Impact } from "@hub/shared/api/logbook";
 import type { EmailList, MeetingList, TaskList } from "@hub/shared/api/overview";
 import { AiError, setAiClientFactoryForTests, type AiClient, type JsonRequest } from "../ai";
 import { dueBriefs, runBriefs } from "../brief/schedule";
 import { claimBrief, failBrief, finishBrief } from "../brief/store";
-import { settleBriefs } from "../brief/write";
+import { newDecisions, settleBriefs } from "../brief/write";
 import { saveConnection } from "../connections/store";
 import { getSetting } from "../core/settings";
 import { getDb } from "../db/client";
-import { auditLog, briefs, users } from "../db/schema";
+import { auditLog, briefs, teams, users, userTeams } from "../db/schema";
 import { createUser, request, resetDatabase } from "../test/helpers";
+import { logDecision } from "./logbook/entries";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
 
@@ -60,12 +62,16 @@ const emails: EmailList = {
 };
 const noTasks: TaskList = { state: "reconnect", items: [], sources: 0 };
 
+/** While set, the model waits for it before it answers. */
+let modelHeld: Promise<void> | null = null;
+
 /** The model: records each request and answers with the next reply. */
 function fakeModel(...replies: (string | AiError)[]) {
   const calls: JsonRequest[] = [];
   const client: AiClient = {
     chatJson: async (input) => {
       calls.push(input);
+      if (modelHeld) await modelHeld;
       const reply = replies.shift() ?? new AiError("unavailable", "No reply left");
       if (reply instanceof AiError) throw reply;
       return { text: reply, inputTokens: 120, outputTokens: 30, refused: false };
@@ -115,6 +121,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   setAiClientFactoryForTests(null);
+  modelHeld = null;
   vi.useRealTimers();
 });
 
@@ -240,10 +247,13 @@ describe("the morning brief", () => {
     await setUpModel();
     const user = await connectedMember();
     const calls = fakeModel(reply);
+    let answer = () => {};
+    modelHeld = new Promise((resolve) => (answer = resolve));
 
     const started = await request("POST", "/api/v1/brief", { userId: user.id });
     expect(started.status).toBe(200);
     expect(started.body.state).toBe("writing");
+    answer();
     await settleBriefs();
 
     const { body } = await request("GET", "/api/v1/brief", { userId: user.id });
@@ -302,6 +312,116 @@ describe("the morning brief", () => {
     const { body } = await request("GET", "/api/v1/brief", { userId: user.id });
     expect(body.brief).toMatchObject({ summary: "", points: [], unread: ["google"] });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("decisions in the brief", () => {
+  /** Logs a decision in the Logbook at `at`, by a member of Engineering. */
+  async function decisionLogger() {
+    const db = getDb();
+    const [team] = await db
+      .insert(teams)
+      .values({ directoryId: "/engineering", name: "Engineering" })
+      .returning();
+    const dan = await createUser("member", { name: "Dan", email: "dan@example.org" });
+    await db.insert(userTeams).values({ userId: dan.id, teamId: team!.id });
+    return (title: string, impact: Impact, at: string, supersedesId?: string) =>
+      logDecision(
+        db,
+        { personId: dan.id, isAdmin: false },
+        decisionInputSchema.parse({
+          type: "decision",
+          impact,
+          reversibility: "two_way",
+          title,
+          teamId: team!.id,
+          tagIds: [],
+          summary: `${title}: the summary.`,
+          links: [],
+          decisionText: `${title}: the decision.`,
+          rationale: "Because.",
+          deciderId: dan.id,
+          involvedIds: [],
+          howDecided: "role_decision",
+          decidedOn: at.slice(0, 10),
+          personalDataConfirmed: true,
+          supersedesId,
+        }),
+        new Date(at),
+      );
+  }
+
+  it("brings the decisions made since the last brief, large ones first, linked to the Logbook", async () => {
+    await setUpModel();
+    const user = await connectedMember();
+    const log = await decisionLogger();
+    await log("Travel policy", "large", "2026-12-08T10:00:00Z");
+    await log("Meeting-free Fridays", "medium", "2026-12-09T12:00:00Z");
+    const laptops = await log("Laptop budget per person", "large", "2026-12-09T15:00:00Z");
+    // Yesterday's brief, written at 07:30 in Berlin: the travel policy was in it.
+    await getDb()
+      .insert(briefs)
+      .values({
+        userId: user.id,
+        date: "2026-12-09",
+        status: "ready",
+        updatedAt: new Date("2026-12-09T06:30:00Z"),
+      });
+    // Nothing else today: the decisions alone are worth a brief.
+    day.meetings = { state: "ok", items: [] };
+    day.emails = { state: "ok", items: [] };
+    day.tasks = { state: "ok", items: [], sources: 1 };
+    const calls = fakeModel(
+      JSON.stringify({
+        summary: "Two new decisions.",
+        points: [{ text: "Laptops may now cost up to 1,600 EUR.", ref: "d1" }],
+      }),
+    );
+
+    expect(await runBriefs(new Date("2026-12-10T06:35:00Z"))).toMatchObject({ written: 1 });
+
+    expect(calls).toHaveLength(1);
+    const data = JSON.parse(calls[0]!.prompt.split("<data>")[1]!.split("</data>")[0]!) as {
+      decisions: unknown[];
+    };
+    expect(data.decisions).toEqual([
+      {
+        id: "d1",
+        title: "Laptop budget per person",
+        summary: "Laptop budget per person: the summary.",
+        impact: "large",
+        team: "Engineering",
+      },
+      {
+        id: "d2",
+        title: "Meeting-free Fridays",
+        summary: "Meeting-free Fridays: the summary.",
+        impact: "medium",
+        team: "Engineering",
+      },
+    ]);
+    const [row] = await getDb().select().from(briefs).where(eq(briefs.date, "2026-12-10"));
+    expect(row!.points).toEqual([
+      {
+        text: "Laptops may now cost up to 1,600 EUR.",
+        kind: "decision",
+        url: `/logbook/LB-${laptops.number}`,
+      },
+    ]);
+  });
+
+  it("takes the last three days before the first brief, and leaves out replaced decisions", async () => {
+    const user = await connectedMember();
+    const log = await decisionLogger();
+    await log("Remote days", "small", "2026-12-06T10:00:00Z");
+    const old = await log("Old travel policy", "large", "2026-12-08T09:00:00Z");
+    await log("Travel policy", "large", "2026-12-08T10:00:00Z", old.id);
+    const now = new Date("2026-12-10T06:35:00Z");
+    expect(
+      (await newDecisions({ id: user.id, timeZone: "Europe/Berlin", locale: "de" }, now)).map(
+        (decision) => decision.title,
+      ),
+    ).toEqual(["Travel policy"]);
   });
 });
 

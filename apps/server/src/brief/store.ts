@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import {
   briefPreferencesSchema,
   DEFAULT_BRIEF_PREFERENCES,
@@ -56,6 +56,17 @@ export async function briefOn(db: DbOrTx, userId: string, date: string): Promise
     .from(briefs)
     .where(and(eq(briefs.userId, userId), eq(briefs.date, date)));
   return row;
+}
+
+/** When the person's last brief before `date` was written; null without one. */
+export async function lastBriefBefore(db: DbOrTx, userId: string, date: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: briefs.updatedAt })
+    .from(briefs)
+    .where(and(eq(briefs.userId, userId), eq(briefs.status, "ready"), lt(briefs.date, date)))
+    .orderBy(desc(briefs.date))
+    .limit(1);
+  return row?.at ?? null;
 }
 
 export const isStale = (row: BriefRow, now: Date) =>

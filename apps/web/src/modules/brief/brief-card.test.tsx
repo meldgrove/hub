@@ -9,7 +9,7 @@ import { BriefCard } from "./brief-card";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: (props: { to: string; hash?: string; children: ReactNode }) => (
-    <a href={`${props.to}#${props.hash ?? ""}`}>{props.children}</a>
+    <a href={props.hash ? `${props.to}#${props.hash}` : props.to}>{props.children}</a>
   ),
 }));
 
@@ -25,6 +25,7 @@ const ready: BriefState = {
     points: [
       { text: "Prepare the budget review.", kind: "meeting", url: "https://calendar.example.org/1" },
       { text: "Think about next year.", kind: null, url: null },
+      { text: "Laptops may now cost up to 1,600 EUR.", kind: "decision", url: "/logbook/LB-7" },
     ],
     unread: ["notion"],
   },
@@ -43,10 +44,12 @@ describe("BriefCard", () => {
     renderWithProviders(<BriefCard />);
     expect(await screen.findByText("A calm day with one review.")).toBeInTheDocument();
     expect(screen.getByText(/Written 5 minutes ago by AI/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
-      "href",
-      "https://calendar.example.org/1",
-    );
+    const [meeting, decision] = screen.getAllByRole("link", { name: "Open" });
+    expect(meeting).toHaveAttribute("href", "https://calendar.example.org/1");
+    expect(meeting).toHaveAttribute("target", "_blank");
+    // A decision is the Hub's own page: it opens here.
+    expect(decision).toHaveAttribute("href", "/logbook/LB-7");
+    expect(decision).not.toHaveAttribute("target");
     expect(screen.getByText("Think about next year.")).toBeInTheDocument();
     expect(screen.getByText(/Your Notion account could not be read/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Brief settings" })).toHaveAttribute("href", "/settings#brief");

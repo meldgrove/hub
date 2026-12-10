@@ -72,6 +72,38 @@ describe("the brief's data", () => {
     expect(refs.get("t2")).toEqual({ kind: "task", url: "https://notion.example.org/task-1" });
   });
 
+  it("gives decisions their impact and team, and links them to the Hub's own page", () => {
+    const { data, refs, empty } = briefData(
+      sources({
+        meetings: [],
+        emails: [],
+        tasks: [],
+        decisions: [
+          {
+            id: "entry-1",
+            title: "Laptop budget per person",
+            summary: "Each new laptop may cost up to 1,600 EUR.",
+            impact: "large",
+            team: "Engineering",
+            url: "/logbook/LB-7",
+          },
+        ],
+      }),
+      context,
+    );
+    expect(empty).toBe(false);
+    expect(data.decisions).toEqual([
+      {
+        id: "d1",
+        title: "Laptop budget per person",
+        summary: "Each new laptop may cost up to 1,600 EUR.",
+        impact: "large",
+        team: "Engineering",
+      },
+    ]);
+    expect(refs.get("d1")).toEqual({ kind: "decision", url: "/logbook/LB-7" });
+  });
+
   it("is empty without items", () => {
     expect(briefData(sources({ meetings: [], emails: [], tasks: [] }), context).empty).toBe(true);
   });

@@ -9,6 +9,7 @@ import {
   type EntryHistory,
   type EventDetails,
   type ImportantDecisions,
+  type Impact,
   type LogbookOptions,
   type NoteValues,
   type PickerEntry,
@@ -289,6 +290,49 @@ export async function listImportantDecisions(db: DbOrTx, limit = 5): Promise<Imp
   return {
     items: rows.map((row) => ({ ...row, at: isoRequired(row.at) })),
   };
+}
+
+/** A decision for the morning brief. */
+export type NewDecision = {
+  id: string;
+  number: number;
+  title: string;
+  summary: string;
+  impact: Impact | null;
+  team: string | null;
+};
+
+/**
+ * Decisions decided or logged after `since` and still in force, for the
+ * morning brief: large ones first, then the newest.
+ */
+export async function listDecisionsSince(db: DbOrTx, since: Date, limit = 10): Promise<NewDecision[]> {
+  return db
+    .select({
+      id: logbookEntries.id,
+      number: logbookEntries.number,
+      title: logbookEntries.title,
+      summary: logbookEntries.summary,
+      impact: logbookEntries.impact,
+      team: teams.name,
+    })
+    .from(logbookEntries)
+    .innerJoin(logbookOutcomes, eq(logbookOutcomes.entryId, logbookEntries.id))
+    .leftJoin(teams, eq(teams.id, logbookEntries.teamId))
+    .where(
+      and(
+        eq(logbookEntries.type, "decision"),
+        inArray(logbookEntries.status, ["decided", "published"]),
+        isNull(logbookEntries.supersededById),
+        sql`${publishedFor} > ${since.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(
+      sql`case ${logbookEntries.impact} when 'large' then 0 when 'medium' then 1 else 2 end`,
+      desc(publishedFor),
+      desc(logbookEntries.number),
+    )
+    .limit(limit);
 }
 
 // ---------------------------------------------------------------------------
