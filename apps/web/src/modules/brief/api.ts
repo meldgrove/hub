@@ -6,13 +6,23 @@ import { api } from "@/lib/api";
 export const briefKey = ["overview", "brief"] as const;
 const settingsKey = ["brief-settings"] as const;
 
-/** Today's brief; asks again every few seconds while it is being written. */
+/**
+ * How often to ask again: every few seconds while the brief is being written,
+ * every minute while the worker may still write it (or try again).
+ */
+export function briefRefetchInterval(state: BriefState["state"] | undefined): number | false {
+  if (state === "writing") return 3_000;
+  if (state === "scheduled" || state === "failed") return 60_000;
+  return false;
+}
+
+/** Today's brief. */
 export function useBrief() {
   return useQuery({
     queryKey: briefKey,
     queryFn: ({ signal }) => api.get<BriefState>("/brief", undefined, signal),
     staleTime: 60_000,
-    refetchInterval: (query) => (query.state.data?.state === "writing" ? 3_000 : false),
+    refetchInterval: (query) => briefRefetchInterval(query.state.data?.state),
   });
 }
 

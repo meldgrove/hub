@@ -6,7 +6,7 @@ import { dateIn, zoneOrUtc } from "../core/time";
 import { getDb, type DbOrTx } from "../db/client";
 import { briefPreferences, briefs, connections, users } from "../db/schema";
 import { logger } from "../logger";
-import { claimBrief, dueAt, isStale, removeOldBriefs, type BriefPerson } from "./store";
+import { claimBrief, dueAt, removeOldBriefs, WRITING_TIMEOUT_MS, type BriefPerson } from "./store";
 import { fillBrief } from "./write";
 
 /** How often the worker looks for briefs to write. */
@@ -83,7 +83,11 @@ export async function dueBriefs(db: DbOrTx, now = new Date()): Promise<(BriefPer
     if (!row) return true;
     if (row.attempts >= MAX_ATTEMPTS) return false;
     if (row.status === "failed") return now.getTime() - row.updatedAt.getTime() >= RETRY_AFTER_MS;
-    return isStale(row, now);
+    // An interrupted brief waits like a failed one, counted from when it became stale.
+    return (
+      row.status === "writing" &&
+      now.getTime() - row.startedAt.getTime() >= WRITING_TIMEOUT_MS + RETRY_AFTER_MS
+    );
   });
 }
 
@@ -99,9 +103,9 @@ export async function runBriefs(now = new Date()) {
   const next = async (): Promise<void> => {
     const person = queue.shift();
     if (!person) return;
-    const id = await claimBrief(db, person.id, person.date);
-    if (id) {
-      const result = await fillBrief(id, person, connection, now);
+    const claim = await claimBrief(db, person.id, person.date);
+    if (claim) {
+      const result = await fillBrief(claim, person, connection, now);
       if (result === "written") written += 1;
       else failed += 1;
     }

@@ -76,8 +76,8 @@ once more with the problem when it does not fit. `brief/` writes the brief:
 and maps the IDs in the reply back to the items' links, so links never come
 from the model. `store.ts` claims a person's brief for a day with one
 insert on the unique (person, date) index, so the worker and the **Write it
-now** button never write it twice; a brief stuck in writing for five minutes
-counts as failed. `schedule.ts` finds the briefs that are due. See
+now** button never write it twice; a brief stuck in writing for ten minutes
+counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due. See
 [Morning brief](morning-brief.md).
 
 ## Back-channel logout

@@ -12,14 +12,21 @@ import { clockIn, dateIn, instantAt, zoneOrUtc } from "../core/time";
 import type { DbOrTx } from "../db/client";
 import { briefPreferences, briefs, connections } from "../db/schema";
 
-/** A brief that has been "writing" this long was interrupted (restart): it counts as failed. */
-export const WRITING_TIMEOUT_MS = 5 * 60_000;
+/**
+ * A brief that has been "writing" this long was interrupted (restart): it
+ * counts as failed. Writing takes at most about six minutes (two rounds of
+ * two tries of 90 seconds, and reading the sources).
+ */
+export const WRITING_TIMEOUT_MS = 10 * 60_000;
 /** Briefs are kept this long. */
 export const KEEP_DAYS = 30;
 
 export type BriefPerson = { id: string; timeZone: string | null; locale: Locale };
 
 export type BriefRow = typeof briefs.$inferSelect;
+
+/** One attempt at writing a brief: only this attempt may store its result. */
+export type BriefClaim = { id: string; attempt: number };
 
 export async function preferencesOf(db: DbOrTx, userId: string): Promise<BriefPreferences> {
   const [row] = await db.select().from(briefPreferences).where(eq(briefPreferences.userId, userId));
@@ -103,7 +110,7 @@ async function hasActiveConnection(db: DbOrTx, userId: string) {
 
 /**
  * Starts writing the person's brief for `date`, unless it is being written or
- * done. `rewrite` also replaces a finished one. Returns the row's ID, or null.
+ * done. `rewrite` also replaces a finished one. Returns the attempt, or null.
  * The unique (person, date) index makes this safe between the worker and a
  * person pressing the button.
  */
@@ -112,7 +119,7 @@ export async function claimBrief(
   userId: string,
   date: string,
   options: { rewrite?: boolean } = {},
-): Promise<string | null> {
+): Promise<BriefClaim | null> {
   const staleBefore = sql`now() - make_interval(secs => ${WRITING_TIMEOUT_MS / 1000})`;
   const [row] = await db
     .insert(briefs)
@@ -130,13 +137,17 @@ export async function claimBrief(
         ? sql`${briefs.status} <> 'writing' or ${briefs.startedAt} < ${staleBefore}`
         : sql`${briefs.status} = 'failed' or (${briefs.status} = 'writing' and ${briefs.startedAt} < ${staleBefore})`,
     })
-    .returning({ id: briefs.id });
-  return row?.id ?? null;
+    .returning({ id: briefs.id, attempt: briefs.attempts });
+  return row ?? null;
 }
+
+/** The row, if this attempt still holds it (a later attempt may have taken over a stale one). */
+const heldBy = (claim: BriefClaim) =>
+  and(eq(briefs.id, claim.id), eq(briefs.attempts, claim.attempt), eq(briefs.status, "writing"));
 
 export async function finishBrief(
   db: DbOrTx,
-  id: string,
+  claim: BriefClaim,
   result: {
     summary: string;
     points: BriefPoint[];
@@ -149,14 +160,14 @@ export async function finishBrief(
   await db
     .update(briefs)
     .set({ ...result, status: "ready", error: null, updatedAt: sql`now()` })
-    .where(eq(briefs.id, id));
+    .where(heldBy(claim));
 }
 
-export async function failBrief(db: DbOrTx, id: string, error: string) {
+export async function failBrief(db: DbOrTx, claim: BriefClaim, error: string) {
   await db
     .update(briefs)
     .set({ status: "failed", error, summary: "", points: [], updatedAt: sql`now()` })
-    .where(eq(briefs.id, id));
+    .where(heldBy(claim));
 }
 
 /** Deletes briefs older than `KEEP_DAYS`. */

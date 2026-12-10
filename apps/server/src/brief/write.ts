@@ -5,7 +5,7 @@ import { dateIn, zoneOrUtc } from "../core/time";
 import { getDb } from "../db/client";
 import { logger } from "../logger";
 import { briefData, briefFromReply, briefReplySchema, briefRequest, type BriefSources } from "./prompt";
-import { claimBrief, failBrief, finishBrief, type BriefPerson } from "./store";
+import { claimBrief, failBrief, finishBrief, type BriefClaim, type BriefPerson } from "./store";
 
 /** States in which a source counts as unread: the person has it, but it could not be read. */
 const UNREAD_STATES = new Set(["reconnect", "missing_permission"]);
@@ -43,7 +43,12 @@ export async function collectSources(
 }
 
 /** Writes a claimed brief. Never throws: a failure is stored with its reason. */
-export async function fillBrief(id: string, person: BriefPerson, connection: AiConnection, now = new Date()) {
+export async function fillBrief(
+  claim: BriefClaim,
+  person: BriefPerson,
+  connection: AiConnection,
+  now = new Date(),
+) {
   const db = getDb();
   try {
     const timeZone = zoneOrUtc(person.timeZone);
@@ -52,7 +57,7 @@ export async function fillBrief(id: string, person: BriefPerson, connection: AiC
     const { data, refs, empty } = briefData(sources, context);
     if (empty) {
       // Nothing to write about: no model call.
-      await finishBrief(db, id, {
+      await finishBrief(db, claim, {
         summary: "",
         points: [],
         unread,
@@ -67,7 +72,7 @@ export async function fillBrief(id: string, person: BriefPerson, connection: AiC
       briefRequest(data, context, connection.model),
       briefReplySchema,
     );
-    await finishBrief(db, id, {
+    await finishBrief(db, claim, {
       ...briefFromReply(reply.value, refs),
       unread,
       model: connection.model,
@@ -76,10 +81,11 @@ export async function fillBrief(id: string, person: BriefPerson, connection: AiC
     });
     return "written" as const;
   } catch (error) {
-    if (error instanceof AiError) logger.warn({ code: error.code, briefId: id }, "writing a brief failed");
-    else logger.error({ err: error, briefId: id }, "writing a brief failed");
-    await failBrief(db, id, error instanceof AiError ? error.code : "internal").catch((failure: unknown) =>
-      logger.error({ err: failure, briefId: id }, "storing a failed brief failed"),
+    if (error instanceof AiError)
+      logger.warn({ code: error.code, briefId: claim.id }, "writing a brief failed");
+    else logger.error({ err: error, briefId: claim.id }, "writing a brief failed");
+    await failBrief(db, claim, error instanceof AiError ? error.code : "internal").catch((failure: unknown) =>
+      logger.error({ err: failure, briefId: claim.id }, "storing a failed brief failed"),
     );
     return "failed" as const;
   }
@@ -97,9 +103,9 @@ export async function writeBrief(
   const connection = await aiConnection(db);
   if (!connection) return null;
   const now = options.now ?? new Date();
-  const id = await claimBrief(db, person.id, dateIn(now, zoneOrUtc(person.timeZone)), options);
-  if (!id) return null;
-  return fillBrief(id, person, connection, now);
+  const claim = await claimBrief(db, person.id, dateIn(now, zoneOrUtc(person.timeZone)), options);
+  if (!claim) return null;
+  return fillBrief(claim, person, connection, now);
 }
 
 const running = new Set<Promise<unknown>>();
@@ -110,9 +116,9 @@ export async function startBrief(person: BriefPerson, options: { rewrite?: boole
   const connection = await aiConnection(db);
   if (!connection) return false;
   const now = new Date();
-  const id = await claimBrief(db, person.id, dateIn(now, zoneOrUtc(person.timeZone)), options);
-  if (!id) return false;
-  const job = fillBrief(id, person, connection, now).finally(() => running.delete(job));
+  const claim = await claimBrief(db, person.id, dateIn(now, zoneOrUtc(person.timeZone)), options);
+  if (!claim) return false;
+  const job = fillBrief(claim, person, connection, now).finally(() => running.delete(job));
   running.add(job);
   return true;
 }

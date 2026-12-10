@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import type { EmailList, MeetingList, TaskList } from "@hub/shared/api/overview";
 import { AiError, setAiClientFactoryForTests, type AiClient, type JsonRequest } from "../ai";
 import { dueBriefs, runBriefs } from "../brief/schedule";
+import { claimBrief, failBrief, finishBrief } from "../brief/store";
 import { settleBriefs } from "../brief/write";
 import { saveConnection } from "../connections/store";
 import { getSetting } from "../core/settings";
@@ -340,6 +341,39 @@ describe("the worker", () => {
     expect((await dueBriefs(getDb(), later)).map((person) => person.id)).toEqual([newYork.id]);
     await failedAt("2026-12-10T12:40:00Z", 3);
     expect(await dueBriefs(getDb(), later)).toEqual([]);
+  });
+
+  it("tries an interrupted brief again like a failed one, and only its own attempt stores a result", async () => {
+    await setUpModel();
+    const user = await connectedMember();
+    const db = getDb();
+    const now = new Date("2026-12-10T09:00:00Z");
+    const first = (await claimBrief(db, user.id, "2026-12-10"))!;
+    expect(await claimBrief(db, user.id, "2026-12-10")).toBeNull();
+    const startedAt = (at: string) =>
+      db
+        .update(briefs)
+        .set({ startedAt: new Date(at) })
+        .where(eq(briefs.userId, user.id));
+
+    // Stale after ten minutes; the worker waits 15 more, as after a failure.
+    await startedAt("2026-12-10T08:40:00Z");
+    expect(await dueBriefs(db, now)).toEqual([]);
+    await startedAt("2026-12-10T08:30:00Z");
+    expect((await dueBriefs(db, now)).map((person) => person.id)).toEqual([user.id]);
+
+    // A later attempt takes over: the first one can no longer store or clear anything.
+    const second = (await claimBrief(db, user.id, "2026-12-10"))!;
+    expect(second.attempt).toBe(first.attempt + 1);
+    const result = { points: [], unread: [], model: "m", inputTokens: 1, outputTokens: 1 };
+    await finishBrief(db, first, { ...result, summary: "From the first attempt" });
+    await failBrief(db, first, "timeout");
+    expect((await db.select().from(briefs))[0]).toMatchObject({ status: "writing", summary: "" });
+    await finishBrief(db, second, { ...result, summary: "From the second attempt" });
+    expect((await db.select().from(briefs))[0]).toMatchObject({
+      status: "ready",
+      summary: "From the second attempt",
+    });
   });
 
   it("deletes briefs after 30 days", async () => {

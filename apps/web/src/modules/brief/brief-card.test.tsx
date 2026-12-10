@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BriefState } from "@hub/shared/api/brief";
 import { renderWithProviders, stubFetch } from "@/test-utils";
+import { briefRefetchInterval } from "./api";
 import { BriefCard } from "./brief-card";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -85,5 +86,15 @@ describe("BriefCard", () => {
     renderWithProviders(<BriefCard />);
     expect(await screen.findByText("Your brief could not be written")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("briefRefetchInterval", () => {
+  it("asks often while writing, every minute while the worker may still write", () => {
+    expect(briefRefetchInterval("writing")).toBe(3_000);
+    expect(briefRefetchInterval("scheduled")).toBe(60_000);
+    expect(briefRefetchInterval("failed")).toBe(60_000);
+    expect(briefRefetchInterval("ready")).toBe(false);
+    expect(briefRefetchInterval("off")).toBe(false);
   });
 });
