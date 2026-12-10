@@ -276,6 +276,35 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     ]);
   });
 
+  it("updates a person whom a first sign-in creates while the sync runs", async () => {
+    const ada = { id: "kc-ada", email: "ada@example.org", firstName: "Ada" };
+    const directory = createDirectory({ keycloak: fakeKeycloak({ "/hub-admins": [ada] }) });
+    // The sign-in creates Ada in its own transaction and has not committed yet.
+    const signIn = await getPool().connect();
+    try {
+      await signIn.query("begin");
+      await signIn.query("insert into users (name, email) values ('ada', 'ada@example.org')");
+      const sync = directory.sync!.run();
+      // The sync does not see her and waits on her row; then the sign-in commits.
+      await expect
+        .poll(async () => {
+          const { rows } = await getPool().query<{ waiting: number }>(
+            "select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
+          );
+          return rows[0]!.waiting;
+        })
+        .toBeGreaterThan(0);
+      await signIn.query("commit");
+      expect(await sync).toEqual({ people: 1, skipped: 0 });
+    } finally {
+      // After a failure the sync must not stay blocked; after the commit this does nothing.
+      await signIn.query("rollback");
+      signIn.release();
+    }
+    const [row] = await getDb().select().from(users).where(eq(users.email, "ada@example.org"));
+    expect(row).toMatchObject({ role: "admin", roleSource: "directory", directoryId: "kc-ada", name: "Ada" });
+  });
+
   it("removes the role of the last person who left the groups", async () => {
     const member = await createUser("member", { email: "ada@example.org" });
     await getDb().update(users).set({ directoryId: "kc-ada" }).where(eq(users.id, member.id));
