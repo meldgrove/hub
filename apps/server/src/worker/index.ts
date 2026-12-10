@@ -5,6 +5,8 @@ import { logger } from "../logger";
 import { monitored } from "../error-reporting";
 import { directory } from "../directory";
 import { BRIEF_JOB_MINUTES, runBriefs } from "../brief/schedule";
+import { getDb } from "../db/client";
+import { refreshReadiness } from "../modules/logbook/process";
 
 /** How often the worker touches WORKER_HEARTBEAT_FILE. */
 const HEARTBEAT_MS = 5_000;
@@ -46,7 +48,8 @@ function every({ task, monitor, minutes, firstDelayMs }: Schedule, job: () => Pr
 
 /**
  * The worker: runs the scheduled jobs (the directory sync with
- * DIRECTORY=keycloak, the morning briefs). It survives a database restart: a job logs warnings
+ * DIRECTORY=keycloak, the morning briefs, the Logbook's readiness to decide
+ * as deadlines pass). It survives a database restart: a job logs warnings
  * and tries again with backoff (`db/outage.ts`).
  */
 export function startWorker(): Stop {
@@ -81,6 +84,13 @@ export function startWorker(): Stop {
         firstDelayMs: 30_000,
       },
       () => runBriefs(),
+    ),
+  );
+  // Proposals become ready to decide when their objection deadline passes.
+  stops.push(
+    every(
+      { task: "logbook-readiness", monitor: "hub-logbook-readiness", minutes: 5, firstDelayMs: 5_000 },
+      () => refreshReadiness(getDb()),
     ),
   );
   logger.info({ directory: mode }, "worker started");
