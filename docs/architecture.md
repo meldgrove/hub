@@ -12,7 +12,9 @@ One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
   under `/-/`, and the built web app.
 - **worker**: scheduled jobs: syncs roles and teams from Keycloak
   (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`; writes the
-  morning briefs that are due and deletes old ones, every five minutes.
+  morning briefs that are due and deletes old ones, every five minutes;
+  keeps the readiness of Logbook proposals current as deadlines pass, every
+  five minutes.
 - **migrate**: applies the Drizzle migrations under an advisory lock.
 - **all**: web and worker in one process.
 
@@ -36,8 +38,18 @@ PostgreSQL holds everything.
 - `briefs`: each person's morning brief per day (what the model wrote,
   the model, tokens; writing, ready or failed), kept 30 days.
   `brief_preferences`: when each person wants it (no row: the default).
-- `settings`: the last directory sync, the AI model (its key encrypted).
+- `settings`: the last directory sync, the AI model (its key encrypted), the
+  Logbook's periods and time zone.
 - `audit_log`: directory syncs and changes by admins.
+- `logbook_*`: the Logbook (`docs/logbook.md`). `logbook_entries` holds every
+  entry (number `LB-<n>`, type, status, impact, owning team, a weighted
+  full-text `search_vector` in simple, English and German); decisions,
+  outcomes, revisions of updates and learnings, addenda, links between
+  entries, teams and tags hang off it. Proposals add `logbook_proposals`,
+  `logbook_versions`, `logbook_participants` and `logbook_responses`.
+  `logbook_events` records every change. People are `users` with a role,
+  teams are `teams`. Triggers refuse deletes (and changes to
+  revisions, addenda and events), except for never-submitted drafts.
 
 ## Sign-in, roles and teams
 
@@ -92,7 +104,10 @@ session of the person with that `sub` (`users.directory_id`).
 ## Web app
 
 `apps/web/src/modules/<area>` holds each area's routes, pages, queries and
-texts (`overview`, `connections`, `people`, `admin`, `profile`). `routes/app.tsx` loads the
+texts (`overview`, `connections`, `logbook`, `people`, `admin`, `profile`).
+The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
+allows: each entry and proposal comes with the viewer's permissions, and the
+forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the
 signed-in person and gates pages by role (`requireRole`); the server checks
 access again on every request. `src/ui/` holds the components (shadcn/ui
 with the Meldgrove theme) and the app frame. Texts come in English and

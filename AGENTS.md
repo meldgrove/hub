@@ -2,10 +2,10 @@
 
 Meldgrove Hub is a self-hosted start page for small organisations: each
 person's day at a glance (meetings, important emails, open tasks, important
-decisions), people and teams from the identity provider, and later decisions
-and updates (the Logbook port) and a morning brief. User documentation is in
-`docs/`; contributor setup is in `CONTRIBUTING.md`; how it works inside is in
-`docs/architecture.md`.
+decisions, a morning brief), people and teams from the identity provider,
+and the Logbook (updates, decisions, learnings and the consent process;
+`docs/logbook.md`). User documentation is in `docs/`; contributor setup is
+in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`.
 
 ## Stack
 
@@ -29,15 +29,15 @@ apps/server/src/
   main.ts          entry; APP_ROLE selects the processes
   instrument.ts    starts Sentry before the app loads (node --import)
   config.ts        every environment variable (zod); read only via config()
-  db/schema/       Drizzle schema (auth.ts, app.ts); db/client.ts, db/migrate.ts
+  db/schema/       Drizzle schema (auth.ts, app.ts, logbook.ts); db/client.ts, db/migrate.ts
   auth/            Better Auth, session → principal, back-channel logout
   directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
   connections/     each person's Google and Notion: OAuth, tokens (store.ts), reading the overview (sources.ts)
   ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
   brief/           the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
-  worker/          scheduled jobs (directory sync, morning briefs)
+  worker/          scheduled jobs (directory sync, morning briefs, Logbook readiness)
   http/            app factory, middleware (requireUser/requireAdmin), errors
-  modules/         one file per API area
+  modules/         one file per API area; larger areas get a folder (logbook/)
 apps/web/src/      web app; modules/<area> holds each area's pages; ui/ the components
 packages/shared/src/  contracts, roles, locale
 ```
@@ -59,6 +59,10 @@ packages/shared/src/  contracts, roles, locale
   `console.*`, no `any`.
 - **Sentry** gets no personal data: `redactErrorReport` and `redactLog`
   decide what reports and logs keep; no session replays.
+- **Logbook:** nothing is deleted (database triggers refuse it, except for
+  never-submitted drafts); every change is an event in `logbook_events`.
+  The process rules are pure functions in `modules/logbook/rules.ts`; the
+  commands in `process.ts` check them again under a row lock.
 - **UI components** live in `apps/web/src/ui/` (`@/ui/components/<name>`,
   `cn` from `@/ui/lib/utils`). Fix or add them there.
 
