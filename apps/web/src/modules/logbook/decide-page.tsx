@@ -1,0 +1,173 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { ArrowLeft, Gavel } from "lucide-react";
+import { formatEntryRef } from "@hub/shared/api/logbook";
+import {
+  publishSchema,
+  type EntryDetail,
+  type ProposalView,
+  type PublishInput,
+} from "@hub/shared/api/proposals";
+import { Alert, AlertDescription } from "@/ui/components/alert";
+import { Button } from "@/ui/components/button";
+import { Card, CardContent } from "@/ui/components/card";
+import { Page, PageHeader } from "@/ui/components/page";
+import { Spinner } from "@/ui/components/spinner";
+import { ErrorState, LoadingState } from "@/ui/components/states";
+import { useT } from "@/i18n";
+import { common } from "@/i18n/common";
+import { useSchemaResolver } from "@/lib/validation";
+import { useAct, useEntry } from "./api";
+import { PersonalDataField, problemOf, TextAreaField, TextInputField } from "./form-fields";
+import { messages } from "./messages";
+import { PlainText } from "./parts";
+
+type Values = {
+  summary: string;
+  finalText: string;
+  rationale: string;
+  objectionHandling: string;
+  effectiveDate: string;
+  version: number;
+  personalDataConfirmed: boolean;
+};
+
+function DecideForm({ entry, proposal }: { entry: EntryDetail; proposal: ProposalView }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const act = useAct();
+  const navigate = useNavigate();
+  const ref = formatEntryRef(entry.number);
+  const [problem, setProblem] = useState<string | null>(null);
+  const current = proposal.versions.at(-1);
+  const form = useForm<Values, unknown, PublishInput>({
+    resolver: useSchemaResolver<Values, PublishInput>(publishSchema),
+    defaultValues: {
+      summary: entry.summary,
+      finalText: current?.text ?? "",
+      rationale: entry.rationale,
+      objectionHandling: "",
+      effectiveDate: "",
+      version: proposal.currentVersion,
+      personalDataConfirmed: false,
+    },
+  });
+  const submit = form.handleSubmit(async (input) => {
+    setProblem(null);
+    try {
+      await act("post", `/proposals/${entry.id}/publish`, input);
+      toast.success(t("decisionPublished"));
+      await navigate({ to: "/logbook/$ref", params: { ref } });
+    } catch (error) {
+      setProblem(problemOf(form, error));
+    }
+  });
+
+  return (
+    <form className="grid gap-5" onSubmit={(event) => void submit(event)} noValidate>
+      <TextAreaField
+        form={form}
+        name="summary"
+        label={t("summaryOfDecision")}
+        description={t("summaryHint")}
+        rows={2}
+        required
+      />
+      <TextAreaField
+        form={form}
+        name="finalText"
+        label={t("finalText")}
+        description={t("finalTextHint")}
+        rows={8}
+        required
+      />
+      <TextAreaField
+        form={form}
+        name="rationale"
+        label={t("rationale")}
+        description={t("rationaleHint")}
+        rows={4}
+        required
+      />
+      {proposal.objectionHandlingRequired || proposal.objections.length > 0 ? (
+        <TextAreaField
+          form={form}
+          name="objectionHandling"
+          label={t("objectionHandling")}
+          description={t("objectionHandlingHint")}
+          rows={4}
+          required={proposal.objectionHandlingRequired}
+        />
+      ) : null}
+      <TextInputField
+        form={form}
+        name="effectiveDate"
+        type="date"
+        label={t("effectiveDate")}
+        description={t("effectiveDateHint")}
+      />
+      <PersonalDataField form={form} />
+      {problem ? (
+        <Alert variant="destructive">
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={form.formState.isSubmitting}>
+          {form.formState.isSubmitting ? <Spinner /> : <Gavel />}
+          {t("publishDecision")}
+        </Button>
+        <Button asChild variant="ghost">
+          <Link to="/logbook/$ref" params={{ ref }}>
+            {tc("cancel")}
+          </Link>
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function DecideView({ entry }: { entry: EntryDetail }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const ref = formatEntryRef(entry.number);
+  const proposal = entry.proposal;
+  return (
+    <Page className="max-w-3xl">
+      <PageHeader
+        title={t("decideTitle", { ref })}
+        description={t("decideHint", { number: proposal?.currentVersion ?? 1 })}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/logbook/$ref" params={{ ref }}>
+              <ArrowLeft />
+              {tc("back")}
+            </Link>
+          </Button>
+        }
+      />
+      <Card className="py-4">
+        <CardContent className="grid gap-2 px-4">
+          <p className="font-medium">{entry.title}</p>
+          {proposal ? <PlainText text={proposal.question} /> : null}
+        </CardContent>
+      </Card>
+      {proposal && proposal.permissions.publish ? (
+        <DecideForm entry={entry} proposal={proposal} />
+      ) : (
+        <Alert>
+          <AlertDescription>{t("notReadyToDecide")}</AlertDescription>
+        </Alert>
+      )}
+    </Page>
+  );
+}
+
+export function DecidePage({ entryRef }: { entryRef: string }) {
+  const query = useEntry(entryRef);
+  if (query.isPending) return <LoadingState />;
+  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  return <DecideView entry={query.data} />;
+}

@@ -1,0 +1,60 @@
+import { CheckCircle2 } from "lucide-react";
+import type { Task } from "@hub/shared/api/proposals";
+import { Badge } from "@/ui/components/badge";
+import { Card, CardContent } from "@/ui/components/card";
+import { Page, PageHeader } from "@/ui/components/page";
+import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
+import { useT } from "@/i18n";
+import { useFormatter } from "@/lib/format";
+import { useTasks } from "./api";
+import { messages } from "./messages";
+import { EntryLink } from "./parts";
+
+function TaskLabel({ task }: { task: Task }) {
+  const t = useT(messages);
+  if (task.kind === "questions" || task.kind === "objections" || task.kind === "go")
+    return <>{t(`task_${task.kind}`, { count: task.count ?? 0 })}</>;
+  return <>{t(`task_${task.kind}`)}</>;
+}
+
+export function TasksPage() {
+  const t = useT(messages);
+  const format = useFormatter();
+  const tasks = useTasks();
+  return (
+    <Page className="max-w-4xl">
+      <PageHeader title={t("tasksTitle")} description={t("tasksDescription")} />
+      {tasks.isPending ? (
+        <LoadingState />
+      ) : tasks.isError ? (
+        <ErrorState error={tasks.error} onRetry={() => void tasks.refetch()} />
+      ) : tasks.data.items.length === 0 ? (
+        <EmptyState icon={<CheckCircle2 />} title={t("noTasks")} description={t("noTasksHint")} />
+      ) : (
+        <ul className="grid gap-2">
+          {tasks.data.items.map((task) => (
+            <li key={task.key}>
+              <Card className="py-3">
+                <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4">
+                  <div className="grid min-w-0 gap-0.5">
+                    <span className="text-sm font-medium">
+                      <TaskLabel task={task} />
+                    </span>
+                    <EntryLink
+                      number={task.number}
+                      title={task.title}
+                      className="text-muted-foreground truncate text-sm hover:underline"
+                    />
+                  </div>
+                  {task.due ? (
+                    <Badge variant="outline">{t("due", { date: format.date(task.due) })}</Badge>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Page>
+  );
+}
