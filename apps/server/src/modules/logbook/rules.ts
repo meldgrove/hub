@@ -309,9 +309,9 @@ export function nextReadySince(
   return { readySince, becameReady: false };
 }
 
-/** Two-way: objections are allowed at publish time, but the decider explains how they were addressed. */
+/** Two-way: open objections are allowed at publish time, but the decider explains how they were addressed. */
 export function objectionHandlingRequired(s: ProposalSnapshot): boolean {
-  return s.reversibility === "two_way" && s.responses.some((r) => r.kind === "objection" && active(r));
+  return s.reversibility === "two_way" && openObjections(s).length > 0;
 }
 
 /** The earliest allowed feedback deadline for a proposal submitted on `submittedOn`. */

@@ -329,6 +329,9 @@ describe("objections at publish time", () => {
         snapshot({ responses: [response(OTHER, "objection", { withdrawnAt: NOW })] }),
       ),
     ).toBe(false);
+    expect(
+      objectionHandlingRequired(snapshot({ responses: [response(OTHER, "objection", { resolvedAt: NOW })] })),
+    ).toBe(false);
     expect(objectionHandlingRequired(snapshot({ responses: [] }))).toBe(false);
     expect(
       objectionHandlingRequired(
