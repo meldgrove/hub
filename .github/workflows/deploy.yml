@@ -145,6 +145,7 @@ jobs:
             KEYCLOAK_CLIENT_ID KEYCLOAK_CLIENT_SECRET DIRECTORY_SYNC_MINUTES ADMIN_EMAILS
             APP_NAME LOG_LEVEL DATABASE_POOL_SIZE SENTRY_DSN
             SENTRY_ENVIRONMENT SENTRY_TRACES_SAMPLE_RATE
+            GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET NOTION_CLIENT_ID NOTION_CLIENT_SECRET
           OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
           OIDC_CLIENT_ID: ${{ vars.OIDC_CLIENT_ID }}
           OIDC_CLIENT_SECRET: ${{ secrets.OIDC_CLIENT_SECRET }}
@@ -166,6 +167,10 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           SENTRY_ENVIRONMENT: ${{ vars.SENTRY_ENVIRONMENT }}
           SENTRY_TRACES_SAMPLE_RATE: ${{ vars.SENTRY_TRACES_SAMPLE_RATE }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          NOTION_CLIENT_ID: ${{ vars.NOTION_CLIENT_ID }}
+          NOTION_CLIENT_SECRET: ${{ secrets.NOTION_CLIENT_SECRET }}
         run: |
           if [ -z "$DEPLOY_HOST" ]; then
             echo "::notice::The environment production has no DEPLOY_HOST yet: built $IMAGE_REF, deployed nothing."

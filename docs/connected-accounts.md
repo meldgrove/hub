@@ -40,7 +40,10 @@ An OAuth client in Google Cloud, for people of your Google Workspace:
 4. **Clients → Create client**: type **Web application**, authorised redirect
    URI `https://<your hub>/api/v1/connections/google/callback`.
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID and
-   secret, and restart the Hub.
+   secret, and restart the Hub. With GitHub Actions deploys
+   ([deployment.md](deployment.md)): the variable `GOOGLE_CLIENT_ID` and the
+   secret `GOOGLE_CLIENT_SECRET` in the environment `production`, then run
+   the Deploy workflow.
 
 ## Set up Notion (once, by an admin)
 
@@ -53,7 +56,9 @@ marketplace):
    email addresses). Nothing else.
 3. Redirect URI: `https://<your hub>/api/v1/connections/notion/callback`.
 4. Set `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` to its OAuth client ID
-   and secret, and restart the Hub.
+   and secret, and restart the Hub. With GitHub Actions deploys: the variable
+   `NOTION_CLIENT_ID` and the secret `NOTION_CLIENT_SECRET` in the environment
+   `production`, then run the Deploy workflow.
 
 When people connect, Notion asks which pages the Hub may read: they pick the
 pages that contain their task databases. Only databases of the type **Tasks**
