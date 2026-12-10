@@ -4,7 +4,7 @@ export const aiMessages = defineMessages({
   en: {
     title: "AI model",
     description:
-      "The model that writes each person's morning brief. It receives the sender, subject and preview of important emails and the titles and times of meetings, tasks and decisions. Pick a provider whose terms fit your data protection rules.",
+      "The model that writes each person's morning brief. It receives the sender, subject and preview of important emails and the titles and times of meetings and tasks. Pick a provider whose terms fit your data protection rules.",
     model: "Model",
     status: "Status",
     notSet: "Not set up: nobody gets a morning brief.",
@@ -28,7 +28,7 @@ export const aiMessages = defineMessages({
   de: {
     title: "KI-Modell",
     description:
-      "Das Modell, das den Morgenüberblick jeder Person schreibt. Es bekommt Absender, Betreff und Vorschau wichtiger E-Mails und Titel und Zeiten von Terminen, Aufgaben und Entscheidungen. Wähle einen Anbieter, dessen Bedingungen zu euren Datenschutzregeln passen.",
+      "Das Modell, das den Morgenüberblick jeder Person schreibt. Es bekommt Absender, Betreff und Vorschau wichtiger E-Mails und Titel und Zeiten von Terminen und Aufgaben. Wähle einen Anbieter, dessen Bedingungen zu euren Datenschutzregeln passen.",
     model: "Modell",
     status: "Status",
     notSet: "Nicht eingerichtet: niemand bekommt einen Morgenüberblick.",

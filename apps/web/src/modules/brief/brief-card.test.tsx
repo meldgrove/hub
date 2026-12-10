@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BriefState } from "@hub/shared/api/brief";
@@ -52,6 +52,20 @@ describe("BriefCard", () => {
     expect(screen.getByRole("link", { name: "Brief settings" })).toHaveAttribute("href", "/settings#brief");
     // Written minutes ago: not again yet.
     expect(screen.queryByRole("button", { name: "Write again" })).toBeNull();
+  });
+
+  it("offers to write again once the brief is ten minutes old, also on an open page", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    try {
+      stubFetch({ body: ready });
+      renderWithProviders(<BriefCard />);
+      expect(await screen.findByText("A calm day with one review.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Write again" })).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000));
+      expect(screen.getByRole("button", { name: "Write again" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("offers to write an older brief again", async () => {

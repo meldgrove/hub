@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -81,6 +82,17 @@ function ReadyBrief({ brief }: { brief: Brief }) {
   );
 }
 
+/** True from `at` (ms) on; re-renders when that moment comes. */
+function useReached(at: number | null) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (at === null || at <= Date.now()) return;
+    const timer = setTimeout(() => setTick((tick) => tick + 1), at - Date.now());
+    return () => clearTimeout(timer);
+  }, [at]);
+  return at !== null && at <= Date.now();
+}
+
 /** The morning brief at the top of the overview. Hidden without an AI model or when turned off. */
 export function BriefCard() {
   const t = useT(messages);
@@ -88,6 +100,8 @@ export function BriefCard() {
   const query = useBrief();
   const write = useWriteBrief();
   const state = query.data;
+  const written = state?.state === "ready" && state.brief ? Date.parse(state.brief.createdAt) : null;
+  const canRewrite = useReached(written === null ? null : written + REWRITE_AFTER_MS);
   if (query.isError || !state || state.state === "unavailable" || state.state === "off") {
     if (query.isPending) return <Skeleton className="h-32" aria-hidden />;
     return null;
@@ -162,7 +176,7 @@ export function BriefCard() {
           {brief ? t("hintReady", { time: format.relative(brief.createdAt) }) : t("hintOther")}
         </CardDescription>
         <CardAction className="flex items-center gap-1">
-          {brief && Date.now() - Date.parse(brief.createdAt) >= REWRITE_AFTER_MS ? (
+          {brief && canRewrite ? (
             <Button type="button" variant="ghost" size="sm" onClick={start} disabled={busy}>
               {t("writeAgain")}
             </Button>

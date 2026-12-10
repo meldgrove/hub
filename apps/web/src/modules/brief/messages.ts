@@ -3,8 +3,8 @@ import { defineMessages } from "@/i18n";
 export const messages = defineMessages({
   en: {
     title: "Your morning brief",
-    hintReady: "Written {time} by AI from your meetings, emails, tasks and decisions. AI can be wrong.",
-    hintOther: "A short summary of your day, written by AI from your meetings, emails, tasks and decisions.",
+    hintReady: "Written {time} by AI from your meetings, emails and tasks. AI can be wrong.",
+    hintOther: "A short summary of your day, written by AI from your meetings, emails and tasks.",
     scheduled: "Your brief comes at {time}.",
     soon: "Your brief comes in the next few minutes.",
     notToday: "No brief is planned for today.",
@@ -32,10 +32,9 @@ export const messages = defineMessages({
   },
   de: {
     title: "Dein Morgenüberblick",
-    hintReady:
-      "Von KI geschrieben ({time}) aus deinen Terminen, E-Mails, Aufgaben und Entscheidungen. KI kann sich irren.",
+    hintReady: "Von KI geschrieben ({time}) aus deinen Terminen, E-Mails und Aufgaben. KI kann sich irren.",
     hintOther:
-      "Eine kurze Zusammenfassung deines Tages, von KI geschrieben aus deinen Terminen, E-Mails, Aufgaben und Entscheidungen.",
+      "Eine kurze Zusammenfassung deines Tages, von KI geschrieben aus deinen Terminen, E-Mails und Aufgaben.",
     scheduled: "Dein Überblick kommt um {time}.",
     soon: "Dein Überblick kommt in den nächsten Minuten.",
     notToday: "Für heute ist kein Überblick geplant.",
