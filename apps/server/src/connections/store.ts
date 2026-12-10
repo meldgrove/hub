@@ -7,7 +7,7 @@ import { connectionRequests, connections } from "../db/schema";
 import { logger } from "../logger";
 import { googleRefresh, googleRevoke } from "./google";
 import { ProviderAccessError, type TokenSet } from "./http";
-import { notionRefresh } from "./notion";
+import { notionRefresh, notionRevoke } from "./notion";
 
 export type StoredConnection = typeof connections.$inferSelect;
 
@@ -74,13 +74,12 @@ export async function removeConnection(db: DbOrTx, userId: string, provider: Pro
     .where(and(eq(connections.userId, userId), eq(connections.provider, provider)))
     .returning();
   if (!row) return false;
-  if (provider === "google") {
-    // Revoking the refresh token also ends its access tokens. Notion has no revoke endpoint.
-    const token = row.refreshToken ?? row.accessToken;
-    await googleRevoke(decryptSecret(token)).catch((error: unknown) =>
-      logger.warn({ err: error, provider }, "revoking a connection failed"),
-    );
-  }
+  // Google: revoking the refresh token also ends its access tokens.
+  const revoke =
+    provider === "google"
+      ? googleRevoke(decryptSecret(row.refreshToken ?? row.accessToken))
+      : notionRevoke(decryptSecret(row.accessToken));
+  await revoke.catch((error: unknown) => logger.warn({ err: error, provider }, "revoking a connection failed"));
   return true;
 }
 

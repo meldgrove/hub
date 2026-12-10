@@ -40,9 +40,10 @@ type TokenAnswer = {
   owner?: { type?: string; user?: { id?: string } };
 };
 
-async function tokenRequest(body: Record<string, string>): Promise<TokenAnswer> {
+/** A request to Notion's OAuth endpoints, signed with the integration's client ID and secret. */
+function oauthRequest(path: string, body: Record<string, string>) {
   const { id, secret } = client();
-  const response = await providerFetch("notion", `${API}/oauth/token`, {
+  return providerFetch("notion", `${API}/oauth/${path}`, {
     method: "POST",
     headers: {
       authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`,
@@ -51,6 +52,10 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenAnswer> 
     },
     body: JSON.stringify(body),
   });
+}
+
+async function tokenRequest(body: Record<string, string>): Promise<TokenAnswer> {
+  const response = await oauthRequest("token", body);
   if (!response.ok) {
     if ((await oauthErrorCode(response)) === "invalid_grant") throw new ProviderAccessError("notion");
     throw new ProviderError("notion", response.status);
@@ -86,6 +91,12 @@ export async function notionRefresh(refreshToken: string): Promise<TokenSet> {
     await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }),
     refreshToken,
   );
+}
+
+/** Ends the Hub's access at Notion. Best effort: the person can also remove it in Notion's settings. */
+export async function notionRevoke(token: string): Promise<void> {
+  const response = await oauthRequest("revoke", { token });
+  await response.body?.cancel();
 }
 
 type RichText = { plain_text?: string }[];

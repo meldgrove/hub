@@ -254,6 +254,33 @@ describe("connecting accounts", () => {
     expect((await request("DELETE", "/api/v1/connections/google", { userId: user.id })).status).toBe(404);
   });
 
+  it("disconnects and revokes the Notion token, even when Notion fails", async () => {
+    const user = await createUser("member");
+    const connectNotion = () =>
+      saveConnection(getDb(), {
+        userId: user.id,
+        provider: "notion",
+        accountId: "notion-user-1",
+        accountName: "Example Org",
+        tokens: { accessToken: "notion-access", refreshToken: "notion-refresh", expiresAt: null, scopes: [] },
+        details: {},
+      });
+    await connectNotion();
+    let status = 200;
+    const calls = fakeProviders({
+      "https://api.notion.com/v1/oauth/revoke": () => json({ request_id: "r1" }, status),
+    });
+    expect((await request("DELETE", "/api/v1/connections/notion", { userId: user.id })).status).toBe(204);
+    expect(JSON.parse(calls[0]!.body)).toEqual({ token: "notion-access" });
+    expect(new Headers(calls[0]!.init?.headers).get("authorization")).toMatch(/^Basic /);
+    expect(await connectionOf(user.id, "notion")).toBeUndefined();
+
+    await connectNotion();
+    status = 500;
+    expect((await request("DELETE", "/api/v1/connections/notion", { userId: user.id })).status).toBe(204);
+    expect(await connectionOf(user.id, "notion")).toBeUndefined();
+  });
+
   it("removes connections with the person", async () => {
     const user = await createUser("member");
     await connectGoogle(user.id);
