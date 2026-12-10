@@ -11,7 +11,8 @@ One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
   `/api/auth` (Better Auth), the back-channel logout endpoint, health checks
   under `/-/`, and the built web app.
 - **worker**: scheduled jobs: syncs roles and teams from Keycloak
-  (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`.
+  (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`; writes the
+  morning briefs that are due and deletes old ones, every five minutes.
 - **migrate**: applies the Drizzle migrations under an advisory lock.
 - **all**: web and worker in one process.
 
@@ -32,7 +33,10 @@ PostgreSQL holds everything.
   their tokens (encrypted with `ENCRYPTION_KEY`), the granted permissions and
   whether the person has to connect again. `connection_requests`: attempts
   in progress (the OAuth `state`, the PKCE verifier), for ten minutes.
-- `settings`: the last directory sync.
+- `briefs`: each person's morning brief per day (what the model wrote,
+  the model, tokens; writing, ready or failed), kept 30 days.
+  `brief_preferences`: when each person wants it (no row: the default).
+- `settings`: the last directory sync, the AI model (its key encrypted).
 - `audit_log`: directory syncs and changes by admins.
 
 ## Sign-in, roles and teams
@@ -60,6 +64,21 @@ with its state (`@hub/shared/api/overview`). The overview reads when the
 person looks and stores nothing it read; Notion's task databases found so
 far are kept, because its search is not complete. Provider errors never
 carry response bodies.
+
+## Morning brief
+
+`ai/` talks to the installation's model: `openai.ts` (Mistral, OpenAI and
+OpenAI-compatible APIs) and `anthropic.ts` ask for a JSON object (structured
+output where the API has it); `generateJson` validates the reply and asks
+once more with the problem when it does not fit. `brief/` writes the brief:
+`write.ts` reads the person's sources (`connections/sources.ts`),
+`prompt.ts` turns them into data with short IDs ("m1", "e1") and the prompt,
+and maps the IDs in the reply back to the items' links, so links never come
+from the model. `store.ts` claims a person's brief for a day with one
+insert on the unique (person, date) index, so the worker and the **Write it
+now** button never write it twice; a brief stuck in writing for ten minutes
+counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due. See
+[Morning brief](morning-brief.md).
 
 ## Back-channel logout
 

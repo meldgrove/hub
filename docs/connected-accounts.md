@@ -8,7 +8,8 @@ meetings, important emails and open tasks.
   Nobody else, admins included, sees what it reads.
 - It reads when the person opens the overview and stores none of it: no
   meetings, emails or tasks. It stores the tokens, encrypted with
-  `ENCRYPTION_KEY`, and the account's name.
+  `ENCRYPTION_KEY`, and the account's name. The
+  [morning brief](morning-brief.md) keeps what the AI model wrote, 30 days.
 - **Disconnect** deletes the tokens and asks Google or Notion to end the
   Hub's access. If that request fails, the tokens are deleted anyway; people
   can also remove the Hub in their Google account or under Settings →

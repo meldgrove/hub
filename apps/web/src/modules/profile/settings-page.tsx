@@ -16,6 +16,7 @@ import { errorMessage } from "@/lib/api";
 import { useRoleLabel } from "@/lib/labels";
 import { REPOSITORY_URL } from "@/lib/repository";
 import { useTheme } from "@/lib/theme";
+import { BriefSettingsCard } from "@/modules/brief/brief-settings-card";
 import { ConnectionsCard } from "@/modules/connections/connections-card";
 import { useUpdateMe } from "./api";
 import { LANGUAGE_NAMES, messages } from "./messages";
@@ -161,6 +162,7 @@ export function SettingsPage() {
       <AccountCard me={me} />
       <RegionCard me={me} />
       <ConnectionsCard />
+      <BriefSettingsCard />
       <AppearanceCard value={theme} onChange={setTheme} />
       <KeyboardShortcutsCard />
       {/* The software's name, also when an installation renames the app. */}

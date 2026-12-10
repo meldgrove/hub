@@ -15,6 +15,13 @@
       "when": 1796916397699,
       "tag": "0001_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796917606201,
+      "tag": "0002_morning_brief",
+      "breakpoints": true
     }
   ]
 }

@@ -62,6 +62,11 @@ Without these, the overview says that the part is not set up.
 | `NOTION_CLIENT_ID`     | The OAuth client ID of the public Notion integration people connect Notion to. |
 | `NOTION_CLIENT_SECRET` | Its secret.                                                                    |
 
+## Morning brief
+
+The AI model for the morning brief is set up in the app (**Administration →
+AI model**), not here: [Morning brief](morning-brief.md).
+
 ## Sentry
 
 | Variable                    | Default         | Description                                                              |

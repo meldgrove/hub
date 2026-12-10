@@ -1,0 +1,53 @@
+import { defineMessages } from "@/i18n";
+
+export const aiMessages = defineMessages({
+  en: {
+    title: "AI model",
+    description:
+      "The model that writes each person's morning brief. It receives the sender, subject and preview of important emails and the titles and times of meetings and tasks. Pick a provider whose terms fit your data protection rules.",
+    model: "Model",
+    status: "Status",
+    notSet: "Not set up: nobody gets a morning brief.",
+    setUp: "{provider}, {model}. Changed {when}.",
+    provider: "Provider",
+    baseUrl: "API address",
+    baseUrlHint: "Leave empty for {url}.",
+    baseUrlRequired: "The address of the API, ending in /v1 for most.",
+    modelName: "Model name",
+    modelHint: "As the provider names it, e.g. {example}.",
+    modelHintOther: "As the provider names it.",
+    apiKey: "API key",
+    save: "Save",
+    saved: "AI model saved",
+    check: "Check",
+    remove: "Remove",
+    removeTitle: "Remove the AI model?",
+    removeText: "Nobody gets a morning brief until an AI model is set up again. Briefs already written stay.",
+    removed: "AI model removed",
+  },
+  de: {
+    title: "KI-Modell",
+    description:
+      "Das Modell, das den Morgenüberblick jeder Person schreibt. Es bekommt Absender, Betreff und Vorschau wichtiger E-Mails und Titel und Zeiten von Terminen und Aufgaben. Wähle einen Anbieter, dessen Bedingungen zu euren Datenschutzregeln passen.",
+    model: "Modell",
+    status: "Status",
+    notSet: "Nicht eingerichtet: niemand bekommt einen Morgenüberblick.",
+    setUp: "{provider}, {model}. Geändert {when}.",
+    provider: "Anbieter",
+    baseUrl: "API-Adresse",
+    baseUrlHint: "Leer lassen für {url}.",
+    baseUrlRequired: "Die Adresse der API, bei den meisten mit /v1 am Ende.",
+    modelName: "Modellname",
+    modelHint: "So, wie der Anbieter es nennt, z. B. {example}.",
+    modelHintOther: "So, wie der Anbieter es nennt.",
+    apiKey: "API-Schlüssel",
+    save: "Speichern",
+    saved: "KI-Modell gespeichert",
+    check: "Prüfen",
+    remove: "Entfernen",
+    removeTitle: "KI-Modell entfernen?",
+    removeText:
+      "Niemand bekommt einen Morgenüberblick, bis wieder ein KI-Modell eingerichtet ist. Geschriebene Überblicke bleiben.",
+    removed: "KI-Modell entfernt",
+  },
+});

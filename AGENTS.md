@@ -33,7 +33,9 @@ apps/server/src/
   auth/            Better Auth, session → principal, back-channel logout
   directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
   connections/     each person's Google and Notion: OAuth, tokens (store.ts), reading the overview (sources.ts)
-  worker/          scheduled jobs (directory sync)
+  ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
+  brief/           the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
+  worker/          scheduled jobs (directory sync, morning briefs)
   http/            app factory, middleware (requireUser/requireAdmin), errors
   modules/         one file per API area
 apps/web/src/      web app; modules/<area> holds each area's pages; ui/ the components
@@ -72,6 +74,7 @@ Change the schema in `apps/server/src/db/schema/`, then run
   `src/test/helpers.ts` (`resetDatabase`, `createUser`, `request`).
 - API tests sign in with `vi.mock("../auth/resolve", () => import("../test/resolve-mock"))`.
 - External services in tests: stub `fetch` (see `modules/connections.int.test.ts`).
+  The AI model: `setAiClientFactoryForTests` (see `modules/brief.int.test.ts`); never a real model in tests.
   Never call real services in tests.
 - End-to-end tests (`e2e/`) run a real browser against the built app and
   Keycloak.

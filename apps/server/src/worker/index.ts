@@ -4,6 +4,7 @@ import { isDatabaseUnavailable, retryWhileUnavailable } from "../db/outage";
 import { logger } from "../logger";
 import { monitored } from "../error-reporting";
 import { directory } from "../directory";
+import { BRIEF_JOB_MINUTES, runBriefs } from "../brief/schedule";
 
 /** How often the worker touches WORKER_HEARTBEAT_FILE. */
 const HEARTBEAT_MS = 5_000;
@@ -44,8 +45,8 @@ function every({ task, monitor, minutes, firstDelayMs }: Schedule, job: () => Pr
 }
 
 /**
- * The worker: runs the scheduled jobs (for now the directory sync with
- * DIRECTORY=keycloak). It survives a database restart: a job logs warnings
+ * The worker: runs the scheduled jobs (the directory sync with
+ * DIRECTORY=keycloak, the morning briefs). It survives a database restart: a job logs warnings
  * and tries again with backoff (`db/outage.ts`).
  */
 export function startWorker(): Stop {
@@ -71,6 +72,17 @@ export function startWorker(): Stop {
       ),
     );
   }
+  stops.push(
+    every(
+      {
+        task: "morning-briefs",
+        monitor: "hub-morning-briefs",
+        minutes: BRIEF_JOB_MINUTES,
+        firstDelayMs: 30_000,
+      },
+      () => runBriefs(),
+    ),
+  );
   logger.info({ directory: mode }, "worker started");
 
   return async () => {

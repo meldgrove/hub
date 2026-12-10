@@ -8,6 +8,7 @@ export const navMessages = defineMessages({
     people: "People",
     admin: "Administration",
     access: "Access",
+    ai: "AI model",
     audit: "Audit log",
   },
   de: {
@@ -16,6 +17,7 @@ export const navMessages = defineMessages({
     people: "Personen",
     admin: "Verwaltung",
     access: "Zugriff",
+    ai: "KI-Modell",
     audit: "Protokoll",
   },
 });
@@ -40,6 +42,7 @@ export const NAVIGATION: NavGroup[] = [
     role: "admin",
     items: [
       { key: "access", to: "/admin/access" },
+      { key: "ai", to: "/admin/ai" },
       { key: "audit", to: "/admin/audit" },
     ],
   },

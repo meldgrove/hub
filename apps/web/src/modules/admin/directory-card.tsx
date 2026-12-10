@@ -55,7 +55,7 @@ function LastSync({ lastSync }: { lastSync: DirectoryStatus["lastSync"] }) {
 }
 
 /** The result of the connection check or the sync. */
-function CheckResultAlert({ result }: { result: CheckResult }) {
+export function CheckResultAlert({ result }: { result: CheckResult }) {
   const t = useT(messages);
   return (
     <Alert variant={result.ok ? "default" : "destructive"} role="status">

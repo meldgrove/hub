@@ -2,6 +2,7 @@ import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { appRoute, requireRole } from "@/routes/app";
 import { AccessPage } from "./access-page";
+import { AiPage } from "./ai-page";
 import { AuditPage } from "./audit-page";
 
 const accessRoute = createRoute({
@@ -44,4 +45,11 @@ const auditRoute = createRoute({
   },
 });
 
-export const routes: AnyRoute[] = [accessRoute, auditRoute];
+const aiRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/admin/ai",
+  beforeLoad: requireRole("admin"),
+  component: AiPage,
+});
+
+export const routes: AnyRoute[] = [accessRoute, aiRoute, auditRoute];
