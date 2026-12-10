@@ -98,8 +98,9 @@ variable `DEPLOY_KNOWN_HOSTS`). It sends one JSON request on standard input:
 ```
 
 `settings` are the app's settings from the environment `production` (the
-list is in the workflow; secrets such as `OIDC_CLIENT_SECRET` from its
-secrets). The server's deploy script pulls the image, writes the settings,
+list is in the workflow; secrets such as `OIDC_CLIENT_SECRET`,
+`GOOGLE_CLIENT_SECRET` and `NOTION_CLIENT_SECRET` from its secrets, the
+client IDs from its variables). The server's deploy script pulls the image, writes the settings,
 runs the migrations, starts `web` and `worker`, waits until both are healthy
 and goes back to the image before when they are not. Server settings
 (`APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `TRUST_PROXY`)

@@ -40,20 +40,28 @@ An OAuth client in Google Cloud, for people of your Google Workspace:
 4. **Clients → Create client**: type **Web application**, authorised redirect
    URI `https://<your hub>/api/v1/connections/google/callback`.
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID and
-   secret, and restart the Hub.
+   secret, and restart the Hub. With GitHub Actions deploys
+   ([deployment.md](deployment.md)): the variable `GOOGLE_CLIENT_ID` and the
+   secret `GOOGLE_CLIENT_SECRET` in the environment `production`, then run
+   the Deploy workflow.
 
 ## Set up Notion (once, by an admin)
 
-A public integration (it needs no review while it is not listed in Notion's
-marketplace):
+A public connection with OAuth (it needs no review from Notion while it is
+not listed in Notion's marketplace):
 
-1. At [notion.so/profile/integrations](https://www.notion.so/profile/integrations),
-   create an integration of the type **Public**, in your workspace.
-2. Capabilities: **Read content** and **Read user information** (without
-   email addresses). Nothing else.
-3. Redirect URI: `https://<your hub>/api/v1/connections/notion/callback`.
-4. Set `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` to its OAuth client ID
-   and secret, and restart the Hub.
+1. In Notion's developer portal,
+   [app.notion.com/developers/connections](https://app.notion.com/developers/connections),
+   **New connection**: a name (e.g. Hub), **Authentication method** **OAuth**,
+   the redirect URI `https://<your hub>/api/v1/connections/notion/callback`,
+   **Installable in** **Any workspace** (Notion's setting for OAuth; it
+   cannot be changed later), then **Create connection**.
+2. **Configuration** tab, capabilities: **Read content** and **Read user
+   information without email addresses**. Nothing else.
+3. Set `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` to its OAuth client ID
+   and secret, and restart the Hub. With GitHub Actions deploys: the variable
+   `NOTION_CLIENT_ID` and the secret `NOTION_CLIENT_SECRET` in the environment
+   `production`, then run the Deploy workflow.
 
 When people connect, Notion asks which pages the Hub may read: they pick the
 pages that contain their task databases. Only databases of the type **Tasks**
