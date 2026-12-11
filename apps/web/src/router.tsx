@@ -10,6 +10,7 @@ import { LoadingState } from "@/ui/components/states";
 
 const routeTree = rootRoute.addChildren([
   signInRoute,
+  ...MODULES.flatMap((module) => module.rootRoutes ?? []),
   appRoute.addChildren(MODULES.flatMap((module) => module.routes ?? [])),
 ]);
 

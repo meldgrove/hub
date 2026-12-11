@@ -1,5 +1,6 @@
 import type { WebModule } from "@/app/modules";
 import { adminModule } from "./admin";
+import { agentsModule } from "./agents";
 import { briefModule } from "./brief";
 import { connectionsModule } from "./connections";
 import { logbookModule } from "./logbook";
@@ -22,4 +23,5 @@ export const MODULES: readonly WebModule[] = [
   connectionsModule,
   briefModule,
   logbookModule,
+  agentsModule,
 ];

@@ -43,6 +43,13 @@
       "when": 1796963513873,
       "tag": "0005_knowledge_index",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796964599283,
+      "tag": "0006_agents",
+      "breakpoints": true
     }
   ]
 }

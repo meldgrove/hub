@@ -33,16 +33,18 @@ apps/server/src/
   main.ts          entry; APP_ROLE selects the processes
   instrument.ts    starts Sentry before the app loads (node --import)
   config.ts        every environment variable (zod); read only via config()
-  db/schema/       the core tables (auth.ts, app.ts, knowledge.ts); db/client.ts, db/migrate.ts
+  db/schema/       the core tables (auth.ts, app.ts, knowledge.ts, agents.ts); db/client.ts, db/migrate.ts
   auth/            Better Auth, session → principal, back-channel logout
   directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
   ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
   core/            crypto, settings, audit, time; modules.ts: ServerModule, which modules are active
   knowledge/       the shared index for search: source.ts (what modules add, noteChanged), indexer.ts
                    (the worker's index job), search.ts (by words and meaning), semantic/ (Qdrant, embeddings)
+  agents/          AI apps: oauth/ (authorization server: clients, flow, routes, rate limits), mcp/ (the
+                   /mcp endpoint and its tools), credentials.ts (hashed tokens, agent access), apps.ts
   worker/          scheduled jobs: the directory sync, the index for search and the jobs of the modules
   http/            app factory, middleware (requireUser/requireAdmin), errors, module-gate.ts (404 while a module is off)
-  modules/         index.ts lists every module. Core: meta.ts, people.ts, ai.ts, search.ts.
+  modules/         index.ts lists every module. Core: meta.ts, people.ts, ai.ts, search.ts, agents.ts.
                    Modules admins can turn off, a folder each with index.ts, routes.ts, schema.ts:
     connections/   each person's Google and Notion: OAuth, tokens (store.ts), reading their day (sources.ts)
     brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts

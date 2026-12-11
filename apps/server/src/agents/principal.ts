@@ -1,0 +1,14 @@
+import type { UserPrincipal } from "../auth/principal";
+
+/** A connected AI app (Claude, Le Chat, ChatGPT) acting for its person with an access token. */
+export type AgentPrincipal = {
+  kind: "agent";
+  /** The person, with the role they have now. Apps act as them, never with more rights. */
+  user: UserPrincipal;
+  /** The access token used, for last-use times and the activity log. */
+  credentialId: string;
+  /** The person's consent for the app. */
+  grantId: string;
+  /** The app's registered name, e.g. "Claude". */
+  clientName: string;
+};
