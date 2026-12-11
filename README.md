@@ -61,8 +61,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
 - [Identity and access](docs/identity-and-access.md): roles, teams, Keycloak
   and other providers, back-channel logout.
 - [Modules](docs/modules.md): what each module adds, turning modules off.
-- [Context](docs/CONTEXT.md): the domain language, and the decisions that
-  shape the Hub (why it is a modular monolith).
+- [Context](docs/CONTEXT.md): the domain language.
 - [Connected accounts](docs/connected-accounts.md): Google and Notion, what
   the Hub reads, how to set them up.
 - [Morning brief](docs/morning-brief.md): what the AI model sees, how to
