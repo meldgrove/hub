@@ -224,6 +224,9 @@ a zip of its Markdown files (pages below others in
 folders named like them), `_space.yaml` with its settings and the order of
 its pages, and the images and attachments its pages use, in
 `files/<id>/<name>` (links to them point there). Drafts only for editors.
+A space from GitHub has the images its pages show from the repository in
+`files/github/<path>`, so they show also outside the Hub; an image GitHub
+does not send, or one larger than `MAX_UPLOAD_MB`, is left out.
 
 ## Spaces from GitHub
 
