@@ -98,7 +98,7 @@ async function tasksOf(db: DbOrTx, meetingIds: string[], viewerId: string) {
       assignee: assigneeId ? { id: assigneeId, name: people.get(assigneeId) ?? "?" } : null,
       dueDate: row.dueDate,
       taskNumber: state?.number ?? null,
-      done: state ? state.done : null,
+      done: state ? !state.open : null,
     });
     byMeeting.set(row.meetingId, list);
   }

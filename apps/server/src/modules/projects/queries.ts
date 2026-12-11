@@ -28,7 +28,7 @@ import type {
 } from "@hub/shared/api/projects";
 import type { DbOrTx } from "../../db/client";
 import { teams, users } from "../../db/schema";
-import { canEditProject, canEditTask, canSeeTask, undoPlan, type ProjectAccess } from "./rules";
+import { canEditProject, canEditTask, canSeeTask, isOpenTask, undoPlan, type ProjectAccess } from "./rules";
 import { projectComments, projectEvents, projectMembers, projects, projectTasks } from "./schema";
 
 /**
@@ -255,6 +255,14 @@ const visibleTo = (personId: string) =>
     eq(projectTasks.createdBy, personId),
   )!;
 
+/** `isOpenTask` in SQL, for queries that join the task's project. */
+const openTask = () =>
+  and(
+    isNull(projectTasks.archivedAt),
+    ne(projectTasks.status, "done"),
+    or(isNull(projectTasks.projectId), ne(projects.status, "done")),
+  )!;
+
 /** The status and assignee filters of a task list. */
 function taskFilters(query: TaskListQuery): SQL[] {
   const conditions: SQL[] = [];
@@ -301,15 +309,7 @@ export async function inboxTasks(db: DbOrTx, personId: string, query: TaskListQu
 /** A person's open tasks in projects that are not done and in the inbox, as `viewerId` sees them, the next due first. */
 export async function myTasks(db: DbOrTx, personId: string, viewerId = personId): Promise<TaskSummary[]> {
   const rows = await taskSummaries(db)
-    .where(
-      and(
-        eq(projectTasks.assigneeId, personId),
-        visibleTo(viewerId),
-        isNull(projectTasks.archivedAt),
-        ne(projectTasks.status, "done"),
-        or(isNull(projectTasks.projectId), ne(projects.status, "done")),
-      ),
-    )
+    .where(and(eq(projectTasks.assigneeId, personId), visibleTo(viewerId), openTask()))
     .orderBy(sql`${projectTasks.dueDate} asc nulls last`, ...taskOrder.slice(1));
   return rows.map(toTask);
 }
@@ -326,9 +326,7 @@ export async function tasksWaitingFor(db: DbOrTx, personId: string): Promise<Tas
         isNotNull(projectTasks.assigneeId),
         ne(projectTasks.assigneeId, personId),
         isNotNull(projectTasks.dueDate),
-        isNull(projectTasks.archivedAt),
-        ne(projectTasks.status, "done"),
-        or(isNull(projectTasks.projectId), ne(projects.status, "done")),
+        openTask(),
       ),
     )
     .orderBy(asc(projectTasks.dueDate), ...taskOrder.slice(1));
@@ -336,14 +334,15 @@ export async function tasksWaitingFor(db: DbOrTx, personId: string): Promise<Tas
 }
 
 /**
- * Where tasks stand, for other modules (Meetings): by id, with the number
- * only when `viewerId` may open the task. Tasks that are gone are left out.
+ * Where tasks stand, for other modules (Meetings): by id, whether they are
+ * open (`isOpenTask`), with the number only when `viewerId` may open the
+ * task. Tasks that are gone are left out.
  */
 export async function taskStates(
   db: DbOrTx,
   ids: string[],
   viewerId: string,
-): Promise<Map<string, { number: number | null; done: boolean; assigneeId: string | null }>> {
+): Promise<Map<string, { number: number | null; open: boolean; assigneeId: string | null }>> {
   if (ids.length === 0) return new Map();
   const rows = await db
     .select({
@@ -354,15 +353,21 @@ export async function taskStates(
       createdBy: projectTasks.createdBy,
       status: projectTasks.status,
       archivedAt: projectTasks.archivedAt,
+      projectStatus: projects.status,
     })
     .from(projectTasks)
+    .leftJoin(projects, eq(projects.id, projectTasks.projectId))
     .where(inArray(projectTasks.id, ids));
   return new Map(
     rows.map((row) => [
       row.id,
       {
         number: canSeeTask({ personId: viewerId }, row) ? row.number : null,
-        done: row.status === "done" || row.archivedAt !== null,
+        open: isOpenTask({
+          status: row.status,
+          archived: row.archivedAt !== null,
+          projectStatus: row.projectStatus,
+        }),
         assigneeId: row.assigneeId,
       },
     ]),
@@ -387,9 +392,7 @@ export async function openTasksBetween(
           and(eq(projectTasks.createdBy, personId), inArray(projectTasks.assigneeId, others)),
           and(eq(projectTasks.assigneeId, personId), inArray(projectTasks.createdBy, others)),
         ),
-        isNull(projectTasks.archivedAt),
-        ne(projectTasks.status, "done"),
-        or(isNull(projectTasks.projectId), ne(projects.status, "done")),
+        openTask(),
       ),
     )
     .orderBy(sql`${projectTasks.dueDate} asc nulls last`, ...taskOrder.slice(1));
