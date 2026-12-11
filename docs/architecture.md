@@ -71,7 +71,8 @@ Rules (`scripts/check-modules.mjs` checks them in `npm run lint`):
 
 - A module uses another module only through that module's `index.ts`, which
   exports what the module offers others (the brief reads the day through
-  `connections` and new decisions through `logbook`). Never import another
+  `connections` and new decisions through `logbook`; `connections` asks the
+  brief's `emailPicker` which emails are important). Never import another
   module's files or tables.
 - Code outside `modules/` does not use modules; only the composition points
   read the list. Tests may set up data through any module.
@@ -180,7 +181,10 @@ overview: `google.ts` and `notion.ts` call the providers, `store.ts` keeps
 the tokens and refreshes them (under a row lock, once more when a provider
 rejects a token; a provider that ends the access marks the connection for
 reconnecting), `sources.ts` turns a connection into a part of the overview
-with its state (`@hub/shared/api/overview`). The overview reads when the
+with its state (`@hub/shared/api/overview`). For important emails it asks
+the brief module for a picker while the brief is active: with one, it reads
+all unread emails and lets the model pick; without one, or when the picker
+gives up, Gmail's marker decides. The overview reads when the
 person looks and stores nothing it read; Notion's task databases found so
 far are kept, because its search is not complete. Provider errors never
 carry response bodies.
@@ -198,7 +202,11 @@ and maps the IDs in the reply back to the items' links, so links never come
 from the model. `store.ts` claims a person's brief for a day with one
 insert on the unique (person, date) index, so the worker and the **Write it
 now** button never write it twice; a brief stuck in writing for ten minutes
-counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due. See
+counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due.
+`emails.ts` picks the important emails of people who use the brief: one
+request for the emails without a verdict, short IDs as in the brief, reasons
+as plain text, verdicts kept in memory per person, language and message (no
+table), one running request per person. See
 [Morning brief](morning-brief.md).
 
 ## Search

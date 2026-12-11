@@ -1,8 +1,11 @@
 import type { GooglePermission, Provider } from "@hub/shared/api/connections";
 import type { EmailList, MeetingList, SourceState, TaskList } from "@hub/shared/api/overview";
+import type { Locale } from "@hub/shared/locale";
+import { moduleActive } from "../../core/modules";
 import { dayBounds, zoneOrUtc } from "../../core/time";
 import { getDb } from "../../db/client";
 import { AppError } from "../../http/errors";
+import { emailPicker } from "../brief";
 import { googleEmails, googleMeetings, missingGooglePermissions } from "./google";
 import { ProviderAccessError, ProviderError, ProviderPermissionError } from "./http";
 import { notionTasks } from "./notion";
@@ -15,7 +18,7 @@ import {
 } from "./store";
 
 /** The person whose accounts are read. */
-export type Person = { id: string; timeZone: string | null };
+export type Person = { id: string; timeZone: string | null; locale: Locale };
 
 const NAMES: Record<Provider, string> = { google: "Google", notion: "Notion" };
 
@@ -62,12 +65,34 @@ export async function meetingsOf(person: Person, now = new Date()): Promise<Meet
   return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
 }
 
-/** The person's important emails of the last day. */
-export async function emailsOf(person: Person): Promise<EmailList> {
+/** How many important emails the overview shows. */
+const EMAILS_SHOWN = 10;
+/** How many unread emails the AI model judges at most. */
+const EMAIL_CANDIDATES = 30;
+
+/**
+ * The person's important emails of the last day. For people who use the
+ * morning brief, the AI model picks them from their unread emails (the brief's
+ * module decides who may); for everyone else Gmail's marker does, and also
+ * when the model fails or, unless `waitForAi`, takes too long.
+ */
+export async function emailsOf(person: Person, options: { waitForAi?: boolean } = {}): Promise<EmailList> {
+  const picker = (await moduleActive(getDb(), "brief")) ? await emailPicker(person) : null;
   const result = await read(person, "google", "email", (connection, token) =>
-    googleEmails(token, connection.accountName),
+    googleEmails(token, connection.accountName, picker ? "unread" : "important"),
   );
-  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+  if (result.state !== "ok") return { state: result.state, items: [], pickedBy: "gmail" };
+  const candidates = result.value;
+  if (picker) {
+    const picked = await picker(candidates.slice(0, EMAIL_CANDIDATES), { wait: options.waitForAi });
+    if (picked) return { state: "ok", items: picked.slice(0, EMAILS_SHOWN), pickedBy: "ai" };
+  }
+  const important = candidates.filter((candidate) => candidate.gmailImportant);
+  return {
+    state: "ok",
+    items: (picker ? important : candidates).slice(0, EMAILS_SHOWN).map((candidate) => candidate.email),
+    pickedBy: "gmail",
+  };
 }
 
 /** The person's open Notion tasks. */

@@ -24,7 +24,7 @@ export const messages = defineMessages({
     // My settings
     settingsTitle: "Morning brief",
     settingsHint:
-      "A short summary of your day at the top of the overview, written by AI. It sees the sender, subject and preview of important emails, never whole emails, the titles and times of meetings and tasks, and new decisions from the Logbook.",
+      "A short summary of your day at the top of the overview, written by AI. It sees the sender, subject and preview of your unread emails and picks the important ones for the overview, never whole emails, the titles and times of meetings and tasks, and new decisions from the Logbook.",
     notAvailable: "No AI model is set up for this Hub. Your IT team can set one up.",
     enabled: "Write my morning brief",
     time: "Time",
@@ -54,7 +54,7 @@ export const messages = defineMessages({
     open: "Öffnen",
     settingsTitle: "Morgenüberblick",
     settingsHint:
-      "Eine kurze Zusammenfassung deines Tages oben in der Übersicht, von KI geschrieben. Sie sieht Absender, Betreff und Vorschau wichtiger E-Mails, nie ganze E-Mails, Titel und Zeiten von Terminen und Aufgaben und neue Entscheidungen aus dem Logbuch.",
+      "Eine kurze Zusammenfassung deines Tages oben in der Übersicht, von KI geschrieben. Sie sieht Absender, Betreff und Vorschau deiner ungelesenen E-Mails und wählt die wichtigen für die Übersicht aus, nie ganze E-Mails, Titel und Zeiten von Terminen und Aufgaben und neue Entscheidungen aus dem Logbuch.",
     notAvailable: "Für diesen Hub ist kein KI-Modell eingerichtet. Dein IT-Team kann eins einrichten.",
     enabled: "Morgenüberblick schreiben",
     time: "Uhrzeit",

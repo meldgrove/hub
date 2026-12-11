@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, CheckSquare, ExternalLink, Mail, Video } from "lucide-react";
+import { CalendarDays, CheckSquare, ExternalLink, Mail, Sparkles, Video } from "lucide-react";
 import type { Provider } from "@hub/shared/api/connections";
 import type { Email, Meeting, SourceState, Task } from "@hub/shared/api/overview";
 import { Badge } from "@/ui/components/badge";
@@ -155,7 +155,17 @@ function EmailRow({ email }: { email: Email }) {
           </time>
         </div>
         <p className="truncate text-sm group-hover:underline">{email.subject || t("noSubject")}</p>
-        {email.preview ? <p className="text-muted-foreground line-clamp-2 text-sm">{email.preview}</p> : null}
+        {email.reason ? (
+          <p className="text-muted-foreground flex gap-1.5 text-sm">
+            <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span className="line-clamp-2">
+              <span className="sr-only">{t("reason")} </span>
+              {email.reason}
+            </span>
+          </p>
+        ) : email.preview ? (
+          <p className="text-muted-foreground line-clamp-2 text-sm">{email.preview}</p>
+        ) : null}
       </a>
     </li>
   );
@@ -279,8 +289,14 @@ export function MeetingsCard() {
 
 export function EmailsCard() {
   const t = useT(messages);
+  const pickedBy = useEmails().data?.pickedBy;
   return (
-    <OverviewCard id="overview-emails" title={t("emails")} hint={t("emailsHint")} icon={<Mail />}>
+    <OverviewCard
+      id="overview-emails"
+      title={t("emails")}
+      hint={t(pickedBy === "ai" ? "emailsHintAi" : "emailsHint")}
+      icon={<Mail />}
+    >
       <Emails />
     </OverviewCard>
   );

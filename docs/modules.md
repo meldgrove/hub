@@ -29,7 +29,8 @@ The overview, My tasks, people and teams, search, AI apps
   accounts and their access stay in the database. Turned on again, everything is back; Logbook
   deadlines that passed in between are caught up on the next run.
 - A module that needs it is off too (the morning brief without connected
-  accounts). The brief without the Logbook leaves out new decisions.
+  accounts). The brief without the Logbook leaves out new decisions; without
+  the brief, Gmail's marker picks the important emails again.
 
 Every change is in the audit log. New modules that come with an update
 start on; a module an update removes leaves the list (the IT knowledge

@@ -23,6 +23,7 @@ const email = (overrides: Partial<Email> = {}): Email => ({
   preview: "Could you look at section 3 before Friday?",
   receivedAt: "2026-12-10T06:00:00Z",
   url: "https://mail.example.org/1",
+  reason: null,
   ...overrides,
 });
 

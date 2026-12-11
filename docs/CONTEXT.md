@@ -156,6 +156,10 @@ holds them.
 **Day**: the person's meetings, important emails and open tasks today,
 read from their connections when they look; nothing of it is stored.
 
+**Important email**: an unread email of the last day that matters to the
+person: picked by the AI model, with a reason, for people who use the
+morning brief; otherwise marked important by Gmail.
+
 **Morning brief**: a short summary of the day by the installation's AI
 model, at each person's time, with new decisions from the Logbook while it
 is active.

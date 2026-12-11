@@ -52,12 +52,22 @@ export const emailSchema = z.object({
   receivedAt: z.string(),
   /** The email in Gmail. */
   url: z.url(),
+  /** Why it matters, in a few words, when the AI model picked it. */
+  reason: z.string().nullable(),
 });
 export type Email = z.infer<typeof emailSchema>;
+
+/**
+ * Who picked the important emails: the installation's AI model (for people
+ * who use the morning brief) or Gmail's own marker.
+ */
+export const emailPickerSchema = z.enum(["ai", "gmail"]);
+export type EmailPickerKind = z.infer<typeof emailPickerSchema>;
 
 export const emailListSchema = z.object({
   state: sourceStateSchema,
   items: z.array(emailSchema),
+  pickedBy: emailPickerSchema,
 });
 export type EmailList = z.infer<typeof emailListSchema>;
 

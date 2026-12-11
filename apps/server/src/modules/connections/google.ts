@@ -199,22 +199,43 @@ export async function googleMeetings(
 }
 
 /**
- * Important emails: unread, marked important by Gmail, from the last day, in
- * none of the bulk categories. Newsletters and automatic messages that slip
- * through are recognised by their headers.
+ * The emails the overview looks at: unread, from the last day, in none of the
+ * bulk categories. Newsletters and automatic messages that slip through are
+ * recognised by their headers. "important" adds Gmail's own marker; "unread"
+ * leaves the choice to the AI model.
  */
-export const IMPORTANT_EMAIL_QUERY =
-  "is:unread is:important newer_than:1d -category:promotions -category:social -category:updates -category:forums";
+export const EMAIL_QUERIES = {
+  important:
+    "is:unread is:important newer_than:1d -category:promotions -category:social -category:updates -category:forums",
+  unread: "is:unread newer_than:1d -category:promotions -category:social -category:updates -category:forums",
+} as const;
 
-const HEADERS = ["From", "Subject", "List-Id", "List-Unsubscribe", "Precedence", "Auto-Submitted"];
+/** How many emails each query asks Gmail for. */
+const EMAIL_RESULTS: Record<keyof typeof EMAIL_QUERIES, number> = { important: 25, unread: 40 };
+
+const HEADERS = ["From", "To", "Subject", "List-Id", "List-Unsubscribe", "Precedence", "Auto-Submitted"];
 
 type GmailMessage = {
   id: string;
   threadId?: string;
+  labelIds?: string[];
   snippet?: string;
   internalDate?: string;
   payload?: { headers?: { name: string; value: string }[] };
 };
+
+/** An email with what Gmail and its headers say about it, for the AI model to judge. */
+export type EmailCandidate = {
+  email: Email;
+  /** Gmail marked it important. */
+  gmailImportant: boolean;
+  /** The person's address is in To, not only in Cc or Bcc. */
+  toPerson: boolean;
+  /** The sender's address has the person's domain. */
+  sameDomain: boolean;
+};
+
+const domainOf = (address: string | null) => address?.split("@").pop()?.toLowerCase() ?? null;
 
 /** Splits `"Ada Lovelace" <ada@example.org>` into name and address. */
 export function parseAddress(value: string): { name: string | null; email: string | null } {
@@ -248,10 +269,17 @@ export function isBulk(headers: Map<string, string>, from: string | null): boole
   return from !== null && AUTOMATED_SENDER.test(from);
 }
 
-/** The person's important emails, newest first (sender, subject and preview only). */
-export async function googleEmails(token: string, account: string, limit = 10): Promise<Email[]> {
+/** The person's emails of one query, newest first (sender, subject and preview only). */
+export async function googleEmails(
+  token: string,
+  account: string,
+  which: keyof typeof EMAIL_QUERIES,
+): Promise<EmailCandidate[]> {
   const list = new URL(`${GMAIL_API}/users/me/messages`);
-  list.search = new URLSearchParams({ q: IMPORTANT_EMAIL_QUERY, maxResults: "25" }).toString();
+  list.search = new URLSearchParams({
+    q: EMAIL_QUERIES[which],
+    maxResults: String(EMAIL_RESULTS[which]),
+  }).toString();
   const ids = await providerJson<{ messages?: { id: string }[] }>(
     "google",
     await providerFetch("google", list.toString(), { headers: auth(token) }),
@@ -261,14 +289,15 @@ export async function googleEmails(token: string, account: string, limit = 10): 
       const url = new URL(`${GMAIL_API}/users/me/messages/${encodeURIComponent(id)}`);
       url.searchParams.set("format", "metadata");
       for (const header of HEADERS) url.searchParams.append("metadataHeaders", header);
-      url.searchParams.set("fields", "id,threadId,snippet,internalDate,payload/headers");
+      url.searchParams.set("fields", "id,threadId,labelIds,snippet,internalDate,payload/headers");
       return providerJson<GmailMessage>(
         "google",
         await providerFetch("google", url.toString(), { headers: auth(token) }),
       );
     }),
   );
-  const emails: Email[] = [];
+  const own = account.toLowerCase();
+  const candidates: EmailCandidate[] = [];
   for (const message of messages) {
     const headers = new Map(
       (message.payload?.headers ?? []).map((header) => [header.name.toLowerCase(), header.value]),
@@ -276,14 +305,22 @@ export async function googleEmails(token: string, account: string, limit = 10): 
     const from = parseAddress(headers.get("from") ?? "");
     if (isBulk(headers, from.email)) continue;
     const received = Number(message.internalDate);
-    emails.push({
-      id: message.id,
-      from,
-      subject: headers.get("subject")?.trim() ?? "",
-      preview: decodeEntities(message.snippet ?? ""),
-      receivedAt: new Date(Number.isFinite(received) ? received : Date.now()).toISOString(),
-      url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${encodeURIComponent(message.threadId ?? message.id)}`,
+    candidates.push({
+      email: {
+        id: message.id,
+        from,
+        subject: headers.get("subject")?.trim() ?? "",
+        preview: decodeEntities(message.snippet ?? ""),
+        receivedAt: new Date(Number.isFinite(received) ? received : Date.now()).toISOString(),
+        url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${encodeURIComponent(message.threadId ?? message.id)}`,
+        reason: null,
+      },
+      gmailImportant: message.labelIds?.includes("IMPORTANT") ?? false,
+      toPerson: (headers.get("to") ?? "")
+        .split(",")
+        .some((part) => parseAddress(part).email?.toLowerCase() === own),
+      sameDomain: from.email !== null && domainOf(from.email) === domainOf(own),
     });
   }
-  return emails.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, limit);
+  return candidates.sort((a, b) => b.email.receivedAt.localeCompare(a.email.receivedAt));
 }

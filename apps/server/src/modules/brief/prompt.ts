@@ -28,12 +28,12 @@ export type BriefContext = { locale: Locale; timeZone: string; now: Date };
 const LIMITS = { meetings: 20, emails: 10, tasks: 20, decisions: 10 };
 const MAX_POINTS = 5;
 
-const LANGUAGES: Record<Locale, string> = {
+export const LANGUAGES: Record<Locale, string> = {
   en: "English",
   de: 'German. Address the person informally with "du"',
 };
 
-const cut = (text: string | null | undefined, max: number) => {
+export const cut = (text: string | null | undefined, max: number) => {
   const clean = (text ?? "").replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 };
@@ -158,7 +158,7 @@ export function briefRequest(
 }
 
 /** Plain text without links: a link in the data cannot reach the brief through the model. */
-function plain(text: string, max: number) {
+export function plain(text: string, max: number) {
   return cut(
     text
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")

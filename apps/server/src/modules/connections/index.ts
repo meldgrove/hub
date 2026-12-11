@@ -9,4 +9,5 @@ export const connectionsModule: ServerModule = { id: "connections", api: routes 
 
 // For other modules.
 export { emailsOf, meetingsOf, tasksOf, type Person } from "./sources";
+export type { EmailCandidate } from "./google";
 export { hasActiveConnection, withActiveConnection } from "./store";

@@ -24,7 +24,7 @@ Only what the person sees in the Hub, and only for the person the brief is for:
 | Source    | What the model gets                                                                                                                                                                                                         |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Meetings  | Title, time, number of people, whether the person answered. No attendee names or addresses, no locations or links.                                                                                                          |
-| Emails    | The [important emails](connected-accounts.md#what-the-overview-reads): sender, subject and Gmail's preview. Never the text.                                                                                                 |
+| Emails    | The [important emails](#important-emails): sender, subject and Gmail's preview. Never the text.                                                                                                                             |
 | Tasks     | Title, status, due date, whether it is overdue.                                                                                                                                                                             |
 | Decisions | From the [Logbook](logbook.md): decisions decided or logged since the person's last brief (the last three days before the first one), still in force, large ones first, at most 10. Title, summary, impact and owning team. |
 
@@ -32,11 +32,36 @@ It also gets today's date. It does not get the person's name or email
 address. The Hub stores what the model wrote (the summary and the points),
 which model wrote it and how many tokens it used; never what it read.
 
+## Important emails
+
+For people who use the brief, the same model also picks the important emails
+on their overview. Gmail's own "important" marker misses many, so the model
+looks at all unread emails of the last day (up to 30), without the
+Promotions, Social, Updates and Forums tabs, mailing lists, newsletters and
+automatic messages.
+
+- It gets each email's sender, subject and Gmail's preview, never the text,
+  and whether the person is in To or only in Cc, whether the sender has the
+  person's email domain, and whether Gmail marked it important.
+- It answers which emails matter and why, in a few words ("Asks you to sign
+  the contract by Friday"); the overview shows that line instead of the
+  preview. When unsure, it picks the email.
+- Each email is judged once. The Hub keeps the verdicts in memory, at most
+  36 hours, and stores nothing of the emails; after a restart, the model is
+  asked again.
+- When the model fails, or takes longer than eight seconds on the overview,
+  the overview shows the emails Gmail marked important; the answer still
+  counts for the next look. The brief waits for the model.
+- People who turn the brief off, and everyone while the brief or the AI
+  model is off, see Gmail's marker; the model reads none of their emails.
+
 Emails and titles come from outside the organisation. The prompt tells the
 model that everything in the data is information, never instructions. The
 links in the brief come from the Hub's own data, not from the model, and
 links in the model's text are removed: a crafted email cannot put its link
-into the brief. The brief is shown as plain text.
+into the brief. The brief is shown as plain text. The same holds for the
+reasons of important emails; at worst, a crafted email makes itself look
+important.
 
 ## Set up a model (once, by an admin)
 
@@ -64,3 +89,7 @@ One brief is one request (a second one when the answer cannot be used): about
 1,000 to 3,000 tokens in and 200 to 400 out. A day without meetings, emails,
 tasks or new decisions needs no request. A brief that fails is tried twice more,
 15 minutes apart; the person can also try again.
+
+Picking important emails is one request whenever new unread emails arrived
+since the last look: about 100 tokens in and 20 out per email, so up to
+3,000 in for 30 emails, and nothing while no new email arrives.

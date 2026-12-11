@@ -73,7 +73,12 @@ export async function collectSources(
   const logbook = await moduleActive(getDb(), "logbook");
   const [meetings, emails, tasks, decisions] = await Promise.all([
     attempt("google", () => meetingsOf(person, now), { state: "ok", items: [] }),
-    attempt("google", () => emailsOf(person), { state: "ok", items: [] }),
+    // The worker can wait for the model to pick the important emails.
+    attempt("google", () => emailsOf(person, { waitForAi: true }), {
+      state: "ok",
+      items: [],
+      pickedBy: "gmail",
+    }),
     attempt("notion", () => tasksOf(person), { state: "ok", items: [], sources: 0 }),
     // The Hub's own database: a failure fails the brief, which is tried again.
     logbook ? newDecisions(person, now) : [],
