@@ -321,7 +321,7 @@ function targetUrl(target: Target, image: boolean, context: LinkContext): { url:
   if (target.path === "") return { url: `${base}/tree/${encodePath(context.branch)}${target.hash}` };
   const folder = context.isFolder(target.path);
   if (image && !folder && repositoryImageType(target.path)) {
-    return { url: repositoryImageUrl(context.space, target.path), image: target.path };
+    return { url: `${repositoryImageUrl(context.space, target.path)}${target.hash}`, image: target.path };
   }
   const kind = folder ? "tree" : image ? "raw" : "blob";
   return {
@@ -458,6 +458,16 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
   const repositoryName = input.repository.split("/")[1] ?? input.repository;
   const files = markdownFiles(input.tree, input.directory);
   const folders = new Set(input.tree.filter((entry) => entry.type === "tree").map((entry) => entry.path));
+  const blobs = new Map(input.tree.map((entry) => [entry.path, entry.sha]));
+  const shown = (images: string[] | undefined) =>
+    images?.length
+      ? {
+          images,
+          imageBlobs: Object.fromEntries(
+            images.flatMap((image) => (blobs.has(image) ? [[image, blobs.get(image)!]] : [])),
+          ),
+        }
+      : {};
   const previousFolders = withAncestors(Object.keys(input.previous).map((path) => posix.dirname(path)));
   const changed = files.filter(
     (entry) =>
@@ -583,7 +593,7 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
         sha: entry.sha,
         path,
         ...(candidate.previous?.links?.length ? { links: candidate.previous.links } : {}),
-        ...(candidate.previous?.images?.length ? { images: candidate.previous.images } : {}),
+        ...shown(candidate.previous?.images),
       };
       continue;
     }
@@ -610,7 +620,7 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
       sha: entry.sha,
       path,
       ...(linked.targets.length > 0 ? { links: linked.targets } : {}),
-      ...(linked.images.length > 0 ? { images: linked.images } : {}),
+      ...shown(linked.images),
     };
   }
   const folderTitles = new Map<string, string>();

@@ -63,6 +63,8 @@ export type GitFileState = {
   links?: string[];
   /** Repository images its page shows through the Hub: the readers of the page may load them. */
   images?: string[];
+  /** The blobs of those images, by path: their ETag, so a browser asks GitHub again only when an image changed. */
+  imageBlobs?: Record<string, string>;
 };
 
 /**

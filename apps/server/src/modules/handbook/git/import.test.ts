@@ -299,6 +299,12 @@ describe("rewriteLinks", () => {
     expect(result.images).toEqual(["docs/images/dock.PNG", "photos/desk.jpeg"]);
   });
 
+  it("keeps the part of an image, such as an SVG fragment, in its address in the Hub", () => {
+    const result = rewriteLinks("![Part](images/diagram.svg#part)\n", context("docs/guide.md"));
+    expect(result.body).toBe("![Part](/api/v1/handbook/spaces/it/git/raw/docs/images/diagram.svg#part)\n");
+    expect(result.images).toEqual(["docs/images/diagram.svg"]);
+  });
+
   it("encodes parentheses so the link stays one", () => {
     const result = rewriteLinks("[Notes](notes (old).txt)\n", context("docs/guide.md"));
     expect(result.body).toBe("[Notes](notes (old).txt)\n");

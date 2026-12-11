@@ -381,14 +381,16 @@ describe("spaces from GitHub", () => {
       "content-disposition": `inline; filename="dock.png"; filename*=UTF-8''dock.png`,
       "x-content-type-options": "nosniff",
       "cache-control": "private, no-cache",
-      etag: `"${github.commit}"`,
+      etag: `"${gitSha("not really a picture")}"`,
     });
     // Read with the installation token, at the commit the pages are from.
     expect(github.calls).toContain(`GET /repos/${REPOSITORY}/contents/docs/images/dock.png`);
 
-    // The browser asks again with the ETag: the same commit, so GitHub is not asked.
+    // The browser asks again with the ETag: the same image, so GitHub is not asked.
     github.calls = [];
-    const again = await image("docs/images/dock.png", reader.id, { "if-none-match": `"${github.commit}"` });
+    const again = await image("docs/images/dock.png", reader.id, {
+      "if-none-match": dock.headers.get("etag")!,
+    });
     expect(again.status).toBe(304);
     expect(github.calls).toEqual([]);
 
@@ -410,6 +412,43 @@ describe("spaces from GitHub", () => {
     const failed = await image("docs/images/dock.png", reader.id);
     expect(failed.status).toBe(502);
     expect(failed.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("asks GitHub for an image again only when the image changed, not after each commit", async () => {
+    const { owner, reader } = await createGitSpace();
+    await syncGitSpaces();
+    const image = (headers?: Record<string, string>) =>
+      request("GET", "/api/v1/handbook/spaces/it/git/raw/docs/images/dock.png", {
+        userId: reader.id,
+        headers,
+      });
+    const reads = () => github.calls.filter((call) => call.endsWith("/contents/docs/images/dock.png"));
+    const sync = async (files: Record<string, string>) => {
+      github.push(files);
+      expect(
+        (await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id })).status,
+      ).toBe(202);
+      expect(await syncGitSpaces()).toEqual({ synced: 1 });
+    };
+
+    github.calls = [];
+    const first = await image();
+    expect(first.status).toBe(200);
+    const etag = first.headers.get("etag")!;
+
+    // Two commits that leave the image as it is: the browser's copy stays good.
+    await sync({ ...FIRST, "docs/notes.md": "Changed.\n" });
+    await sync({ ...FIRST, "docs/notes.md": "Changed again.\n" });
+    expect((await image({ "if-none-match": etag })).status).toBe(304);
+    expect(reads()).toHaveLength(1);
+
+    // The image changes: the browser gets the new one.
+    await sync({ ...FIRST, "docs/images/dock.png": "a new picture" });
+    const changed = await image({ "if-none-match": etag });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toBe("a new picture");
+    expect(changed.headers.get("etag")).not.toBe(etag);
+    expect(reads()).toHaveLength(2);
   });
 
   it("links each page to its file on GitHub, on the default branch, for every reader", async () => {
