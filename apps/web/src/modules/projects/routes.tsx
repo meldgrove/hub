@@ -1,6 +1,7 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { moduleRoute, requireRole } from "@/routes/app";
+import { InboxPage } from "./inbox-page";
 import { EditProjectPage, NewProjectPage } from "./project-form";
 import { ProjectPage } from "./project-page";
 import { ProjectsPage } from "./projects-page";
@@ -21,6 +22,13 @@ const newRoute = createRoute({
   path: "/projects/new",
   beforeLoad: requireRole("member"),
   component: NewProjectPage,
+});
+
+const inboxRoute = createRoute({
+  getParentRoute: () => projectsRoute,
+  path: "/projects/inbox",
+  beforeLoad: requireRole("member"),
+  component: InboxPage,
 });
 
 const taskRoute = createRoute({
@@ -67,5 +75,5 @@ const editRoute = createRoute({
 });
 
 export const routes: AnyRoute[] = [
-  projectsRoute.addChildren([listRoute, newRoute, taskRoute, projectRoute, editRoute]),
+  projectsRoute.addChildren([listRoute, newRoute, inboxRoute, taskRoute, projectRoute, editRoute]),
 ];

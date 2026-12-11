@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Archive, ArchiveRestore, Pencil, Send } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Archive, ArchiveRestore, FolderInput, Inbox, Pencil, Send } from "lucide-react";
 import { toast } from "sonner";
 import {
   COMMENT_MAX,
@@ -11,15 +12,26 @@ import {
 import { Alert, AlertDescription } from "@/ui/components/alert";
 import { Button } from "@/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/components/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/ui/components/dialog";
+import { Label } from "@/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select";
 import { Page, PageHeader } from "@/ui/components/page";
 import { Spinner } from "@/ui/components/spinner";
 import { ErrorState, LoadingState } from "@/ui/components/states";
 import { Textarea } from "@/ui/components/textarea";
 import { useT } from "@/i18n";
+import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
-import { useProjectAction, useTask } from "./api";
+import { useProjectAction, useProjects, useTask } from "./api";
 import { messages } from "./messages";
 import { ByLine, HistoryList, PriorityBadge, ProjectLink, TaskStatusBadge } from "./parts";
 import { TaskDialog } from "./task-dialog";
@@ -75,6 +87,88 @@ function ArchiveButton({ task }: { task: TaskDetail }) {
       {pending ? <Spinner /> : task.archived ? <ArchiveRestore /> : <Archive />}
       {task.archived ? t("restore") : t("archive")}
     </Button>
+  );
+}
+
+/** Moves a task from the inbox into a project that is not done. */
+function MoveDialog({ task }: { task: TaskDetail }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const act = useProjectAction();
+  const [open, setOpen] = useState(false);
+  const [projectId, setProjectId] = useState("");
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const projects = useProjects({});
+  const choices = (projects.data?.items ?? []).filter((project) => project.status !== "done");
+  const move = async () => {
+    const project = choices.find((choice) => choice.id === projectId);
+    if (!project) return;
+    setPending(true);
+    setProblem(null);
+    try {
+      await act("post", `/tasks/${formatTaskRef(task.number)}/move`, { projectId });
+      toast.success(t("taskMoved", { ref: formatTaskRef(task.number), project: project.name }));
+      setOpen(false);
+    } catch (error) {
+      setProblem(errorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <FolderInput />
+          {t("moveToProject")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("moveToProject")}</DialogTitle>
+          <DialogDescription>{t("moveToProjectHint")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void move();
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor="move-project">{t("project")}</Label>
+            <NativeSelect
+              id="move-project"
+              wrapperClassName="w-full"
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+            >
+              <NativeSelectOption value="">{t("choose")}</NativeSelectOption>
+              {choices.map((project) => (
+                <NativeSelectOption key={project.id} value={project.id}>
+                  {project.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          {problem ? (
+            <Alert variant="destructive">
+              <AlertDescription>{problem}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" disabled={pending || projectId === ""}>
+              {pending ? <Spinner /> : null}
+              {t("move")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -181,10 +275,23 @@ export function TaskPage({ taskRef }: { taskRef: string }) {
             {data.title}
           </span>
         }
-        description={<ProjectLink number={data.project.number} name={data.project.name} />}
+        description={
+          data.project ? (
+            <ProjectLink number={data.project.number} name={data.project.name} />
+          ) : (
+            <Link
+              to="/projects/inbox"
+              className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
+            >
+              <Inbox className="size-4" aria-hidden />
+              {t("inbox")}
+            </Link>
+          )
+        }
         actions={
           data.canEdit ? (
             <>
+              {data.project || data.archived ? null : <MoveDialog task={data} />}
               {data.archived ? null : (
                 <TaskDialog
                   task={data}
@@ -205,7 +312,12 @@ export function TaskPage({ taskRef }: { taskRef: string }) {
         <Alert>
           <AlertDescription>{t("archivedHint")}</AlertDescription>
         </Alert>
-      ) : null}
+      ) : data.project ? null : (
+        <Alert>
+          <Inbox />
+          <AlertDescription>{t("inboxHint")}</AlertDescription>
+        </Alert>
+      )}
       <Card className="py-4">
         <CardContent className="grid gap-4 px-4">
           <div className="flex flex-wrap items-center gap-2">

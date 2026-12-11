@@ -369,8 +369,10 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
 ## Projects
 
 `modules/projects/` ([Projects](projects.md)): `rules.ts` holds the pure
-rules (who changes a project or task, the limit for AI apps, what undo
-does: `undoPlan`); `commands.ts` checks them again under a row lock in the
+rules (who sees and changes a project or task, the limit for AI apps, what
+undo does: `undoPlan`). A task without a project (`project_id` null) is in
+the inbox: `canSeeTask` limits it to its assignee and creator, and every
+query, command, search document (`readers`) and tool follows it; `commands.ts` checks them again under a row lock in the
 transaction of each change, and records an event in `project_events`, which
 also queues the project or task for search (`noteChanged`). A change
 carries a `Changer`: the person and, for AI apps, the app's name (`app`).

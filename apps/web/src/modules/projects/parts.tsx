@@ -86,7 +86,7 @@ export function TaskMeta(props: { task: TaskSummary; showProject?: boolean; toda
   const overdue = task.dueDate !== null && task.status !== "done" && task.dueDate < props.today;
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
-      {props.showProject ? <span>{task.project.name}</span> : null}
+      {props.showProject ? <span>{task.project?.name ?? t("inbox")}</span> : null}
       <span>{task.assignee?.name ?? t("nobody")}</span>
       {task.dueDate ? (
         <span className={overdue ? "text-destructive font-medium" : undefined}>
@@ -154,6 +154,7 @@ const FIELDS = [
   "assignee",
   "members",
   "team",
+  "project",
   "startDate",
   "deadline",
   "dueDate",
@@ -259,5 +260,6 @@ type ActionKey =
   | "task_updated"
   | "task_archived"
   | "task_restored"
+  | "task_moved"
   | "comment_added"
   | "comment_hidden";

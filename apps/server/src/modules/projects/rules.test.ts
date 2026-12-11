@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { AI_CHANGES_PER_HOUR } from "@hub/shared/api/projects";
-import { canEditProject, canEditTask, changesOf, undoPlan, withinAiLimit, type UndoState } from "./rules";
+import {
+  canEditProject,
+  canEditTask,
+  canSeeTask,
+  changesOf,
+  undoPlan,
+  withinAiLimit,
+  type UndoState,
+} from "./rules";
 
 const project = { ownerId: "owner", memberIds: ["member"] };
 const person = (personId: string, isAdmin = false) => ({ personId, isAdmin });
@@ -14,9 +22,27 @@ describe("who may change a project", () => {
   });
 
   it("also lets a task's assignee change that task", () => {
-    expect(canEditTask(person("someone"), project, { assigneeId: "someone" })).toBe(true);
-    expect(canEditTask(person("someone"), project, { assigneeId: "other" })).toBe(false);
-    expect(canEditTask(person("member"), project, { assigneeId: null })).toBe(true);
+    const by = { createdBy: "creator" };
+    expect(canEditTask(person("someone"), project, { assigneeId: "someone", ...by })).toBe(true);
+    expect(canEditTask(person("someone"), project, { assigneeId: "other", ...by })).toBe(false);
+    expect(canEditTask(person("member"), project, { assigneeId: null, ...by })).toBe(true);
+  });
+});
+
+describe("the inbox (tasks without a project)", () => {
+  const inbox = { projectId: null, assigneeId: "assignee", createdBy: "creator" };
+
+  it("shows a task in the inbox only to its assignee and creator, not even to admins", () => {
+    expect(canSeeTask(person("assignee"), inbox)).toBe(true);
+    expect(canSeeTask(person("creator"), inbox)).toBe(true);
+    expect(canSeeTask(person("someone", true), inbox)).toBe(false);
+    expect(canSeeTask(person("someone"), { ...inbox, projectId: "project" })).toBe(true);
+  });
+
+  it("lets only its assignee and creator change it", () => {
+    expect(canEditTask(person("assignee"), null, inbox)).toBe(true);
+    expect(canEditTask(person("creator"), null, inbox)).toBe(true);
+    expect(canEditTask(person("someone", true), null, inbox)).toBe(false);
   });
 });
 

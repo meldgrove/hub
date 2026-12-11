@@ -4,7 +4,9 @@ import { idList, idSchema, linkList, optionalDate, optionalId, optionalText, req
 /*
  * Projects and their tasks (docs/projects.md). Every member sees every
  * project; its owner, its members and admins change it, and the assignee
- * changes their task. AI apps do the same for their person over MCP.
+ * changes their task. A task without a project is in the inbox: only its
+ * assignee and the person who created it see and change it. AI apps do the
+ * same for their person over MCP.
  */
 
 export const NAME_MAX = 120;
@@ -102,6 +104,10 @@ export const taskUpdateSchema = z.object({
 });
 export type TaskUpdate = z.infer<typeof taskUpdateSchema>;
 
+/** Moves a task from the inbox into a project. */
+export const taskMoveSchema = z.object({ projectId: idSchema });
+export type TaskMove = z.infer<typeof taskMoveSchema>;
+
 export const commentInputSchema = z.object({ text: requiredText(COMMENT_MAX) });
 export type CommentInput = z.infer<typeof commentInputSchema>;
 
@@ -172,7 +178,8 @@ export const taskSummarySchema = z.object({
   priority: taskPrioritySchema,
   assignee: personRef.nullable(),
   dueDate: z.string().nullable(),
-  project: z.object({ number: z.number().int(), name: z.string() }),
+  /** Null for a task in the inbox (no project). */
+  project: z.object({ number: z.number().int(), name: z.string() }).nullable(),
   archived: z.boolean(),
   comments: z.number().int(),
   updatedAt: z.string(),
@@ -199,6 +206,7 @@ export const HISTORY_ACTIONS = [
   "task.updated",
   "task.archived",
   "task.restored",
+  "task.moved",
   "comment.added",
   "comment.hidden",
 ] as const;

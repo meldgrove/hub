@@ -10,9 +10,10 @@ import { projectComments, projects, projectTasks } from "./schema";
 const name = (row: { name: string; email: string } | null) => (row ? row.name.trim() || row.email : null);
 
 /**
- * Projects and tasks in the shared index, as every member sees them. An
- * archived task leaves it. Every change records an event, which queues the
- * project or task (`commands.ts`).
+ * Projects and tasks in the shared index, as every member sees them; a task
+ * in the inbox only for its assignee and creator. An archived task leaves
+ * it. Every change records an event, which queues the project or task
+ * (`commands.ts`).
  */
 export const projectsKnowledge: KnowledgeSource = {
   version: 1,
@@ -57,7 +58,7 @@ export const projectsKnowledge: KnowledgeSource = {
         assignee: { name: assignee.name, email: assignee.email },
       })
       .from(projectTasks)
-      .innerJoin(projects, eq(projects.id, projectTasks.projectId))
+      .leftJoin(projects, eq(projects.id, projectTasks.projectId))
       .leftJoin(assignee, eq(assignee.id, projectTasks.assigneeId))
       .where(and(eq(projectTasks.id, parsed.id), isNull(projectTasks.archivedAt)));
     if (!row) return null;
@@ -68,22 +69,28 @@ export const projectsKnowledge: KnowledgeSource = {
       .where(and(eq(projectComments.taskId, task.id), isNull(projectComments.hiddenAt)))
       .orderBy(projectComments.createdAt);
     const ref = formatTaskRef(task.number);
+    const project = row.project?.number ? row.project : null;
     return {
       type: "task",
       ref,
       title: task.title,
       path: `/projects/tasks/${ref}`,
-      summary: `Task in ${row.project.name} (${formatProjectRef(row.project.number)})`,
+      summary: project
+        ? `Task in ${project.name} (${formatProjectRef(project.number)})`
+        : "Task in the inbox (no project)",
       body: [task.description, ...comments.map((comment) => comment.text)].filter(Boolean).join("\n\n"),
       status: task.status,
       date: task.updatedAt,
       metadata: {
-        project: row.project.name,
+        project: project?.name ?? null,
         assignee: name(row.assignee),
         priority: task.priority,
         ...(task.dueDate ? { due: task.dueDate } : {}),
       },
-      readers: "everyone",
+      // A task in the inbox: only its assignee and creator.
+      readers: project
+        ? "everyone"
+        : { teams: [], people: [task.createdBy, ...(task.assigneeId ? [task.assigneeId] : [])] },
     };
   },
 

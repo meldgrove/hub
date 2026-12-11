@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { FolderKanban, Plus, Search } from "lucide-react";
+import { FolderKanban, Inbox, Plus, Search } from "lucide-react";
 import { PROJECT_STATUSES, type ProjectStatus } from "@hub/shared/api/projects";
 import { Button } from "@/ui/components/button";
 import { Card, CardContent } from "@/ui/components/card";
@@ -30,12 +30,20 @@ export function ProjectsPage() {
         title={t("title")}
         description={t("description")}
         actions={
-          <Button asChild>
-            <Link to="/projects/new">
-              <Plus />
-              {t("newProject")}
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link to="/projects/inbox">
+                <Inbox />
+                {t("inbox")}
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to="/projects/new">
+                <Plus />
+                {t("newProject")}
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="flex flex-col gap-2 sm:flex-row">

@@ -6,6 +6,7 @@ import {
   type ProjectInput,
   type ProjectRef,
   type TaskInput,
+  type TaskMove,
   type TaskRef,
   type TaskUpdate,
 } from "@hub/shared/api/projects";
@@ -17,6 +18,7 @@ import { projectKey, taskKey } from "./keys";
 import {
   canEditProject,
   canEditTask,
+  canSeeTask,
   changesOf,
   undoPlan,
   withinAiLimit,
@@ -36,14 +38,15 @@ import {
  * Every change to projects, tasks and comments. Each runs in a transaction,
  * checks the rules (rules.ts) under a row lock, and records an event in
  * `project_events` with the AI app that made it, which also queues the
- * project or task for search.
+ * project or task for search. A task in the inbox (no project) is "not
+ * found" for everyone but its assignee and creator.
  */
 
 async function recordEvent(
   tx: DbOrTx,
   who: Changer,
   event: {
-    projectId: string;
+    projectId: string | null;
     taskId?: string;
     commentId?: string;
     action: HistoryAction;
@@ -64,7 +67,7 @@ async function recordEvent(
       undoes: event.undoes ?? null,
     })
     .returning({ id: projectEvents.id });
-  await noteChanged(tx, "projects", event.taskId ? taskKey(event.taskId) : projectKey(event.projectId));
+  await noteChanged(tx, "projects", event.taskId ? taskKey(event.taskId) : projectKey(event.projectId!));
   return row!.id;
 }
 
@@ -113,10 +116,14 @@ async function lockProject(tx: DbOrTx, projectId: string) {
   return { project, access: { ownerId: project.ownerId, memberIds } satisfies ProjectAccess };
 }
 
-/** The task locked for the change, with the access of its project. */
-async function lockTask(tx: DbOrTx, taskId: string) {
+/**
+ * The task locked for the change, with the access of its project (null in
+ * the inbox). A task `who` may not see does not exist for them.
+ */
+async function lockTask(tx: DbOrTx, who: Changer, taskId: string) {
   const [task] = await tx.select().from(projectTasks).where(eq(projectTasks.id, taskId)).for("update");
-  if (!task) throw notFound("This task does not exist");
+  if (!task || !canSeeTask(who, task)) throw notFound("This task does not exist");
+  if (!task.projectId) return { task, access: null };
   const members = await tx
     .select({ userId: projectMembers.userId })
     .from(projectMembers)
@@ -128,6 +135,10 @@ async function lockTask(tx: DbOrTx, taskId: string) {
   const access: ProjectAccess = { ownerId: project!.ownerId, memberIds: members.map((m) => m.userId) };
   return { task, access };
 }
+
+const NOT_YOURS = "Only the project's owner, members, admins and the assignee change this task";
+const NOT_YOURS_INBOX = "Only the task's assignee and the person who created it change it";
+const notYours = (access: ProjectAccess | null) => forbidden(access ? NOT_YOURS : NOT_YOURS_INBOX);
 
 async function checkTeam(tx: DbOrTx, teamId: string | null, current: string | null) {
   if (!teamId || teamId === current) return;
@@ -215,16 +226,22 @@ export async function updateProject(
   });
 }
 
+/**
+ * A new task in a project, or in the inbox with `projectId` null: there
+ * everyone with access may add one, which only they and its assignee see.
+ */
 export async function createTask(
   db: DbOrTx,
   who: Changer,
-  projectId: string,
+  projectId: string | null,
   input: TaskInput,
 ): Promise<TaskRef> {
   return db.transaction(async (tx) => {
-    const { access } = await lockProject(tx, projectId);
-    if (!canEditProject(who, access)) {
-      throw forbidden("Only the project's owner, members and admins add tasks");
+    if (projectId) {
+      const { access } = await lockProject(tx, projectId);
+      if (!canEditProject(who, access)) {
+        throw forbidden("Only the project's owner, members and admins add tasks");
+      }
     }
     await checkAiLimit(tx, who);
     await checkPeople(tx, [input.assigneeId], "assigneeId");
@@ -265,10 +282,8 @@ export async function updateTask(
   update: TaskUpdate,
 ): Promise<{ changed: boolean }> {
   return db.transaction(async (tx) => {
-    const { task, access } = await lockTask(tx, taskId);
-    if (!canEditTask(who, access, task)) {
-      throw forbidden("Only the project's owner, members, admins and the assignee change this task");
-    }
+    const { task, access } = await lockTask(tx, who, taskId);
+    if (!canEditTask(who, access, task)) throw notYours(access);
     if (task.archivedAt) throw conflict("This task is archived. Restore it first.");
     const changes = changesOf(taskFields(task), update);
     if (Object.keys(changes).length === 0) return { changed: false };
@@ -287,10 +302,8 @@ export async function updateTask(
 /** Takes a task out of its project (archived = true) or brings it back. Nothing is deleted. */
 export async function setArchived(db: DbOrTx, who: Changer, taskId: string, archived: boolean) {
   return db.transaction(async (tx) => {
-    const { task, access } = await lockTask(tx, taskId);
-    if (!canEditTask(who, access, task)) {
-      throw forbidden("Only the project's owner, members, admins and the assignee change this task");
-    }
+    const { task, access } = await lockTask(tx, who, taskId);
+    if (!canEditTask(who, access, task)) throw notYours(access);
     if (Boolean(task.archivedAt) === archived) return { changed: false };
     await tx
       .update(projectTasks)
@@ -305,15 +318,49 @@ export async function setArchived(db: DbOrTx, who: Changer, taskId: string, arch
   });
 }
 
-/** Everyone with access may comment on a task that is not archived. */
+/**
+ * Moves a task from the inbox into a project, for whoever may change the
+ * task and add tasks to the project. From then on everyone sees it.
+ */
+export async function moveTask(db: DbOrTx, who: Changer, taskId: string, move: TaskMove) {
+  return db.transaction(async (tx) => {
+    const { task, access } = await lockTask(tx, who, taskId);
+    if (!canEditTask(who, access, task)) throw notYours(access);
+    if (task.projectId) throw conflict("This task is already in a project");
+    if (task.archivedAt) throw conflict("This task is archived. Restore it first.");
+    const target = await lockProject(tx, move.projectId);
+    if (!canEditProject(who, target.access)) {
+      throw forbidden("Only the project's owner, members and admins add tasks");
+    }
+    await checkAiLimit(tx, who);
+    await tx
+      .update(projectTasks)
+      .set({ projectId: move.projectId, updatedAt: sql`now()` })
+      .where(eq(projectTasks.id, taskId));
+    await recordEvent(tx, who, {
+      projectId: move.projectId,
+      taskId,
+      action: "task.moved",
+      changes: { projectId: { from: null, to: move.projectId } },
+    });
+    return { changed: true };
+  });
+}
+
+/** Everyone who sees a task may comment on it while it is not archived. */
 export async function addComment(db: DbOrTx, who: Changer, taskId: string, input: CommentInput) {
   return db.transaction(async (tx) => {
     const [task] = await tx
-      .select({ projectId: projectTasks.projectId, archivedAt: projectTasks.archivedAt })
+      .select({
+        projectId: projectTasks.projectId,
+        assigneeId: projectTasks.assigneeId,
+        createdBy: projectTasks.createdBy,
+        archivedAt: projectTasks.archivedAt,
+      })
       .from(projectTasks)
       .where(eq(projectTasks.id, taskId))
       .for("share");
-    if (!task) throw notFound("This task does not exist");
+    if (!task || !canSeeTask(who, task)) throw notFound("This task does not exist");
     if (task.archivedAt) throw conflict("This task is archived. Restore it first.");
     await checkAiLimit(tx, who);
     const [comment] = await tx
@@ -338,10 +385,8 @@ export async function undoEvent(db: DbOrTx, who: Changer, eventId: string) {
   return db.transaction(async (tx) => {
     const [event] = await tx.select().from(projectEvents).where(eq(projectEvents.id, eventId)).for("update");
     if (!event?.taskId) throw notFound("This change cannot be undone");
-    const { task, access } = await lockTask(tx, event.taskId);
-    if (!canEditTask(who, access, task)) {
-      throw forbidden("Only the project's owner, members, admins and the assignee change this task");
-    }
+    const { task, access } = await lockTask(tx, who, event.taskId);
+    if (!canEditTask(who, access, task)) throw notYours(access);
     const [undone] = await tx
       .select({ id: projectEvents.id })
       .from(projectEvents)

@@ -14,7 +14,7 @@ function itemOf(task: TaskSummary, kind: "task" | "waiting"): AgendaItem {
     count: null,
     title: task.title,
     ref,
-    context: task.project.name,
+    context: task.project?.name ?? null,
     due: task.dueDate,
     at: null,
     waitingFor: kind === "waiting" ? (task.assignee?.name ?? null) : null,

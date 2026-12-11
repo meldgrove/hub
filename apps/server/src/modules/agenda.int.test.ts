@@ -76,11 +76,21 @@ describe("the agenda", () => {
     await task("Plan the party", plusDays(today(), 3));
     await task("Paint the walls", null);
     await task("Ada's own task", today(), ada);
+    const inbox = await request("POST", "/api/v1/projects/inbox", {
+      userId: ada,
+      body: { title: "Send the budget", assigneeId: dan, dueDate: today() },
+    });
+    expect(inbox.status, JSON.stringify(inbox.body)).toBe(201);
 
     const now = await agenda(dan, "projects");
     expect(now.status).toBe(200);
     expect(now.body).toMatchObject({ source: "projects", state: "ok", today: today(), rest: 2 });
-    expect(titles(now.body.items).sort()).toEqual(["Book movers", "Order desks"]);
+    expect(titles(now.body.items).sort()).toEqual(["Book movers", "Order desks", "Send the budget"]);
+    // A task of the inbox belongs to no project.
+    expect(now.body.items.find((item: AgendaItem) => item.title === "Send the budget")).toMatchObject({
+      ref: "T-6",
+      context: null,
+    });
     expect(now.body.items.find((item: AgendaItem) => item.title === "Order desks")).toMatchObject({
       kind: "task",
       ref: "T-1",
@@ -90,13 +100,22 @@ describe("the agenda", () => {
     });
 
     const week = await agenda(dan, "projects", 7);
-    expect(titles(week.body.items).sort()).toEqual(["Book movers", "Order desks", "Plan the party"]);
+    expect(titles(week.body.items).sort()).toEqual([
+      "Book movers",
+      "Order desks",
+      "Plan the party",
+      "Send the budget",
+    ]);
     expect(week.body.rest).toBe(1);
 
     // Ada gave Dan these tasks: she waits for them; her own task is hers to do.
     const given = (items: AgendaItem[]) => items.filter((item) => item.kind === "waiting");
     const adaToday = await agenda(ada, "projects");
-    expect(titles(given(adaToday.body.items)).sort()).toEqual(["Book movers", "Order desks"]);
+    expect(titles(given(adaToday.body.items)).sort()).toEqual([
+      "Book movers",
+      "Order desks",
+      "Send the budget",
+    ]);
     expect(adaToday.body.items.find((item: AgendaItem) => item.title === "Ada's own task")).toMatchObject({
       kind: "task",
       waitingFor: null,

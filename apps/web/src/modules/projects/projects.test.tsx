@@ -76,6 +76,12 @@ describe("MyProjectTasks", () => {
     expect(screen.getAllByText("New office")).toHaveLength(2);
   });
 
+  it("shows a task without a project as in the inbox", async () => {
+    stubFetch({ body: { items: [task({ project: null })] } satisfies TaskList });
+    renderWithRouter(<MyProjectTasks />);
+    expect(await screen.findByText("Inbox")).toBeInTheDocument();
+  });
+
   it("says when nothing is assigned", async () => {
     stubFetch({ body: { items: [] } });
     renderWithRouter(<MyProjectTasks />);
@@ -289,5 +295,23 @@ describe("TaskDialog", () => {
     const [url, init] = fetch.mock.calls.find(([, sent]) => sent?.method === "POST")!;
     expect(url).toBe("/api/v1/projects/P-3/tasks");
     expect(JSON.parse(String(init?.body))).toMatchObject({ title: "Order chairs", assigneeId: KIM });
+  });
+  it("adds a task without a project to the inbox", async () => {
+    const options = { people: [{ id: KIM, name: "Kim Example" }], teams: [] };
+    const fetch = stubFetch(
+      { body: options },
+      { body: { id: "0b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e", number: 15 } },
+      { body: options },
+    );
+    renderWithRouter(<TaskDialog trigger={<button type="button">New task</button>} />, me(KIM));
+    await userEvent.click(await screen.findByRole("button", { name: "New task" }));
+    expect(
+      screen.getByText("A task without a project: only you and its assignee see it."),
+    ).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Call the landlord");
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const [url] = fetch.mock.calls.find(([, sent]) => sent?.method === "POST")!;
+    expect(url).toBe("/api/v1/projects/inbox");
   });
 });

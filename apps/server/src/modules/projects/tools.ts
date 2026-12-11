@@ -24,6 +24,7 @@ import { users } from "../../db/schema";
 import { AppError } from "../../http/errors";
 import { addComment, createTask, updateTask } from "./commands";
 import {
+  allTasks,
   findProject,
   findTask,
   listProjects,
@@ -77,9 +78,9 @@ async function projectOf(ref: string) {
   return project;
 }
 
-async function taskOf(ref: string) {
+async function taskOf(context: ToolContext, ref: string) {
   const number = parseTaskRef(ref);
-  const task = number ? await findTask(getDb(), number) : undefined;
+  const task = number ? await findTask(getDb(), number, context.agent.user.id) : undefined;
   if (!task) throw new Refusal(`There is no task ${ref}.`);
   return task;
 }
@@ -105,7 +106,8 @@ const taskOut = (task: TaskSummary) => ({
   priority: task.priority,
   assignee: task.assignee?.name ?? null,
   due_date: task.dueDate,
-  project: { ref: formatProjectRef(task.project.number), name: task.project.name },
+  /** Null: in the inbox, which only the assignee and creator see. */
+  project: task.project ? { ref: formatProjectRef(task.project.number), name: task.project.name } : null,
   comments: task.comments,
   url: urlOf(taskPath(task.number)),
 });
@@ -212,7 +214,7 @@ function register(server: McpServer, context: ToolContext) {
     {
       title: "List tasks",
       description:
-        'Lists tasks: of one project, or of one person across projects ("me", the default, or an email address). Open tasks unless a status is given.',
+        'Lists tasks: of one project, or of one person across projects and the inbox ("me", the default, or an email address). Open tasks unless a status is given. A task with project null is in the inbox (no project), which only its assignee and creator see.',
       inputSchema: {
         project: projectRefArg.optional(),
         assignee: personArg
@@ -236,8 +238,8 @@ function register(server: McpServer, context: ToolContext) {
             return listTasks(db, id, { status: status ?? "open", assignee: personId ?? undefined });
           }
           const person = personId ?? context.agent.user.id;
-          if (!status || status === "open") return myTasks(db, person);
-          return listTasks(db, null, { status, assignee: person });
+          if (!status || status === "open") return myTasks(db, person, context.agent.user.id);
+          return allTasks(db, context.agent.user.id, { status, assignee: person });
         },
         (tasks) => tasks.length,
         (tasks) => ({ tasks: tasks.slice(0, 200).map(taskOut) }),
@@ -258,7 +260,7 @@ function register(server: McpServer, context: ToolContext) {
         context,
         { action: "get_task", query: ref },
         async () => {
-          const { id } = await taskOf(ref);
+          const { id } = await taskOf(context, ref);
           return (await taskDetail(db, viewer, id))!;
         },
         () => 1,
@@ -283,9 +285,11 @@ function register(server: McpServer, context: ToolContext) {
     "create_task",
     {
       title: "Create a task",
-      description: `Adds a task to a project as the signed-in person. It shows as made by AI for them, and they can undo it. Create one task per call, and ask the person before creating many; AI apps make at most ${AI_CHANGES_PER_HOUR} changes per person per hour.`,
+      description: `Adds a task as the signed-in person: to a project, or without one to the inbox, which only the task's assignee and the person see. It shows as made by AI for them, and they can undo it. Create one task per call, and ask the person before creating many; AI apps make at most ${AI_CHANGES_PER_HOUR} changes per person per hour.`,
       inputSchema: {
-        project: projectRefArg,
+        project: projectRefArg
+          .optional()
+          .describe("The project's reference, e.g. P-3; leave out for the inbox"),
         title: z.string().trim().min(1).max(TASK_TITLE_MAX),
         description: z.string().trim().max(DESCRIPTION_MAX).optional(),
         status: z.enum(TASK_STATUSES).optional().describe("Default: todo"),
@@ -298,11 +302,11 @@ function register(server: McpServer, context: ToolContext) {
     (args) =>
       answer(
         context,
-        { action: "create_task", query: args.project },
+        { action: "create_task", query: args.project ?? "inbox" },
         async () => {
-          const { id, number } = await projectOf(args.project);
+          const project = args.project ? await projectOf(args.project) : null;
           const assigneeId = args.assignee ? await personOf(context, args.assignee) : null;
-          const task = await createTask(db, changerOf(context), id, {
+          const task = await createTask(db, changerOf(context), project?.id ?? null, {
             title: args.title,
             description: args.description ?? "",
             status: args.status ?? "todo",
@@ -310,12 +314,12 @@ function register(server: McpServer, context: ToolContext) {
             assigneeId,
             dueDate: args.due_date ?? null,
           });
-          return { task, projectNumber: number };
+          return { task, projectNumber: project?.number ?? null };
         },
         () => 1,
         ({ task, projectNumber }) => ({
           ref: formatTaskRef(task.number),
-          project: formatProjectRef(projectNumber),
+          project: projectNumber === null ? null : formatProjectRef(projectNumber),
           url: urlOf(taskPath(task.number)),
         }),
       ),
@@ -342,7 +346,7 @@ function register(server: McpServer, context: ToolContext) {
         context,
         { action: "update_task", query: args.task },
         async () => {
-          const { id } = await taskOf(args.task);
+          const { id } = await taskOf(context, args.task);
           const assigneeId = args.assignee === undefined ? undefined : await personOf(context, args.assignee);
           const result = await updateTask(db, changerOf(context), id, {
             title: args.title,
@@ -352,10 +356,11 @@ function register(server: McpServer, context: ToolContext) {
             assigneeId,
             dueDate: args.due_date === undefined ? undefined : args.due_date || null,
           });
-          return { ...result, task: (await taskDetail(db, viewer, id))! };
+          return { ...result, task: await taskDetail(db, viewer, id) };
         },
         (result) => (result.changed ? 1 : 0),
-        ({ changed, task }) => ({ changed, ...taskOut(task) }),
+        // Null: an inbox task the person handed to someone else, which they no longer see.
+        ({ changed, task }) => (task ? { changed, ...taskOut(task) } : { changed, visible: false }),
       ),
   );
 
@@ -373,7 +378,7 @@ function register(server: McpServer, context: ToolContext) {
         context,
         { action: "add_comment", query: ref },
         async () => {
-          const task = await taskOf(ref);
+          const task = await taskOf(context, ref);
           await addComment(db, changerOf(context), task.id, { text });
           return task;
         },
@@ -384,6 +389,6 @@ function register(server: McpServer, context: ToolContext) {
 }
 
 export const projectsTools: ModuleTools = {
-  instructions: `Projects: list_projects and get_project show the organization's projects and their tasks; before you work on a project, read its instructions (get_project) and follow them. list_tasks lists tasks (the person's own by default), get_task one task with its comments and changes. create_task, update_task (also for the status) and add_comment act as the signed-in person: each change shows in the Hub as made by AI for them, via this app, and they can undo it. You cannot delete or archive anything. Change one task per call; ask before changing many, since AI apps make at most ${AI_CHANGES_PER_HOUR} changes per person per hour. Link every task you changed.`,
+  instructions: `Projects: list_projects and get_project show the organization's projects and their tasks; before you work on a project, read its instructions (get_project) and follow them. list_tasks lists tasks (the person's own by default), get_task one task with its comments and changes. A task without a project is in the inbox: only its assignee and creator see it. create_task, update_task (also for the status) and add_comment act as the signed-in person: each change shows in the Hub as made by AI for them, via this app, and they can undo it. You cannot delete or archive anything. Change one task per call; ask before changing many, since AI apps make at most ${AI_CHANGES_PER_HOUR} changes per person per hour. Link every task you changed.`,
   register,
 };
