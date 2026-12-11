@@ -7,7 +7,7 @@ CREATE TABLE "agent_activity" (
 	"client" text,
 	"action" text NOT NULL,
 	"query" text,
-	"results" integer DEFAULT 0 NOT NULL,
+	"results" integer,
 	"ms" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );

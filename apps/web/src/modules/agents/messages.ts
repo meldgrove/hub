@@ -173,7 +173,7 @@ export const activityMessages = defineMessages({
   en: {
     title: "AI activity",
     description:
-      "What AI apps and bots asked the Hub: who, through which app, what they searched for or opened, and how many results. Never what the results said.",
+      "What AI apps and bots asked the Hub: who, through which app, what they searched for or opened, and how many results (or whether it failed). Never what the results said.",
     kept: "Entries are kept {count} days.",
     kept_one: "Entries are kept 1 day.",
     off: "The activity log is off (ACTIVITY_LOG_DAYS=0): nothing is recorded.",
@@ -186,6 +186,7 @@ export const activityMessages = defineMessages({
     search: "Search",
     fetch: "Opened",
     find_people: "Looked up people",
+    failed: "Failed",
     empty: "Nothing asked yet",
     emptyHint: "Searches of connected AI apps and bots appear here.",
     noMatch: "Nothing matches “{q}”",
@@ -193,7 +194,7 @@ export const activityMessages = defineMessages({
   de: {
     title: "KI-Aktivität",
     description:
-      "Was KI-Apps und Bots den Hub gefragt haben: wer, über welche App, wonach gesucht oder was geöffnet wurde und wie viele Ergebnisse es gab. Nie, was in den Ergebnissen stand.",
+      "Was KI-Apps und Bots den Hub gefragt haben: wer, über welche App, wonach gesucht oder was geöffnet wurde und wie viele Ergebnisse es gab (oder ob es fehlschlug). Nie, was in den Ergebnissen stand.",
     kept: "Einträge bleiben {count} Tage.",
     kept_one: "Einträge bleiben 1 Tag.",
     off: "Das Aktivitätsprotokoll ist aus (ACTIVITY_LOG_DAYS=0): Es wird nichts aufgezeichnet.",
@@ -206,6 +207,7 @@ export const activityMessages = defineMessages({
     search: "Suche",
     fetch: "Geöffnet",
     find_people: "Personen gesucht",
+    failed: "Fehlgeschlagen",
     empty: "Noch keine Anfragen",
     emptyHint: "Suchen verbundener KI-Apps und Bots erscheinen hier.",
     noMatch: "Nichts passt zu „{q}“",

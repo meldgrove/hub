@@ -4,12 +4,22 @@ import { resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
 import { agentActivity, oauthClients, oauthGrants } from "../db/schema";
 import { indexKnowledge } from "../knowledge/indexer";
+import * as search from "../knowledge/search";
 import type { KnowledgeSource } from "../knowledge/source";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { pruneActivity } from "./activity";
 import { issueCredential } from "./credentials";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
+// The real search, which a test can make fail once.
+vi.mock("../knowledge/search", async (importOriginal) => {
+  const actual = await importOriginal<typeof search>();
+  return {
+    ...actual,
+    findKnowledge: vi.fn(actual.findKnowledge),
+    searchKnowledge: vi.fn(actual.searchKnowledge),
+  };
+});
 
 const db = getDb();
 const MCP_HEADERS = { accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" };
@@ -167,6 +177,26 @@ describe("the activity log", () => {
     const page = await request("GET", "/api/v1/agents/activity?limit=1&offset=1", { userId: admin.id });
     expect(page.body.total).toBe(3);
     expect(page.body.items.map((item: { query: string }) => item.query)).toEqual(["100%_sure"]);
+  });
+
+  it("records requests that failed as failed", async () => {
+    vi.mocked(search.findKnowledge).mockRejectedValueOnce(new Error("Qdrant is down"));
+    const bot = await request("POST", "/api/v1/knowledge/search", {
+      token: await crewToken(),
+      headers: { origin: "https://crew.example.org" },
+      body: { query: "train class" },
+    });
+    expect(bot.status).toBe(500);
+    vi.mocked(search.searchKnowledge).mockRejectedValueOnce(new Error("Qdrant is down"));
+    const claude = await claudeToken(ada.id);
+    await tool(claude.secret, "search", { query: "hotels per night" });
+
+    expect((await rows()).map((row) => [row.channel, row.action, row.query, row.results])).toEqual([
+      ["bot", "search", "train class", null],
+      ["app", "search", "hotels per night", null],
+    ]);
+    const list = await request("GET", "/api/v1/agents/activity", { userId: admin.id });
+    expect(list.body.items.map((item: { results: number | null }) => item.results)).toEqual([null, null]);
   });
 
   it("keeps entries ACTIVITY_LOG_DAYS days, and records nothing with 0", async () => {

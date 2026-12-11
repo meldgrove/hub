@@ -42,7 +42,11 @@ function EntryRow({ entry }: { entry: ActivityEntry }) {
         </div>
       </TableCell>
       <TableCell className="align-top">
-        {format.number(entry.results)}
+        {entry.results === null ? (
+          <Badge variant="destructive">{t("failed")}</Badge>
+        ) : (
+          format.number(entry.results)
+        )}
         <div className="text-muted-foreground text-xs">{format.number(entry.ms)} ms</div>
       </TableCell>
     </TableRow>

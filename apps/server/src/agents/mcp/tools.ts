@@ -8,7 +8,7 @@ import { getDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { teamsOf } from "../../directory/teams";
 import { documentText, getDocument, searchKnowledge, withoutHighlights } from "../../knowledge/search";
-import { recordActivity } from "../activity";
+import { withActivity } from "../activity";
 import type { AgentPrincipal } from "../principal";
 
 /**
@@ -61,14 +61,13 @@ export function registerTools(server: McpServer, context: ToolContext) {
       annotations: READ,
     },
     async ({ query, limit }) => {
-      const started = performance.now();
-      const found = await searchKnowledge(db, query, limit ?? 10, context.signal);
-      await recordActivity(db, context.agent, {
-        action: "search",
-        query,
-        results: found.items.length,
-        ms: performance.now() - started,
-      });
+      const found = await withActivity(
+        db,
+        context.agent,
+        { action: "search", query },
+        () => searchKnowledge(db, query, limit ?? 10, context.signal),
+        (value) => value.items.length,
+      );
       return ok({
         results: found.items.map((hit) => ({
           id: hit.id,
@@ -96,14 +95,13 @@ export function registerTools(server: McpServer, context: ToolContext) {
       annotations: READ,
     },
     async ({ id }) => {
-      const started = performance.now();
-      const document = documentIdSchema.safeParse(id).success ? await getDocument(db, id) : null;
-      await recordActivity(db, context.agent, {
-        action: "fetch",
-        query: id,
-        results: document ? 1 : 0,
-        ms: performance.now() - started,
-      });
+      const document = await withActivity(
+        db,
+        context.agent,
+        { action: "fetch", query: id },
+        async () => (documentIdSchema.safeParse(id).success ? await getDocument(db, id) : null),
+        (value) => (value ? 1 : 0),
+      );
       if (!document) return failure("This document does not exist, or its module is turned off.");
       return ok({
         id: document.id,
@@ -132,24 +130,26 @@ export function registerTools(server: McpServer, context: ToolContext) {
       annotations: READ,
     },
     async ({ query }) => {
-      const started = performance.now();
       const pattern = `%${escapeLike(query)}%`;
-      const rows = await db
-        .select({ id: users.id, name: users.name, email: users.email })
-        .from(users)
-        .where(and(isNotNull(users.role), or(ilike(users.name, pattern), ilike(users.email, pattern))))
-        .orderBy(asc(users.name), asc(users.email))
-        .limit(25);
-      const memberships = await teamsOf(
+      const { rows, memberships } = await withActivity(
         db,
-        rows.map((row) => row.id),
+        context.agent,
+        { action: "find_people", query },
+        async () => {
+          const rows = await db
+            .select({ id: users.id, name: users.name, email: users.email })
+            .from(users)
+            .where(and(isNotNull(users.role), or(ilike(users.name, pattern), ilike(users.email, pattern))))
+            .orderBy(asc(users.name), asc(users.email))
+            .limit(25);
+          const memberships = await teamsOf(
+            db,
+            rows.map((row) => row.id),
+          );
+          return { rows, memberships };
+        },
+        (value) => value.rows.length,
       );
-      await recordActivity(db, context.agent, {
-        action: "find_people",
-        query,
-        results: rows.length,
-        ms: performance.now() - started,
-      });
       return ok({
         people: rows.map((row) => ({
           name: row.name,

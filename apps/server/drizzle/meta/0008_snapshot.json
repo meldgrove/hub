@@ -1,5 +1,5 @@
 {
-  "id": "63c3baa0-f590-4efc-9dd0-0021b2ccfb04",
+  "id": "db80730e-f249-4957-a697-19977e80c350",
   "prevId": "60091f39-84f4-4441-af8d-a088228c12a9",
   "version": "7",
   "dialect": "postgresql",
@@ -1083,8 +1083,7 @@
           "name": "results",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": false
         },
         "ms": {
           "name": "ms",

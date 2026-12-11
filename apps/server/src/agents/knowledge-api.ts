@@ -18,7 +18,7 @@ import {
   getDocument,
   withoutHighlights,
 } from "../knowledge/search";
-import { recordActivity } from "./activity";
+import { withActivity } from "./activity";
 import { bearerToken } from "./credentials";
 import { resolveServiceToken } from "./service-tokens";
 
@@ -96,16 +96,15 @@ export function knowledgeApiRoutes() {
       );
     }
     const input = await jsonBody(c, knowledgeSearchSchema);
-    const started = performance.now();
     const body: KnowledgeResponse = {
-      results: await knowledgeResults(getDb(), input.query, input.limit, c.req.raw.signal),
+      results: await withActivity(
+        getDb(),
+        service,
+        { action: "search", query: input.query },
+        () => knowledgeResults(getDb(), input.query, input.limit, c.req.raw.signal),
+        (results) => results.length,
+      ),
     };
-    await recordActivity(getDb(), service, {
-      action: "search",
-      query: input.query,
-      results: body.results.length,
-      ms: performance.now() - started,
-    });
     return c.json(body);
   });
 

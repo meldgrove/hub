@@ -137,9 +137,11 @@ The Hub records what AI apps and bots ask: every `search`, `fetch` and
 `find_people` call over MCP, and every search of the knowledge API. Admins
 see it under **Administration → AI activity**: when, who (the person an app
 acted for, or the bot's name), which app, the search words, the document
-ID or the name looked up, the number of results and the time taken. It
-never keeps what the results said. Admins can search the log for a person,
-an app or words.
+ID or the name looked up, the number of results (or "Failed" when the
+request broke) and the time taken. It never keeps what the results said.
+Admins can search the log for a person, an app or words. An answer waits
+at most one second for its log entry: a slow database never holds up AI
+apps and bots.
 
 Entries are kept `ACTIVITY_LOG_DAYS` days (default 90); the hourly cleanup
 removes older ones. With `0`, the Hub records nothing and removes what it

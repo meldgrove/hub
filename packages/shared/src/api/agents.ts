@@ -139,7 +139,8 @@ export const activityEntrySchema = z.object({
   action: z.string(),
   /** The search words, the document ID or the name looked up. */
   query: z.string().nullable(),
-  results: z.number().int(),
+  /** How many results; null when the request failed. */
+  results: z.number().int().nullable(),
   ms: z.number().int(),
 });
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;

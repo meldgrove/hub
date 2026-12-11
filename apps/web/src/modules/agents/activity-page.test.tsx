@@ -31,7 +31,8 @@ describe("ActivityPage", () => {
       query: "vpn",
       results: 0,
     });
-    const fetch = stubFetch({ body: list([entry({}), bot]) }, { body: list([bot]) });
+    const failed = entry({ id: "0b5a3e5e-3c1f-4d8e-9f3a-777777777777", query: "budget", results: null });
+    const fetch = stubFetch({ body: list([entry({}), bot, failed]) }, { body: list([bot]) });
     renderWithProviders(<ActivityPage />);
 
     expect(await screen.findByText(/Entries are kept 90 days\./)).toBeInTheDocument();
@@ -43,6 +44,9 @@ describe("ActivityPage", () => {
     const row = screen.getByText("vpn").closest("tr")!;
     expect(within(row).getByText("Crew")).toBeInTheDocument();
     expect(within(row).getByText("Bot")).toBeInTheDocument();
+    expect(within(row).getByText("0")).toBeInTheDocument();
+    const broken = screen.getByText("budget").closest("tr")!;
+    expect(within(broken).getByText("Failed")).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Find a person, app or search" }), "crew");
     await waitFor(() => expect(screen.queryByText("travel expenses")).not.toBeInTheDocument());

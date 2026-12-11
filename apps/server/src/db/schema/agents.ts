@@ -92,8 +92,8 @@ export const oauthRequests = pgTable("oauth_requests", {
 
 /**
  * What AI apps and bots asked (Administration → AI activity): who, through
- * which app, which tool, the search words or document, and how many results.
- * Never what the results said. Kept ACTIVITY_LOG_DAYS days.
+ * which app, which tool, the search words or document, and how many results
+ * (or that it failed). Never what the results said. Kept ACTIVITY_LOG_DAYS days.
  */
 export const agentActivity = pgTable(
   "agent_activity",
@@ -113,7 +113,8 @@ export const agentActivity = pgTable(
     action: text("action").notNull(),
     /** The search words, the document ID or the name looked up (at most 500 characters). */
     query: text("query"),
-    results: integer("results").notNull().default(0),
+    /** How many results; null when the request failed. */
+    results: integer("results"),
     ms: integer("ms").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -248,10 +248,11 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   the parts that matched (`knowledge/excerpt.ts`, ported from Connector).
 - **Activity log** (`agents/activity.ts`, `agent_activity`): each MCP tool
   call and each search of the knowledge API records who (person or bot),
-  the app, the action, the query, the number of results and the time
-  taken, never the results; Administration → AI activity lists it.
-  `ACTIVITY_LOG_DAYS` (90; 0 records nothing). A failed record is logged
-  without the query and never fails the request.
+  the app, the action, the query, the number of results (null: the
+  request failed) and the time taken, never the results; Administration →
+  AI activity lists it. `ACTIVITY_LOG_DAYS` (90; 0 records nothing). A
+  failed record is logged without the query and never fails the request;
+  the request waits at most `RECORD_WAIT_MS` (1 s) for it.
 - **Cleanup**: the worker removes expired sign-ins and tokens of AI apps,
   apps nobody connected within three days, and activity older than
   `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until an admin
