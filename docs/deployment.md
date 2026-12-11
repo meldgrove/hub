@@ -102,7 +102,10 @@ variable `DEPLOY_KNOWN_HOSTS`). It sends one JSON request on standard input:
 `settings` are the app's settings from the environment `production` (the
 list is in the workflow; secrets such as `OIDC_CLIENT_SECRET`,
 `GOOGLE_CLIENT_SECRET` and `NOTION_CLIENT_SECRET` from its secrets, the
-client IDs from its variables). The server's deploy script pulls the image, writes the settings,
+client IDs from its variables; the GitHub App of spaces from GitHub as
+variable `HANDBOOK_GITHUB_APP_ID` and secrets `HANDBOOK_GITHUB_APP_PRIVATE_KEY`
+and `HANDBOOK_GITHUB_WEBHOOK_SECRET`, since Actions refuses names that start
+with `GITHUB_`). The server's deploy script pulls the image, writes the settings,
 runs the migrations, starts `web` and `worker`, waits until both are healthy
 and goes back to the image before when they are not. Server settings
 (`APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `TRUST_PROXY`)
