@@ -10,16 +10,25 @@ import { AppError } from "../http/errors";
 import type { AgentPrincipal } from "./principal";
 
 /**
- * Credentials of AI apps. Only SHA-256 hashes are stored; a token is shown
- * once, to the app that receives it. Prefixes tell the kinds apart:
- *   hub_at_  access token of a connected app (OAuth)
- *   hub_rt_  refresh token of a connected app (OAuth)
+ * Credentials of AI apps and bots. Only SHA-256 hashes are stored; a token
+ * is shown once, to the app or admin that receives it. Prefixes tell the
+ * kinds apart:
+ *   hub_at_   access token of a connected app (OAuth)
+ *   hub_rt_   refresh token of a connected app (OAuth)
+ *   hub_svc_  service token of a bot (knowledge API, `service-tokens.ts`)
  */
 export const CREDENTIAL_PREFIXES = {
   oauth_access: "hub_at_",
   oauth_refresh: "hub_rt_",
+  service: "hub_svc_",
 } as const;
 export type CredentialKind = keyof typeof CREDENTIAL_PREFIXES;
+
+/** The token of `Authorization: Bearer <token>`, or null. */
+export function bearerToken(headers: Headers): string | null {
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(headers.get("authorization") ?? "");
+  return match ? match[1]! : null;
+}
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -36,7 +45,7 @@ export function newSecret(kind: CredentialKind): string {
   return `${CREDENTIAL_PREFIXES[kind]}${randomBytes(32).toString("base64url")}`;
 }
 
-/** The first characters shown in lists, e.g. "hub_at_Ab3d…". */
+/** The first characters shown in lists, e.g. "hub_at_Ab3d…" or "hub_svc_Ab3d…". */
 export function displayPrefix(secret: string): string {
   return `${secret.slice(0, secret.indexOf("_", 4) + 5)}…`;
 }
@@ -49,6 +58,7 @@ export async function issueCredential(
     name: string;
     userId: string | null;
     grantId?: string | null;
+    createdById?: string | null;
     expiresAt: Date | null;
   },
 ): Promise<{ id: string; secret: string }> {
@@ -62,13 +72,15 @@ export async function issueCredential(
       prefix: displayPrefix(secret),
       userId: input.userId,
       grantId: input.grantId ?? null,
+      createdById: input.createdById ?? null,
       expiresAt: input.expiresAt,
     })
     .returning({ id: credentials.id });
   return { id: row!.id, secret };
 }
 
-const LAST_USED_RESOLUTION_MS = 60_000;
+/** How often the last use of a token is written at most. */
+export const LAST_USED_RESOLUTION_MS = 60_000;
 
 /**
  * Whether a person's connected apps may act for them: only while the

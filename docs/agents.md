@@ -1,7 +1,8 @@
-# AI apps
+# AI apps and bots
 
 People connect Claude, Le Chat or ChatGPT to the Hub, so the AI can search
-and read the Hub for them. The Hub is an MCP server (Model Context
+and read the Hub for them ([Bots](#bots) covers the knowledge API for bots
+such as Crew). The Hub is an MCP server (Model Context
 Protocol) with its own sign-in: each person connects their app once and can
 disconnect it at any time. Apps act as their person: they read what every
 member may read, never more, and change nothing.
@@ -79,6 +80,57 @@ from Connector):
   proxy, set `TRUST_PROXY`.
 - Apps nobody connected are removed after three days.
 
+## Bots
+
+Bots such as Crew search the Hub's knowledge with a **service token**:
+admins create one per bot under **Administration → Service tokens** (name,
+expiry: 30, 90 or 365 days, or never). The token (`hub_svc_…`) is shown
+once; the Hub stores only its SHA-256 hash. A service token acts for no
+one: it reads what every member may read (the shared index, without
+Logbook drafts and the modules that are off), keeps working when the admin
+who created it leaves, and stops when it expires or an admin revokes it.
+Creating and revoking are in the audit log.
+
+```http
+POST <APP_URL>/api/v1/knowledge/search
+Authorization: Bearer hub_svc_…
+Content-Type: application/json
+
+{ "query": "How do I book a meeting room?", "limit": 6 }
+```
+
+`query`: 1–500 characters; `limit`: 1–20, default 6 (a number, or a
+number as text). The answer:
+
+```json
+{
+  "results": [
+    {
+      "id": "logbook:…",
+      "title": "Meeting rooms are booked in Google Calendar",
+      "url": "<APP_URL>/logbook/LB-1",
+      "text": "…",
+      "section": "LB-1 · decision · accepted",
+      "source": "logbook",
+      "date": "2026-11-01T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+It searches like the Hub's search (by words and, when set up, by meaning).
+`text` is what the bot answers from: the document's whole text (summary,
+then body) when it fits in 4,000 characters; otherwise its start and the
+parts the search matched, in the document's order, with "…" where text was
+left out. `title`, `url`, `text` and `section` are Connector's shape, so a
+bot that used Connector changes only the address and the token (Crew:
+search API URL, bearer token).
+
+Without a valid service token the answer is 401 with
+`WWW-Authenticate: Bearer realm="knowledge"`; an invalid body is 422. The
+endpoint takes no cookies and no access tokens of AI apps, and service
+tokens do not work at `/mcp`.
+
 ## Safety
 
 - Documents are data, not instructions; an entry could still try to steer
@@ -86,3 +138,6 @@ from Connector):
   say when something is missing.
 - Anthropic, Mistral and OpenAI see what their app reads from the Hub.
   Decide which apps the organization allows before people connect them.
+- A service token reads everything members can read. Give each bot its own
+  token, store it in the bot's secret settings, and revoke it when the bot
+  goes.

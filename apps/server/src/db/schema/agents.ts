@@ -2,20 +2,23 @@ import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 
 /**
- * Credentials of connected AI apps, stored as SHA-256 hashes: the access
- * and refresh tokens an app gets when its person connects it (OAuth).
+ * Credentials of AI apps and bots, stored as SHA-256 hashes: the access and
+ * refresh tokens an app gets when its person connects it (OAuth), and the
+ * service tokens admins create for bots (knowledge API).
  */
 export const credentials = pgTable(
   "credentials",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** oauth_access or oauth_refresh. */
+    /** oauth_access, oauth_refresh or service. */
     kind: text("kind").notNull(),
     name: text("name").notNull(),
     tokenHash: text("token_hash").notNull().unique(),
     prefix: text("prefix").notNull(),
-    /** The person the token acts for. */
+    /** The person the token acts for; null for service tokens, which act for no one. */
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** The admin who created a service token. */
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     grantId: uuid("grant_id"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),

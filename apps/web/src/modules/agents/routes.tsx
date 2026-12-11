@@ -2,8 +2,10 @@ import { createRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { meQuery } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
+import { appRoute, requireRole } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
 import { ConsentPage } from "./consent-page";
+import { ServiceTokensPage } from "./service-tokens-page";
 
 /** The consent screen of AI apps, outside the frame; signed-in people only. */
 export const consentRoute = createRoute({
@@ -24,4 +26,12 @@ export const consentRoute = createRoute({
     const { request } = consentRoute.useSearch();
     return <ConsentPage key={request} requestId={request} />;
   },
+});
+
+/** Administration → Service tokens. */
+export const serviceTokensRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/admin/service-tokens",
+  beforeLoad: requireRole("admin"),
+  component: ServiceTokensPage,
 });

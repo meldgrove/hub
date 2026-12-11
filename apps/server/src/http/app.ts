@@ -19,6 +19,7 @@ import { errorReportingSources, tracingMiddleware } from "../error-reporting";
 import { moduleGate } from "./module-gate";
 import { oauthRoutes } from "../agents/oauth/routes";
 import { mcpRoutes } from "../agents/mcp/routes";
+import { knowledgeApiRoutes } from "../agents/knowledge-api";
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -135,6 +136,10 @@ export function createApp() {
       return c.json({ error: "invalid_request", error_description: error.message }, 400);
     }
   });
+
+  // Bots search with a service token: server to server, no cookies, so
+  // before the same-origin API (its routes end the request here).
+  app.route("/api/v1/knowledge", knowledgeApiRoutes());
 
   const api = new Hono<AppEnv>();
   api.use("*", sameOrigin, jsonLimit, authenticate, moduleGate(MODULES, "/api/v1"));

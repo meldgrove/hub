@@ -1,15 +1,25 @@
 import { Hono } from "hono";
-import { oauthDecisionSchema, type ConnectedAppList, type OauthDecisionResult } from "@hub/shared/api/agents";
+import {
+  oauthDecisionSchema,
+  serviceTokenCreateSchema,
+  type ConnectedAppList,
+  type OauthDecisionResult,
+  type ServiceTokenCreated,
+  type ServiceTokenList,
+} from "@hub/shared/api/agents";
 import { connectedApps, disconnectApp } from "../agents/apps";
 import { decideRequest, describeRequest, mcpUrl } from "../agents/oauth/flow";
+import { createServiceToken, listServiceTokens, revokeServiceToken } from "../agents/service-tokens";
+import { config } from "../config";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
-import { idParam, jsonBody, requireUser } from "../http/middleware";
+import { idParam, jsonBody, requireAdmin, requireUser } from "../http/middleware";
 
 /**
- * AI apps (core): the consent screen of an app's sign-in, and the apps a
- * person connected (My settings). Signed-in people in the web app only;
- * apps themselves use /oauth and /mcp (`agents/`).
+ * AI apps and bots (core): the consent screen of an app's sign-in, the apps
+ * a person connected (My settings), and the service tokens of bots
+ * (Administration). Signed-in people in the web app only; apps and bots
+ * themselves use /oauth, /mcp and /api/v1/knowledge (`agents/`).
  */
 const router = new Hono<AppEnv>();
 
@@ -36,6 +46,29 @@ router.get("/agents/apps", async (c) => {
 router.delete("/agents/apps/:id", async (c) => {
   const principal = requireUser(c);
   await disconnectApp(getDb(), principal.id, idParam(c));
+  return c.body(null, 204);
+});
+
+router.get("/agents/service-tokens", async (c) => {
+  requireAdmin(c);
+  const body: ServiceTokenList = {
+    items: await listServiceTokens(getDb()),
+    searchUrl: `${config().APP_URL}/api/v1/knowledge/search`,
+  };
+  return c.json(body);
+});
+
+/** A new token for a bot; the answer holds its secret, the only time it is shown. */
+router.post("/agents/service-tokens", async (c) => {
+  const actor = requireAdmin(c);
+  const input = await jsonBody(c, serviceTokenCreateSchema);
+  const body: ServiceTokenCreated = await createServiceToken(getDb(), actor, input);
+  return c.json(body, 201);
+});
+
+router.delete("/agents/service-tokens/:id", async (c) => {
+  const actor = requireAdmin(c);
+  await revokeServiceToken(getDb(), actor, idParam(c));
   return c.body(null, 204);
 });
 

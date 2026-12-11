@@ -2,12 +2,12 @@ import { z } from "zod";
 import { and, asc, ilike, isNotNull, or } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { documentIdSchema, HIGHLIGHT_END, HIGHLIGHT_START } from "@hub/shared/api/search";
+import { documentIdSchema } from "@hub/shared/api/search";
 import { config } from "../../config";
 import { getDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { teamsOf } from "../../directory/teams";
-import { getDocument, searchKnowledge } from "../../knowledge/search";
+import { documentText, getDocument, searchKnowledge, withoutHighlights } from "../../knowledge/search";
 import type { AgentPrincipal } from "../principal";
 
 /**
@@ -35,7 +35,6 @@ function failure(message: string): CallToolResult {
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 
-const plain = (text: string) => text.replaceAll(HIGHLIGHT_START, "").replaceAll(HIGHLIGHT_END, "");
 const urlOf = (path: string) => `${config().APP_URL}${path}`;
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
 
@@ -66,7 +65,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
           id: hit.id,
           title: hit.title,
           url: urlOf(hit.path),
-          text: plain(hit.snippet),
+          text: withoutHighlights(hit.snippet),
           source: hit.source,
           type: hit.type,
           ref: hit.ref,
@@ -93,7 +92,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
       return ok({
         id: document.id,
         title: document.title,
-        text: [document.summary, document.body].filter((part) => part.trim()).join("\n\n"),
+        text: documentText(document),
         url: urlOf(document.path),
         metadata: {
           source: document.source,
