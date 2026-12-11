@@ -225,7 +225,7 @@ const schema = z
   });
 
 /** The web address of a GitHub API: github.com for api.github.com, the server for Enterprise Server's /api/v3. */
-function githubWebUrl(apiUrl: string): string {
+export function githubWebUrl(apiUrl: string): string {
   const url = new URL(apiUrl);
   if (url.hostname === "api.github.com") return "https://github.com";
   return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/api\/v3$/, "")}`;

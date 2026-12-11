@@ -9,6 +9,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GitSource } from "@hub/shared/api/handbook/git";
 import type { AdminSpace, AdminSpaceList } from "@hub/shared/api/handbook/spaces";
 import type { Me, PeopleList } from "@hub/shared/api/users";
 import { renderWithProviders } from "@/test-utils";
@@ -49,12 +50,42 @@ function space(overrides: Partial<AdminSpace>): AdminSpace {
     name: "IT",
     description: "",
     archived: false,
+    source: "pages",
     access: "everyone",
     teams: [],
     owners: [],
+    git: null,
     updatedAt: "2026-11-17T10:00:00.000Z",
     ...overrides,
   };
+}
+
+function gitSource(overrides: Partial<GitSource> = {}): GitSource {
+  return {
+    repository: "example-org/it-docs",
+    url: "https://github.com/example-org/it-docs",
+    directory: "docs",
+    include: [{ key: "visibility", values: ["public", "staff"] }],
+    exclude: [],
+    commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+    syncRequestedAt: null,
+    checkedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+    syncedAt: "2026-12-11T08:00:00.000Z",
+    error: null,
+    skipped: [],
+    ...overrides,
+  };
+}
+
+function gitSpace(overrides: Partial<AdminSpace> = {}): AdminSpace {
+  return space({
+    id: "0b5a3e5e-3c1f-4d8e-9f3a-000000000004",
+    slug: "it-docs",
+    name: "IT docs",
+    source: "git",
+    git: gitSource(),
+    ...overrides,
+  });
 }
 
 type Reply = { status?: number; body?: unknown };
@@ -274,6 +305,209 @@ describe("AdminSpacesPage", () => {
     ]);
     expect(sent(fetch, "DELETE")).toEqual([
       { url: `/api/v1/handbook/spaces/it/members/${kim.id}`, body: undefined },
+    ]);
+  });
+
+  it("creates a space from a GitHub repository with filters", async () => {
+    const fetch = routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": { body: { items: [], teams: [] } },
+      "GET /api/v1/people": { body: people },
+      "POST /api/v1/handbook/spaces": { body: gitSpace() },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole("button", { name: "New space" }))[0]!);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /^Written in the Hub/ })).toBeChecked();
+    await user.type(within(dialog).getByLabelText("Name"), "IT docs");
+    await user.click(within(dialog).getByRole("radio", { name: /^A GitHub repository/ }));
+    // Pages come from the repository: no template.
+    expect(within(dialog).queryByRole("radio", { name: /^Blank/ })).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/matches an include rule \(or there are none\) and no exclude rule/),
+    ).toBeVisible();
+
+    await user.type(within(dialog).getByLabelText("Repository"), "example-org/it-docs");
+    await user.type(within(dialog).getByLabelText("Folder (optional)"), "docs");
+    await user.click(within(dialog).getByRole("button", { name: "Include: Add rule" }));
+    await user.type(within(dialog).getByLabelText("Include 1: Key"), "visibility");
+    await user.type(within(dialog).getByLabelText("Include 1: Values, separated by commas"), "public, staff");
+    await user.click(within(dialog).getByRole("button", { name: "Exclude: Add rule" }));
+    await user.click(within(dialog).getByRole("button", { name: "Exclude: Add rule" }));
+    await user.type(within(dialog).getByLabelText("Exclude 1: Key"), "agent.can_answer");
+    await user.type(within(dialog).getByLabelText("Exclude 1: Values, separated by commas"), "false");
+    // An empty row is no rule.
+    expect(within(dialog).getByLabelText("Exclude 2: Key")).toHaveValue("");
+
+    await user.click(within(dialog).getByRole("button", { name: "Create space" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent(fetch, "POST")).toEqual([
+      {
+        url: "/api/v1/handbook/spaces",
+        body: {
+          name: "IT docs",
+          slug: "it-docs",
+          description: "",
+          access: "everyone",
+          teamIds: [],
+          ownerIds: [],
+          git: {
+            repository: "example-org/it-docs",
+            directory: "docs",
+            include: [{ key: "visibility", values: ["public", "staff"] }],
+            exclude: [{ key: "agent.can_answer", values: ["false"] }],
+          },
+        },
+      },
+    ]);
+  });
+
+  it("shows the server's answer at the rule it refused", async () => {
+    routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": { body: { items: [], teams: [] } },
+      "GET /api/v1/people": { body: people },
+      "POST /api/v1/handbook/spaces": {
+        status: 422,
+        body: {
+          error: {
+            code: "validation_error",
+            message: "Check the highlighted fields",
+            fields: { "git.include.0.values": "Add at least one value" },
+          },
+        },
+      },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole("button", { name: "New space" }))[0]!);
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), "IT docs");
+    await user.click(within(dialog).getByRole("radio", { name: /^A GitHub repository/ }));
+    await user.type(within(dialog).getByLabelText("Repository"), "example-org/it-docs");
+    // The first row stays empty, so the refused rule is the second row.
+    await user.click(within(dialog).getByRole("button", { name: "Include: Add rule" }));
+    await user.click(within(dialog).getByRole("button", { name: "Include: Add rule" }));
+    await user.type(within(dialog).getByLabelText("Include 2: Key"), "visibility");
+    await user.click(within(dialog).getByRole("button", { name: "Create space" }));
+    expect(await within(dialog).findByText("Add at least one value")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Include 2: Values, separated by commas")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(within(dialog).getByLabelText("Include 1: Values, separated by commas")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+  });
+
+  it("shows the repository and sync of spaces from GitHub, or why the sync failed", async () => {
+    routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": {
+        body: {
+          items: [
+            gitSpace(),
+            gitSpace({
+              id: "0b5a3e5e-3c1f-4d8e-9f3a-000000000005",
+              slug: "secret-docs",
+              name: "Secret docs",
+              git: gitSource({
+                repository: "example-org/secret",
+                url: "https://github.example.org/example-org/secret",
+                directory: "",
+                error: "The GitHub App has no access to example-org/secret",
+              }),
+            }),
+            gitSpace({
+              id: "0b5a3e5e-3c1f-4d8e-9f3a-000000000006",
+              slug: "new-docs",
+              name: "New docs",
+              git: gitSource({ commit: null, checkedAt: null, syncRequestedAt: "2026-12-11T09:59:00.000Z" }),
+            }),
+          ],
+          teams: [],
+        },
+      },
+    });
+    renderPage();
+    const docs = (await screen.findByRole("link", { name: "IT docs" })).closest("li")!;
+    expect(within(docs).getByRole("link", { name: "example-org/it-docs" })).toHaveAttribute(
+      "href",
+      "https://github.com/example-org/it-docs",
+    );
+    expect(within(docs).getByText("Folder docs", { exact: false })).toBeInTheDocument();
+    expect(within(docs).getByText(/^Last sync /)).toBeInTheDocument();
+    expect(within(docs).getByText("commit 1a2b3c4")).toBeInTheDocument();
+    expect(within(docs).getByRole("button", { name: "Sync now" })).toBeInTheDocument();
+    expect(within(docs).getByRole("button", { name: "Repository" })).toBeInTheDocument();
+
+    // GitHub Enterprise: the server says where the repository is.
+    const secret = screen.getByRole("link", { name: "Secret docs" }).closest("li")!;
+    expect(within(secret).getByRole("link", { name: "example-org/secret" })).toHaveAttribute(
+      "href",
+      "https://github.example.org/example-org/secret",
+    );
+    expect(
+      within(secret).getByText("The last sync failed: The GitHub App has no access to example-org/secret"),
+    ).toBeInTheDocument();
+    expect(within(secret).getByText(/^Last try /)).toBeInTheDocument();
+    expect(within(secret).queryByText(/^Last sync /)).not.toBeInTheDocument();
+
+    const fresh = screen.getByRole("link", { name: "New docs" }).closest("li")!;
+    expect(within(fresh).getByText("The first sync brings the pages within a minute.")).toBeInTheDocument();
+
+    // Spaces written in the Hub have no repository.
+    expect(screen.getAllByRole("button", { name: "Repository" })).toHaveLength(3);
+  });
+
+  it("asks for a sync now", async () => {
+    const fetch = routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": { body: { items: [gitSpace()], teams: [] } },
+      "POST /api/v1/handbook/spaces/it-docs/git/sync": {
+        status: 202,
+        body: gitSource({ syncRequestedAt: "2026-12-11T10:00:00.000Z" }),
+      },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(sent(fetch, "POST")).toEqual([{ url: "/api/v1/handbook/spaces/it-docs/git/sync", body: {} }]),
+    );
+    // The list loads again to show the sync that is due.
+    await waitFor(() =>
+      expect(
+        sent(fetch, "GET").filter(({ url }) => url.startsWith("/api/v1/handbook/admin/spaces")),
+      ).toHaveLength(2),
+    );
+  });
+
+  it("changes the repository, folder and filters of a space from GitHub", async () => {
+    const fetch = routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": { body: { items: [gitSpace()], teams: [] } },
+      "PUT /api/v1/handbook/spaces/it-docs/git": { body: gitSpace() },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Repository" }));
+    const dialog = await screen.findByRole("dialog", { name: "Repository of “IT docs”" });
+    expect(within(dialog).getByLabelText("Repository")).toHaveValue("example-org/it-docs");
+    expect(within(dialog).getByLabelText("Include 1: Values, separated by commas")).toHaveValue(
+      "public, staff",
+    );
+    await user.clear(within(dialog).getByLabelText("Folder (optional)"));
+    await user.click(within(dialog).getByRole("button", { name: "Include: Remove rule 1" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent(fetch, "PUT")).toEqual([
+      {
+        url: "/api/v1/handbook/spaces/it-docs/git",
+        body: { repository: "example-org/it-docs", directory: "", include: [], exclude: [] },
+      },
     ]);
   });
 

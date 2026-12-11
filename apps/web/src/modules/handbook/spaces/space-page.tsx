@@ -25,14 +25,21 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/components/dropdown-menu";
 import { ApiError, apiUrl } from "../api";
+import { syncPoll } from "../git/api";
+import { GitSourceNotice, useFollowSync } from "../git/git-notice";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 
 /** The start page of a space: its pages as a tree and recent changes. */
 export function SpacePage({ space: slug }: { space: string }) {
   const t = useT(messages);
-  const space = useQuery(spaceQuery(slug));
+  // A space from GitHub waiting for a sync asks again, and its pages follow once they changed.
+  const space = useQuery({
+    ...spaceQuery(slug),
+    refetchInterval: (query) => syncPoll(query.state.data?.git, query.state.data?.archived),
+  });
   const tree = useQuery(treeQuery(slug));
+  useFollowSync(slug, space.data?.git);
 
   if (!space.data) {
     const missing = space.error instanceof ApiError && space.error.status === 404;
@@ -127,6 +134,7 @@ export function SpacePage({ space: slug }: { space: string }) {
           <AlertDescription>{t("archived")}</AlertDescription>
         </Alert>
       ) : null}
+      {data.git ? <GitSourceNotice slug={slug} source={data.git} manage={abilities.manage} /> : null}
       {data.myRole ? (
         <p className="text-muted-foreground -mt-3 text-sm">
           {t("yourRole", { role: data.myRole === "owner" ? t("owner") : t("editor") })}
@@ -163,7 +171,17 @@ export function SpacePage({ space: slug }: { space: string }) {
           ) : pages.length === 0 ? (
             <EmptyState
               title={t("noPages")}
-              description={abilities.editLive ? t("noPagesEditor") : t("noPagesReader")}
+              description={
+                data.git
+                  ? data.git.commit
+                    ? t("noPagesGit")
+                    : t("noPagesGitFirst")
+                  : abilities.editLive
+                    ? t("noPagesEditor")
+                    : abilities.propose
+                      ? t("noPagesReader")
+                      : undefined
+              }
               action={newPage}
             />
           ) : (

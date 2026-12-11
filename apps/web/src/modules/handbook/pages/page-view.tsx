@@ -47,6 +47,7 @@ import { useFormatter } from "@/lib/format";
 import { cn } from "@/ui/lib/utils";
 import { initials, saveTextFile } from "../util";
 import { useT } from "@/i18n";
+import { GitSourceNotice } from "../git/git-notice";
 import { messages } from "./messages";
 import { MoveDialog } from "./move-dialog";
 
@@ -158,12 +159,18 @@ function Notice(props: { icon: ReactNode; tone?: "warning"; children: ReactNode 
   );
 }
 
-function Notices({ page }: { page: Page }) {
+function Notices({ page, space }: { page: Page; space: Space | undefined }) {
   const t = useT(messages);
   const format = useFormatter();
   const replacedBy = typeof page.properties.replaced_by === "string" ? page.properties.replaced_by : null;
   const replacement = replacedBy ? resolveLink(replacedBy, { space: page.space, path: page.path }) : null;
   const notices: ReactNode[] = [];
+  // A space from GitHub: its pages change there.
+  if (space?.git && space.slug === page.space) {
+    notices.push(
+      <GitSourceNotice key="git" slug={page.space} source={space.git} manage={page.abilities.manage} />,
+    );
+  }
   if (page.status === "deprecated") {
     notices.push(
       <Notice key="deprecated" icon={<TriangleAlert />} tone="warning">
@@ -452,7 +459,9 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
     reviewed ? t("reviewedOn", { date: format.date(reviewed) }) : null,
     page.updatedBy
       ? t("updatedBy", { time: format.relative(page.updatedAt), name: page.updatedBy.name })
-      : t("updatedOn", { time: format.relative(page.updatedAt) }),
+      : abilities.readOnly
+        ? t("updatedFromGitHub", { time: format.relative(page.updatedAt) })
+        : t("updatedOn", { time: format.relative(page.updatedAt) }),
   ].filter(Boolean);
 
   return (
@@ -460,7 +469,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
       <div className="mx-auto grid w-full max-w-[90rem] px-5 pt-8 pb-24 sm:px-8 sm:pt-12 @6xl:grid-cols-[minmax(0,1fr)_42.5rem_minmax(0,1fr)] @6xl:gap-x-12">
         <div className="hidden @6xl:block" />
         <article ref={article} className="mx-auto w-full max-w-[42.5rem] min-w-0">
-          <Notices page={page} />
+          <Notices page={page} space={space} />
           <Breadcrumbs page={page} />
           {typeLabel || page.status !== "active" ? (
             <p className="text-muted-foreground mt-6 flex items-center gap-2 text-xs font-semibold tracking-[0.09em] uppercase">
@@ -562,7 +571,14 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="rounded-full" aria-label={t("more")}>
+                  {/* Without changes to offer (a space from GitHub, an archived one), the menu only has
+                      the Markdown file, which wide screens show beside it. */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={cn("rounded-full", !abilities.editLive && !abilities.propose && "sm:hidden")}
+                    aria-label={t("more")}
+                  >
                     <MoreHorizontal />
                   </Button>
                 </DropdownMenuTrigger>

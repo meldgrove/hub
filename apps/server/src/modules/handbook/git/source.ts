@@ -1,5 +1,6 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import type { GitRule, GitSettings, GitSource } from "@hub/shared/api/handbook/git";
+import { config, githubWebUrl } from "../../../config";
 import type { Db, DbOrTx } from "../../../db/client";
 import { audit } from "../../../core/audit";
 import { validationError } from "../../../http/errors";
@@ -22,6 +23,7 @@ const iso = (value: Date | null) => (value ? value.toISOString() : null);
 export function gitSourceView(row: GitSourceRow, manager: boolean): GitSource {
   return {
     repository: row.repository,
+    url: `${config().github?.webUrl ?? githubWebUrl(config().GITHUB_API_URL)}/${row.repository}`,
     directory: row.directory,
     include: row.include,
     exclude: row.exclude,

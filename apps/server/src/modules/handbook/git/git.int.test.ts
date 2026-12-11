@@ -252,7 +252,13 @@ describe("spaces from GitHub", () => {
     expect(created).toMatchObject({
       slug: "it",
       source: "git",
-      git: { repository: REPOSITORY, directory: "docs", commit: null, syncedAt: null },
+      git: {
+        repository: REPOSITORY,
+        url: `${WEB}/${REPOSITORY}`,
+        directory: "docs",
+        commit: null,
+        syncedAt: null,
+      },
     });
     expect(created.git.syncRequestedAt).not.toBeNull();
     // No starter pages: everything comes from the repository.

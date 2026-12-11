@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FolderClosed, GitPullRequestArrow, Plus, Tags } from "lucide-react";
+import { FolderClosed, FolderGit2, GitPullRequestArrow, Plus, Tags } from "lucide-react";
 import { hasRole } from "@hub/shared/roles";
 import type { ChangeSetSummary } from "@hub/shared/api/handbook/changes";
 import { Page as PageLayout, PageHeader } from "@/ui/components/page";
@@ -51,9 +51,11 @@ export function HomePage() {
   const spaces = useQuery(spacesQuery);
   const inReview = useQuery(changeSetListQuery({ status: "in_review" }));
   const mine = useQuery(changeSetListQuery({ mine: true }));
-  // Owners and editors review the change sets of their spaces (not archived ones).
+  // Owners and editors review the change sets of their spaces (not archived ones or those from GitHub).
   const editable = new Set(
-    (spaces.data?.items ?? []).filter((space) => space.myRole && !space.archived).map((space) => space.slug),
+    (spaces.data?.items ?? [])
+      .filter((space) => space.myRole && !space.archived && space.source === "pages")
+      .map((space) => space.slug),
   );
   const waiting = (inReview.data?.items ?? []).filter((item) => editable.has(item.space.slug));
 
@@ -118,6 +120,12 @@ export function HomePage() {
                             </Badge>
                           ) : null}
                           {space.archived ? <Badge variant="outline">{t("archived")}</Badge> : null}
+                          {space.source === "git" ? (
+                            <Badge variant="outline">
+                              <FolderGit2 aria-hidden />
+                              {t("fromGitHub")}
+                            </Badge>
+                          ) : null}
                         </CardTitle>
                         {space.description ? (
                           <CardDescription className="line-clamp-3">{space.description}</CardDescription>

@@ -74,6 +74,8 @@ export type GitSkipped = z.infer<typeof gitSkippedSchema>;
 /** A space's repository and the state of its sync. */
 export const gitSourceSchema = z.object({
   repository: z.string(),
+  /** Where people open the repository: on github.com, or on the GitHub Enterprise Server. */
+  url: z.string(),
   directory: z.string(),
   include: z.array(gitRuleSchema),
   exclude: z.array(gitRuleSchema),

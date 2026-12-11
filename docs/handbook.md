@@ -169,7 +169,8 @@ the current lines
 
 Admins create spaces under **Administration → Handbook spaces**: a name,
 the short name for the address, who reads it (everyone, or chosen teams),
-its owners and a **template**, what the space starts with. Every template
+its owners and a **template**, what the space starts with (or a GitHub
+repository instead: [Spaces from GitHub](#spaces-from-github)). Every template
 has the four default page types; the others add their own page types,
 properties and top-level pages for the main sections:
 
@@ -202,6 +203,9 @@ In the space's **Settings** (owners):
   that the space doesn't have yet. What the space has stays as it is; pages
   come only with new spaces.
 
+A space from GitHub shows its repository, folder, filters and last sync
+there instead of properties, page types and templates.
+
 ## Images and files
 
 Images and attachments are uploaded into a space (at most `MAX_UPLOAD_MB`,
@@ -227,6 +231,23 @@ keeps next to its code. The Hub shows the Markdown files of the
 repository's default branch as pages and keeps them in search; people change
 them in the repository (with pull requests, in their editor, with their AI
 tools), and the Hub follows within a minute of each push.
+
+**Creating one.** In **Administration → Handbook spaces**, **New space**,
+choose **A GitHub repository** under "Where the pages come from": the
+repository (`owner/name`), a folder (empty for the whole repository) and
+the filters, rows of a frontmatter key and its values separated by commas
+(at most 20 rules to include and 20 to exclude). Access and owners work as
+for every space. The list shows each space's repository, its last sync and
+commit, or why the last sync failed; **Sync now** asks for a sync, and
+**Repository** changes the repository, folder and filters.
+
+**What readers see.** The space and each of its pages say "This space
+comes from GitHub: owner/name. Change its pages there.", with a link to the
+repository on GitHub (or GitHub Enterprise Server) and the last sync. There
+is no **Edit**, **Suggest an edit**, **New page**, move, delete or restore:
+the history shows each change as made by GitHub, with its commit. Owners
+and admins also see a failed sync and the files that could not be pages,
+and **Sync now**, on the space and in its **Settings**.
 
 **Which files.** The Markdown files (`.md`, `.markdown`) below the space's
 **directory** (the whole repository when it is empty); hidden files and
@@ -279,7 +300,8 @@ types of its own. Only admins change its repository, directory and rules
 (the next sync then reads everything again).
 
 **Keeping up.** A push to the default branch asks for a sync, and the
-worker runs it within a minute; the space's owners can ask for one too.
+worker runs it within a minute; the space's owners and admins can ask for
+one too (**Sync now**).
 Every space is also checked once a day, so a lost delivery delays a change
 by a day at most. A sync downloads only the files that changed; the same
 commit again changes nothing. Each change is a revision by GitHub
@@ -304,10 +326,10 @@ next push or the daily check tries again.
 4. Set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`
    (`GITHUB_API_URL` for GitHub Enterprise Server) and restart
    ([Configuration](configuration.md#handbook)).
-5. An admin creates the space with the repository (`owner/name`), its
-   directory and rules: `POST /api/v1/handbook/spaces` with `git`. The
-   first sync runs within a minute. `PUT /api/v1/handbook/spaces/<space>/git`
-   changes them later.
+5. An admin creates the space in **Administration → Handbook spaces**
+   ([Creating one](#spaces-from-github)). The first sync runs within a
+   minute. Through the API: `POST /api/v1/handbook/spaces` with `git`, and
+   `PUT /api/v1/handbook/spaces/<space>/git` to change it later.
 
 The webhook checks the signature (`X-Hub-Signature-256`) and answers 401
 without a valid one, 200 for pings and pushes to a default branch, and 202

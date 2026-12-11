@@ -402,7 +402,9 @@ lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
 of the main bundle; its editors take the whole window (the module's
 `rootRoutes`, outside the frame), and old `/s/<space>/<path>` links
 redirect. A page adds steps below its sidebar entry to the breadcrumbs
-with `usePageCrumbs` (`app/page-crumbs.ts`).
+with `usePageCrumbs` (`app/page-crumbs.ts`). Every action that changes
+pages follows the space's `abilities`, so a space from GitHub offers none;
+its repository, sync and filters are in `modules/handbook/git/`.
 The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
 allows: each entry and proposal comes with the viewer's permissions, and the
 forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the

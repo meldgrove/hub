@@ -115,6 +115,8 @@ export const spaceCreateSchema = z
     path: ["teamIds"],
   });
 export type SpaceCreate = z.infer<typeof spaceCreateSchema>;
+/** What a client sends; fields with defaults may be left out (a space from GitHub has no template). */
+export type SpaceCreateInput = z.input<typeof spaceCreateSchema>;
 
 export const spaceUpdateSchema = z.object({
   name: z.string().trim().min(1, "Add a name").max(80).optional(),

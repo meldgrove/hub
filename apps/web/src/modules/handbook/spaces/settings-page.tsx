@@ -14,12 +14,21 @@ import { useT } from "@/i18n";
 import { AccessCard, MembersCard } from "./members-card";
 import { messages } from "./messages";
 import { GeneralCard, PageTypesCard, PropertiesCard, TemplateCard } from "./schema-cards";
+import { GitSourceCard } from "../git/git-card";
+import { syncPoll } from "../git/api";
 
-/** Settings of a space (owners): name, who reads it, editors, properties, page types; admins archive. */
+/**
+ * Settings of a space (owners): name, who reads it, editors, properties,
+ * page types; admins archive. A space from GitHub has no properties or page
+ * types of its own: its card shows the repository and the sync instead.
+ */
 export function SettingsPage({ space: slug }: { space: string }) {
   const t = useT(messages);
   const queryClient = useQueryClient();
-  const space = useQuery(spaceQuery(slug));
+  const space = useQuery({
+    ...spaceQuery(slug),
+    refetchInterval: (query) => syncPoll(query.state.data?.git, query.state.data?.archived),
+  });
   const [archiving, setArchiving] = useState(false);
   const [unsaved, setUnsaved] = useState({ properties: false, pageTypes: false });
   const onUnsavedProperties = useCallback(
@@ -85,19 +94,24 @@ export function SettingsPage({ space: slug }: { space: string }) {
       {/* Each card starts over only when what it edits was saved (by it or anyone else), not
           when something else of the space changes: `updatedAt` also moves with every page edit. */}
       <GeneralCard key={`general:${JSON.stringify([data.name, data.description])}`} space={data} />
+      {data.git ? <GitSourceCard space={data} /> : null}
       <AccessCard space={data} />
       <MembersCard space={data} />
-      <PropertiesCard
-        key={`properties:${JSON.stringify(data.properties)}`}
-        space={data}
-        onUnsaved={onUnsavedProperties}
-      />
-      <PageTypesCard
-        key={`types:${JSON.stringify(data.pageTypes)}`}
-        space={data}
-        onUnsaved={onUnsavedPageTypes}
-      />
-      <TemplateCard space={data} unsaved={unsaved} />
+      {data.source === "pages" ? (
+        <>
+          <PropertiesCard
+            key={`properties:${JSON.stringify(data.properties)}`}
+            space={data}
+            onUnsaved={onUnsavedProperties}
+          />
+          <PageTypesCard
+            key={`types:${JSON.stringify(data.pageTypes)}`}
+            space={data}
+            onUnsaved={onUnsavedPageTypes}
+          />
+          <TemplateCard space={data} unsaved={unsaved} />
+        </>
+      ) : null}
       {data.abilities.manageOwners ? (
         <Card>
           <CardHeader>

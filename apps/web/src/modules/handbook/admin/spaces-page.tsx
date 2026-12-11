@@ -1,9 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, Library, Plus, Settings, Users, UserRoundCog } from "lucide-react";
-import type { AdminSpace, SpaceTeam } from "@hub/shared/api/handbook/spaces";
-import type { SpaceAccess } from "@hub/shared/handbook/roles";
+import {
+  Archive,
+  ArchiveRestore,
+  FolderGit2,
+  Library,
+  Plus,
+  Settings,
+  Users,
+  UserRoundCog,
+} from "lucide-react";
+import type { AdminSpace, SpaceCreateInput, SpaceTeam } from "@hub/shared/api/handbook/spaces";
+import type { SpaceAccess, SpaceSource } from "@hub/shared/handbook/roles";
 import { MAX_SPACE_SLUG_LENGTH, pageUrl, slugify } from "@hub/shared/handbook/paths";
 import {
   SPACE_TEMPLATE_KEYS,
@@ -45,6 +54,11 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "../api";
 import { PeoplePicker } from "../spaces/people-picker";
+import { useSetGitSettings } from "../git/api";
+import { GitSettingsFields } from "../git/git-fields";
+import { RepositoryLink, SyncNowButton, SyncStatus } from "../git/git-notice";
+import { messages as gitMessages } from "../git/messages";
+import { emptyGitForm, gitFormOf, gitSettingsOf, type GitForm } from "../git/rules";
 import { useAdminSpaces, useArchiveSpace, useCreateSpace, useSetAccess, useSetOwners } from "./api";
 import { messages } from "./messages";
 
@@ -117,6 +131,35 @@ function AccessFields(props: {
   );
 }
 
+/** Where a new space's pages come from: written in the Hub, or a GitHub repository. */
+function SourcePicker(props: { value: SpaceSource; onChange: (value: SpaceSource) => void }) {
+  const tg = useT(gitMessages);
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{tg("source")}</FieldLegend>
+      <RadioGroup
+        value={props.value}
+        onValueChange={(value) => props.onChange(value as SpaceSource)}
+        className="grid-cols-1 gap-2 sm:grid-cols-2"
+      >
+        {(["pages", "git"] as const).map((value) => (
+          <FieldLabel key={value} htmlFor={`source-${value}`} className="[&>*]:data-[slot=field]:p-3">
+            <Field orientation="horizontal">
+              <RadioGroupItem value={value} id={`source-${value}`} />
+              <FieldContent>
+                <FieldTitle>{value === "pages" ? tg("sourcePages") : tg("sourceGit")}</FieldTitle>
+                <FieldDescription className="text-xs">
+                  {value === "pages" ? tg("sourcePagesHint") : tg("sourceGitHint")}
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+    </FieldSet>
+  );
+}
+
 function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
   const t = useT(messages);
   const tc = useT(common);
@@ -126,6 +169,8 @@ function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [template, setTemplate] = useState<SpaceTemplateKey>("blank");
+  const [source, setSource] = useState<SpaceSource>("pages");
+  const [git, setGit] = useState<GitForm>(emptyGitForm);
   const [access, setAccess] = useState<{ access: SpaceAccess; teamIds: string[] }>({
     access: "everyone",
     teamIds: [],
@@ -134,23 +179,23 @@ function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
   const { fields, general } = problemsOf(create.error);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate(
-      {
-        name: name.trim(),
-        slug: slug.trim(),
-        description: description.trim(),
-        template,
-        access: access.access,
-        teamIds: access.access === "teams" ? access.teamIds : [],
-        ownerIds,
+    const space = {
+      name: name.trim(),
+      slug: slug.trim(),
+      description: description.trim(),
+      access: access.access,
+      teamIds: access.access === "teams" ? access.teamIds : [],
+      ownerIds,
+    };
+    // A space from GitHub has no template: its pages come from the repository.
+    const input: SpaceCreateInput =
+      source === "git" ? { ...space, git: gitSettingsOf(git) } : { ...space, template };
+    create.mutate(input, {
+      onSuccess: () => {
+        toast.success(t("created"));
+        props.onClose();
       },
-      {
-        onSuccess: () => {
-          toast.success(t("created"));
-          props.onClose();
-        },
-      },
-    );
+    });
   };
   return (
     <Dialog open onOpenChange={(open) => !open && !create.isPending && props.onClose()}>
@@ -204,6 +249,10 @@ function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
             <FieldDescription>{t("spaceDescriptionHint")}</FieldDescription>
             {fields.description ? <FieldError>{fields.description}</FieldError> : null}
           </Field>
+          <SourcePicker value={source} onChange={setSource} />
+          {source === "git" ? (
+            <GitSettingsFields value={git} onChange={setGit} errors={fields} prefix="git." />
+          ) : null}
           <AccessFields
             access={access.access}
             teamIds={access.teamIds}
@@ -217,7 +266,9 @@ function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
             <FieldDescription>{t("ownersHint")}</FieldDescription>
             {fields.ownerIds ? <FieldError>{fields.ownerIds}</FieldError> : null}
           </Field>
-          <TemplatePicker value={template} onChange={setTemplate} error={fields.template} />
+          {source === "pages" ? (
+            <TemplatePicker value={template} onChange={setTemplate} error={fields.template} />
+          ) : null}
           {general ? (
             <Alert variant="destructive">
               <AlertDescription>{errorMessage(general)}</AlertDescription>
@@ -227,7 +278,15 @@ function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
             <Button type="button" variant="outline" disabled={create.isPending} onClick={props.onClose}>
               {tc("cancel")}
             </Button>
-            <Button type="submit" disabled={create.isPending || !name.trim() || !slug.trim()}>
+            <Button
+              type="submit"
+              disabled={
+                create.isPending ||
+                !name.trim() ||
+                !slug.trim() ||
+                (source === "git" && !git.repository.trim())
+              }
+            >
               {create.isPending ? <Spinner /> : null}
               {t("create")}
             </Button>
@@ -343,6 +402,56 @@ function AccessDialog(props: { space: AdminSpace; teams: SpaceTeam[]; onClose: (
   );
 }
 
+/** Changes where a space from GitHub comes from: its repository, folder and filters. */
+function RepositoryDialog(props: { space: AdminSpace; onClose: () => void }) {
+  const tg = useT(gitMessages);
+  const tc = useT(common);
+  const save = useSetGitSettings();
+  const [git, setGit] = useState<GitForm>(() =>
+    props.space.git ? gitFormOf(props.space.git) : emptyGitForm(),
+  );
+  const { fields, general } = problemsOf(save.error);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save.mutate(
+      { slug: props.space.slug, settings: gitSettingsOf(git) },
+      {
+        onSuccess: () => {
+          toast.success(tg("repositorySaved"));
+          props.onClose();
+        },
+      },
+    );
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && !save.isPending && props.onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{tg("repositoryTitle", { name: props.space.name })}</DialogTitle>
+            <DialogDescription>{tg("repositoryDescription")}</DialogDescription>
+          </DialogHeader>
+          <GitSettingsFields value={git} onChange={setGit} errors={fields} />
+          {general ? (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage(general)}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={props.onClose}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" disabled={save.isPending || !git.repository.trim()}>
+              {save.isPending ? <Spinner /> : null}
+              {tc("save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Chooses a space's owners. */
 function OwnersDialog(props: { space: AdminSpace; onClose: () => void }) {
   const t = useT(messages);
@@ -399,11 +508,13 @@ type Dialogs =
   | { kind: "create" }
   | { kind: "access"; space: AdminSpace }
   | { kind: "owners"; space: AdminSpace }
+  | { kind: "repository"; space: AdminSpace }
   | { kind: "archive"; space: AdminSpace }
   | null;
 
 function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog: Dialogs) => void }) {
   const t = useT(messages);
+  const tg = useT(gitMessages);
   const archive = useArchiveSpace();
   const { space } = props;
   const archived = space.archived;
@@ -437,8 +548,26 @@ function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog:
             ? t("ownedBy", { names: space.owners.map((owner) => owner.name).join(", ") })
             : t("noOwners")}
         </p>
+        {space.git ? (
+          <div className="flex items-start gap-2 text-xs">
+            <FolderGit2 aria-hidden className="text-muted-foreground mt-px size-3.5 shrink-0" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="break-words">
+                <RepositoryLink source={space.git} />
+                {space.git.directory ? (
+                  <span className="text-muted-foreground">
+                    {" · "}
+                    {tg("folder", { directory: space.git.directory })}
+                  </span>
+                ) : null}
+              </p>
+              <SyncStatus source={space.git} />
+            </div>
+          </div>
+        ) : null}
       </div>
-      <div className="flex flex-wrap gap-2">
+      {/* At most 60% of the row: with many buttons (spaces from GitHub, German) they wrap. */}
+      <div className="flex flex-wrap gap-2 sm:max-w-[60%] sm:justify-end">
         <Button variant="outline" size="sm" onClick={() => props.onDialog({ kind: "access", space })}>
           <Users />
           {t("accessButton")}
@@ -447,6 +576,15 @@ function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog:
           <UserRoundCog />
           {t("ownersButton")}
         </Button>
+        {space.git ? (
+          <>
+            <Button variant="outline" size="sm" onClick={() => props.onDialog({ kind: "repository", space })}>
+              <FolderGit2 />
+              {tg("repositoryButton")}
+            </Button>
+            {!archived ? <SyncNowButton slug={space.slug} /> : null}
+          </>
+        ) : null}
         {props.reads ? (
           <Button variant="outline" size="sm" asChild>
             <Link to="/handbook/$space/-/settings" params={{ space: space.slug }}>
@@ -538,6 +676,9 @@ export function AdminSpacesPage() {
       ) : null}
       {dialog?.kind === "owners" ? (
         <OwnersDialog space={dialog.space} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === "repository" ? (
+        <RepositoryDialog space={dialog.space} onClose={() => setDialog(null)} />
       ) : null}
       <ConfirmDialog
         open={dialog?.kind === "archive"}

@@ -22,6 +22,7 @@ import { Spinner } from "@/ui/components/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { cn } from "@/ui/lib/utils";
 import { useT } from "@/i18n";
+import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
 
 const TOP = "__top";
@@ -48,6 +49,9 @@ export function NewPagePage(props: { space: string; parent?: string; changeSet?:
         <LoadingState />
       </PageLayout>
     );
+  }
+  if (!space.data.abilities.editLive && !space.data.abilities.propose) {
+    return <ReadOnlySpace space={props.space} fromGitHub={space.data.abilities.readOnly} />;
   }
   // Readers can only suggest.
   const target = props.changeSet ?? (space.data.abilities.editLive ? undefined : "new");

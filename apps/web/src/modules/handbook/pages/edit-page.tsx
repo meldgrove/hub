@@ -27,6 +27,7 @@ import { Spinner } from "@/ui/components/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
 import { useT } from "@/i18n";
+import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
 
 export type ChangeSetParam = number | "new" | undefined;
@@ -64,8 +65,11 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
   const spaceSlug = live.data?.space ?? changeSetData.data?.space.slug;
   const space = useQuery({ ...spaceQuery(spaceSlug ?? ""), enabled: Boolean(spaceSlug) });
 
+  // Nobody changes pages of a space from GitHub or an archived one here.
+  const locked = live.data !== undefined && !live.data.abilities.editLive && !live.data.abilities.propose;
   // Readers who open the live editor suggest instead.
-  const mustSuggest = changeSet === undefined && live.data !== undefined && !live.data.abilities.editLive;
+  const mustSuggest =
+    changeSet === undefined && live.data !== undefined && !live.data.abilities.editLive && !locked;
   useEffect(() => {
     if (mustSuggest) {
       void navigate({
@@ -89,6 +93,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
       </PageLayout>
     );
   }
+  if (locked) return <ReadOnlySpace space={live.data.space} fromGitHub={live.data.abilities.readOnly} />;
 
   let init: EditorInit | null = null;
   if (space.data && !mustSuggest) {
