@@ -642,6 +642,15 @@ describe("the projects' tools for AI apps", () => {
     expect(await data(eveToken, "list_tasks", { status: "todo", assignee: "dan@example.org" })).toEqual({
       tasks: [],
     });
+    expect(await data(eveToken, "list_tasks", { assignee: "dan@example.org" })).toEqual({ tasks: [] });
+
+    // Handing an inbox task on: the change is made, and the task leaves the person's view.
+    await data(eveToken, "create_task", { title: "Book the room", assignee: "dan@example.org" });
+    expect(await data(token, "update_task", { task: "T-2", assignee: "eve@example.org" })).toEqual({
+      changed: true,
+      visible: false,
+    });
+    expect(await data(eveToken, "list_tasks")).toMatchObject({ tasks: [{ ref: "T-2" }] });
   });
 
   it("refuse what the person may not do, and stop after the hourly limit", async () => {

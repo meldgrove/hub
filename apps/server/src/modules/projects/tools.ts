@@ -238,7 +238,7 @@ function register(server: McpServer, context: ToolContext) {
             return listTasks(db, id, { status: status ?? "open", assignee: personId ?? undefined });
           }
           const person = personId ?? context.agent.user.id;
-          if (!status || status === "open") return myTasks(db, person);
+          if (!status || status === "open") return myTasks(db, person, context.agent.user.id);
           return allTasks(db, context.agent.user.id, { status, assignee: person });
         },
         (tasks) => tasks.length,
@@ -356,10 +356,11 @@ function register(server: McpServer, context: ToolContext) {
             assigneeId,
             dueDate: args.due_date === undefined ? undefined : args.due_date || null,
           });
-          return { ...result, task: (await taskDetail(db, viewer, id))! };
+          return { ...result, task: await taskDetail(db, viewer, id) };
         },
         (result) => (result.changed ? 1 : 0),
-        ({ changed, task }) => ({ changed, ...taskOut(task) }),
+        // Null: an inbox task the person handed to someone else, which they no longer see.
+        ({ changed, task }) => (task ? { changed, ...taskOut(task) } : { changed, visible: false }),
       ),
   );
 

@@ -298,12 +298,13 @@ export async function inboxTasks(db: DbOrTx, personId: string, query: TaskListQu
   return rows.map(toTask);
 }
 
-/** A person's open tasks in projects that are not done and in the inbox, the next due first. */
-export async function myTasks(db: DbOrTx, personId: string): Promise<TaskSummary[]> {
+/** A person's open tasks in projects that are not done and in the inbox, as `viewerId` sees them, the next due first. */
+export async function myTasks(db: DbOrTx, personId: string, viewerId = personId): Promise<TaskSummary[]> {
   const rows = await taskSummaries(db)
     .where(
       and(
         eq(projectTasks.assigneeId, personId),
+        visibleTo(viewerId),
         isNull(projectTasks.archivedAt),
         ne(projectTasks.status, "done"),
         or(isNull(projectTasks.projectId), ne(projects.status, "done")),
