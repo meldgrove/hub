@@ -163,7 +163,8 @@ export async function googleMeetings(
     timeZone: range.timeZone,
     singleEvents: "true",
     orderBy: "startTime",
-    maxResults: "50",
+    // Enough for a busy week (Coming up reads 7 days).
+    maxResults: "250",
     fields:
       "items(id,status,summary,start,end,location,hangoutLink,conferenceData/entryPoints,attendees(self,responseStatus),htmlLink,eventType)",
   }).toString();

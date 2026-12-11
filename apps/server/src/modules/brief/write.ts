@@ -58,7 +58,8 @@ const UNREAD_STATES = new Set(["reconnect", "missing_permission"]);
  */
 async function agendaToday(person: BriefPerson, now: Date, unread: Set<BriefSource>): Promise<AgendaItem[]> {
   const window = agendaWindow(person, now, 0);
-  const { parts, failed } = await readAgenda(person, window, ["gmail"]);
+  // Emails and meetings it reads itself; invitations of later days are not today's.
+  const { parts, failed } = await readAgenda(person, window, ["gmail", "calendar"]);
   for (const { source, error } of failed) {
     if (source !== "notion") throw error;
     logger.warn({ err: error, source }, "a brief source could not be read");
@@ -66,8 +67,9 @@ async function agendaToday(person: BriefPerson, now: Date, unread: Set<BriefSour
   }
   for (const part of parts)
     if (part.source === "notion" && UNREAD_STATES.has(part.state)) unread.add("notion");
+  // What the person waits for from others is not theirs to do.
   return orderAgenda(
-    parts.flatMap((part) => part.items),
+    parts.flatMap((part) => part.items.filter((item) => item.kind !== "waiting")),
     window.today,
   );
 }

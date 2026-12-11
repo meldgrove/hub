@@ -39,6 +39,7 @@ const item = (overrides: Partial<AgendaItem> = {}): AgendaItem => ({
   context: "Team tasks",
   due: "2026-12-09",
   at: null,
+  waitingFor: null,
   url: "https://notion.example.org/task-1",
   note: null,
   ...overrides,

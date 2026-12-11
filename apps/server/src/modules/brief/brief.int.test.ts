@@ -340,6 +340,17 @@ describe("what waits for the person in the brief", () => {
     });
     expect(draft.status, JSON.stringify(draft.body)).toBe(201);
     const today = dateIn(new Date(), "Europe/Berlin");
+    // A task the person gave someone else: they wait for it, it is not theirs to do.
+    const other = await createUser("member", { name: "Olga" });
+    await request("POST", "/api/v1/projects", {
+      userId: user.id,
+      body: { name: "Summer party", status: "active", ownerId: user.id, memberIds: [] },
+    });
+    const given = await request("POST", "/api/v1/projects/P-1/tasks", {
+      userId: user.id,
+      body: { title: "Book the venue", assigneeId: other.id, dueDate: today },
+    });
+    expect(given.status, JSON.stringify(given.body)).toBe(201);
     day.tasks = {
       state: "ok",
       sources: 1,
@@ -382,6 +393,7 @@ describe("what waits for the person in the brief", () => {
     ]);
     expect(calls[0]!.prompt).toContain('"what":"Logbook: finish and submit your draft proposal"');
     expect(calls[0]!.prompt).not.toContain("Plan January");
+    expect(calls[0]!.prompt).not.toContain("Book the venue");
   });
 });
 

@@ -2,9 +2,10 @@
 
 Each person connects their own Google and Notion accounts in **My settings →
 Connected accounts** (or from the overview). The overview then shows their
-meetings, and under **Needs you today** their important emails and the
-Notion tasks that are due today or overdue. **My tasks** lists all their
-open Notion tasks.
+meetings, under **Needs you today** their important emails and the
+Notion tasks that are due today or overdue, and under **Coming up** the
+Notion tasks due in the next 7 days and the invitations they have not
+answered. **My tasks** lists all their open Notion tasks.
 
 - The Hub only reads, and only for the person who connected the account.
   Nobody else, admins included, sees what it reads.
@@ -25,7 +26,8 @@ open Notion tasks.
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Today's meetings | The person's main Google calendar, today in their time zone; without events they declined, working locations, out of office, focus time and birthdays.                                                                                                                                                                                                                                               |
 | Important emails | Gmail: unread, from the last day, not in Promotions, Social, Updates or Forums; without mailing lists, newsletters and automatic messages. For people who use the [morning brief](morning-brief.md#important-emails), the AI model picks the important ones and says why; for everyone else, Gmail's own "important" marker decides. Sender, subject and Gmail's short preview only, never the text. |
-| Notion tasks     | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group. The overview shows those due today or overdue; My tasks shows all of them.                                                                                                                                                                         |
+| Invitations      | The same calendar, the next 7 days from tomorrow: the events the person has not answered yet (Coming up).                                                                                                                                                                                                                                                                                            |
+| Notion tasks     | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group. The overview shows those due in the next 7 days and overdue; My tasks shows all of them.                                                                                                                                                           |
 
 ## Set up Google (once, by an admin)
 

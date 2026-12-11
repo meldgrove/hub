@@ -6,6 +6,7 @@ import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useAgendaParts } from "./agenda-api";
+import { ComingUpCard } from "./coming-up";
 import { messages } from "./messages";
 import { NeedsYouCard } from "./needs-you";
 
@@ -25,7 +26,8 @@ const render = (parts: OverviewPart[]) => parts.map(({ id, Component }) => <Comp
 
 /**
  * The start page, ordered by time: under Today the brief, the meetings and
- * "Needs you today", from the active modules' cards and agenda parts.
+ * "Needs you today", then what is coming up in the next 7 days, from the
+ * active modules' cards and agenda parts.
  */
 export function OverviewPage() {
   const t = useT(messages);
@@ -57,6 +59,17 @@ export function OverviewPage() {
       ) : (
         <EmptyState icon={<LayoutDashboard />} title={t("empty")} description={t("emptyText")} />
       )}
+      {agenda.length > 0 ? (
+        <section aria-labelledby="overview-coming-up" className="grid gap-4">
+          <div>
+            <h2 id="overview-coming-up" className="text-lg font-semibold">
+              {t("comingUp")}
+            </h2>
+            <p className="text-muted-foreground text-sm">{t("comingUpHint")}</p>
+          </div>
+          <ComingUpCard />
+        </section>
+      ) : null}
     </Page>
   );
 }

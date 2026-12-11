@@ -3,6 +3,12 @@ import type { AgendaPart as AgendaPartData } from "@hub/shared/api/agenda";
 import { useModules, type AgendaPart } from "@/app/modules";
 import { api } from "@/lib/api";
 
+/**
+ * Today and the next 7 days: "Needs you today" and "Coming up" share one
+ * read of each source.
+ */
+export const AGENDA_DAYS = 7;
+
 /** The agenda parts of the active modules, as the web app shows them. */
 export function useAgendaParts(): AgendaPart[] {
   return useModules().flatMap((module) => module.agenda ?? []);

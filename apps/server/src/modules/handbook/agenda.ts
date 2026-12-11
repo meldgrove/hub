@@ -64,6 +64,7 @@ export const handbookAgenda: AgendaSource = {
       context: row.space,
       due: null,
       at: row.updatedAt.toISOString(),
+      waitingFor: null,
       url: `/handbook/changes/${row.number}`,
       note: null,
     }));

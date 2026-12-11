@@ -276,6 +276,27 @@ export async function myTasks(db: DbOrTx, personId: string): Promise<TaskSummary
   return rows.map(toTask);
 }
 
+/**
+ * The open tasks the person created for someone else that have a due date,
+ * soonest first: what the person waits for.
+ */
+export async function tasksWaitingFor(db: DbOrTx, personId: string): Promise<TaskSummary[]> {
+  const rows = await taskSummaries(db)
+    .where(
+      and(
+        eq(projectTasks.createdBy, personId),
+        isNotNull(projectTasks.assigneeId),
+        ne(projectTasks.assigneeId, personId),
+        isNotNull(projectTasks.dueDate),
+        isNull(projectTasks.archivedAt),
+        ne(projectTasks.status, "done"),
+        ne(projects.status, "done"),
+      ),
+    )
+    .orderBy(asc(projectTasks.dueDate), ...taskOrder.slice(1));
+  return rows.map(toTask);
+}
+
 export async function findTask(db: DbOrTx, number: number) {
   const [row] = await db
     .select({ id: projectTasks.id, number: projectTasks.number, projectId: projectTasks.projectId })

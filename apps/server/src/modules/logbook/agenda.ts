@@ -26,6 +26,7 @@ export const logbookAgenda: AgendaSource = {
           context: null,
           due: task.due,
           at: null,
+          waitingFor: null,
           url: `/logbook/${ref}`,
           note: null,
         };

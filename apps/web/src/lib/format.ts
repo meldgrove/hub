@@ -23,6 +23,12 @@ export function createFormatter(locale: Locale, timeZone?: string, now: () => nu
   const time = new Intl.DateTimeFormat(tag, { timeStyle: "short", ...zone });
   const day = new Intl.DateTimeFormat(tag, { weekday: "long", day: "numeric", month: "long", ...zone });
   const dateOnly = new Intl.DateTimeFormat(tag, { dateStyle: "medium", timeZone: "UTC" });
+  const dateDay = new Intl.DateTimeFormat(tag, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
   const number = new Intl.NumberFormat(tag);
   const relative = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
   return {
@@ -34,6 +40,8 @@ export function createFormatter(locale: Locale, timeZone?: string, now: () => nu
     number: (value: number) => number.format(value),
     /** A calendar date (YYYY-MM-DD), the same everywhere. */
     date: (value: string) => dateOnly.format(new Date(`${value.slice(0, 10)}T00:00:00Z`)),
+    /** A calendar date (YYYY-MM-DD) with its weekday: Wednesday 9 December. */
+    dateDay: (value: string) => dateDay.format(new Date(`${value.slice(0, 10)}T00:00:00Z`)),
     /** "3 minutes ago", "yesterday". */
     relative: (iso: string) => {
       const seconds = Math.round((new Date(iso).getTime() - now()) / 1000);

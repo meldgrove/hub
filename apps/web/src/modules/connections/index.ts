@@ -1,7 +1,15 @@
-import { CheckSquare, Mail } from "lucide-react";
+import { CalendarDays, CheckSquare, Mail } from "lucide-react";
 import type { WebModule } from "@/app/modules";
 import { ConnectionsCard } from "./connections-card";
-import { EmailTitle, GmailState, ManageAccountsLink, MeetingsCard, NotionState, NotionTasks } from "./day";
+import {
+  EmailTitle,
+  GmailState,
+  ManageAccountsLink,
+  MeetingsCard,
+  MeetingTitle,
+  NotionState,
+  NotionTasks,
+} from "./day";
 
 /** Like the meetings: the overview reads the person's accounts at most every two minutes. */
 const FRESH = 2 * 60_000;
@@ -32,6 +40,14 @@ export const connectionsModule: WebModule = {
       icon: Mail,
       Title: EmailTitle,
       State: GmailState,
+      staleTime: FRESH,
+    },
+    // The Meetings card already says when Google cannot be read.
+    {
+      source: "calendar",
+      name: { en: "Calendar", de: "Kalender" },
+      icon: CalendarDays,
+      Title: MeetingTitle,
       staleTime: FRESH,
     },
   ],

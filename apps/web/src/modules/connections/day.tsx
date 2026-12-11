@@ -261,6 +261,13 @@ export function EmailTitle({ item }: { item: AgendaItem }) {
   return <>{item.title || t("noSubject")}</>;
 }
 
+/** An invitation's first line in the agenda: its title and when it starts. */
+export function MeetingTitle({ item }: { item: AgendaItem }) {
+  const t = useT(messages);
+  const format = useFormatter();
+  return <>{`${item.title || t("noTitle")}, ${item.at ? format.time(item.at) : t("allDay")}`}</>;
+}
+
 /** Below "Needs you today" when Notion cannot be read: how to connect it. */
 export function NotionState({ state }: { state: Exclude<SourceState, "ok"> }) {
   const t = useT(messages);

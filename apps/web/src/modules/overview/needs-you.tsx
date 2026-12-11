@@ -11,7 +11,7 @@ import { OverviewCard } from "@/components/overview-card";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useFormatter } from "@/lib/format";
-import { useAgenda, useAgendaParts } from "./agenda-api";
+import { AGENDA_DAYS, useAgenda, useAgendaParts } from "./agenda-api";
 import { messages } from "./messages";
 
 /** A path in the Hub, not another site. */
@@ -38,14 +38,33 @@ function ItemLink({ item, children }: { item: AgendaItem; children: ReactNode })
   );
 }
 
-function DueBadge({ item, today }: { item: AgendaItem; today: string }) {
+/**
+ * Whether an item belongs in "Needs you today": due today or overdue, or
+ * waiting without a date. What others owe the person and invitations of
+ * later days are in "Coming up".
+ */
+export function needsYouToday(item: AgendaItem, today: string): boolean {
+  return item.kind !== "waiting" && item.kind !== "meeting" && standingOf(item, today) !== "later";
+}
+
+/** Whom it waits for, and when it is due; on a phone below the text, else at the right. */
+function Badges({ item, today }: { item: AgendaItem; today: string }) {
   const t = useT(messages);
   const standing = standingOf(item, today);
-  if (standing === "overdue" && item.due) {
-    return <Badge variant="destructive">{t("overdue", { count: daysBetween(item.due, today) })}</Badge>;
-  }
-  if (standing === "today") return <Badge>{t("dueToday")}</Badge>;
-  return null;
+  const waiting = item.kind === "waiting" ? item.waitingFor : null;
+  const due = (standing === "overdue" && item.due) || standing === "today";
+  if (!waiting && item.kind !== "meeting" && !due) return null;
+  return (
+    <div className="col-start-2 flex flex-wrap gap-1.5 sm:col-start-3 sm:row-start-1 sm:justify-end">
+      {waiting ? <Badge variant="secondary">{t("waitingFor", { name: waiting })}</Badge> : null}
+      {item.kind === "meeting" ? <Badge variant="outline">{t("notAnswered")}</Badge> : null}
+      {standing === "overdue" && item.due ? (
+        <Badge variant="destructive">{t("overdue", { count: daysBetween(item.due, today) })}</Badge>
+      ) : standing === "today" ? (
+        <Badge>{t("dueToday")}</Badge>
+      ) : null}
+    </div>
+  );
 }
 
 /** One item of the agenda: what it is, where it belongs, and when it is due. */
@@ -53,16 +72,18 @@ export function AgendaRow({ item, part, today }: { item: AgendaItem; part: Agend
   const format = useFormatter();
   const locale = useLocale();
   const { icon: Icon, Title } = part;
-  const details = [part.name[locale], item.ref, item.context, item.at ? format.relative(item.at) : null];
+  // A meeting's start is in its title; for the rest, `at` is when it arrived.
+  const arrived = item.at && item.kind !== "meeting" ? format.relative(item.at) : null;
+  const details = [part.name[locale], item.ref, item.context, arrived];
   return (
-    <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 py-3 first:pt-0 last:pb-0 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       <span
         className="bg-muted text-muted-foreground grid size-7 shrink-0 place-items-center rounded-md"
         aria-hidden
       >
         <Icon className="size-3.5" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <ItemLink item={item}>{Title ? <Title item={item} /> : item.title}</ItemLink>
         <p className="text-muted-foreground truncate text-sm">{details.filter(Boolean).join(" · ")}</p>
         {item.note ? (
@@ -72,7 +93,7 @@ export function AgendaRow({ item, part, today }: { item: AgendaItem; part: Agend
           </p>
         ) : null}
       </div>
-      <DueBadge item={item} today={today} />
+      <Badges item={item} today={today} />
     </li>
   );
 }
@@ -87,7 +108,7 @@ export function NeedsYouCard() {
   const tc = useT(common);
   const locale = useLocale();
   const parts = useAgendaParts();
-  const results = useAgenda(parts, 0);
+  const results = useAgenda(parts, AGENDA_DAYS);
   if (parts.length === 0) return null;
 
   const loaded = results.flatMap((result, index) =>
@@ -99,7 +120,7 @@ export function NeedsYouCard() {
     ? orderAgenda(
         loaded.flatMap(({ data }) => data.items),
         today,
-      ).filter((item) => standingOf(item, today) !== "later")
+      ).filter((item) => needsYouToday(item, today))
     : [];
   const pending = results.some((result) => result.isPending);
   const failed = results.flatMap((result, index) =>

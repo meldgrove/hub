@@ -4,13 +4,13 @@ The Hub is built from modules. Admins turn off the ones their organisation
 does not use under **Administration → Modules**; everyone else simply no
 longer sees them.
 
-| Module             | What it adds                                                                                                                                                                               | Needs              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| Connected accounts | Each person connects their own Google and Notion accounts: today's meetings, important emails and Notion tasks that are due on the overview ([Connected accounts](connected-accounts.md)). |                    |
-| Morning brief      | A short summary of each person's day at the top of the overview, written by the AI model ([Morning brief](morning-brief.md)).                                                              | Connected accounts |
-| Logbook            | Updates, decisions and learnings, and proposals decided by consent ([Logbook](logbook.md)).                                                                                                |                    |
-| Projects           | Projects with tasks, comments and the history of every change; AI apps change tasks for their person, and people undo it ([Projects](projects.md)).                                        |                    |
-| Handbook           | Spaces of pages for everyone or for teams; editors change them, others and AI apps suggest changes for review; read-only spaces from GitHub repositories ([Handbook](handbook.md)).        |                    |
+| Module             | What it adds                                                                                                                                                                                                       | Needs              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Connected accounts | Each person connects their own Google and Notion accounts: today's meetings, important emails, Notion tasks that are due and unanswered invitations on the overview ([Connected accounts](connected-accounts.md)). |                    |
+| Morning brief      | A short summary of each person's day at the top of the overview, written by the AI model ([Morning brief](morning-brief.md)).                                                                                      | Connected accounts |
+| Logbook            | Updates, decisions and learnings, and proposals decided by consent ([Logbook](logbook.md)).                                                                                                                        |                    |
+| Projects           | Projects with tasks, comments and the history of every change; AI apps change tasks for their person, and people undo it ([Projects](projects.md)).                                                                |                    |
+| Handbook           | Spaces of pages for everyone or for teams; editors change them, others and AI apps suggest changes for review; read-only spaces from GitHub repositories ([Handbook](handbook.md)).                                |                    |
 
 The overview, My tasks, people and teams, search, AI apps
 ([AI apps](agents.md)), My settings and the administration are always on.

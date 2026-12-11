@@ -5,11 +5,12 @@ import { sourceStateSchema } from "./overview";
 /*
  * The agenda: what waits for a person across the Hub, each with its day.
  * Every module offers its part (an agenda source); the overview shows the
- * part due today as "Needs you today", and the morning brief reads it too.
+ * part due today as "Needs you today" and the next 7 days as "Coming up",
+ * and the morning brief reads today's part too.
  */
 
 /** The agenda's sources, each from one module. */
-export const AGENDA_SOURCES = ["logbook", "handbook", "projects", "notion", "gmail"] as const;
+export const AGENDA_SOURCES = ["logbook", "handbook", "projects", "notion", "gmail", "calendar"] as const;
 export const agendaSourceSchema = z.enum(AGENDA_SOURCES);
 export type AgendaSourceId = z.infer<typeof agendaSourceSchema>;
 
@@ -20,6 +21,7 @@ export const AGENDA_SOURCE_MODULES: Record<AgendaSourceId, ModuleId> = {
   projects: "projects",
   notion: "connections",
   gmail: "connections",
+  calendar: "connections",
 };
 
 /**
@@ -27,8 +29,10 @@ export const AGENDA_SOURCE_MODULES: Record<AgendaSourceId, ModuleId> = {
  * - review: something others submitted for the person to review (a Handbook change set)
  * - task: a task assigned to the person
  * - email: an important unread email
+ * - waiting: a task the person gave someone else ("Waiting for …")
+ * - meeting: an invitation the person has not answered
  */
-export const agendaKindSchema = z.enum(["step", "review", "task", "email"]);
+export const agendaKindSchema = z.enum(["step", "review", "task", "email", "waiting", "meeting"]);
 export type AgendaKind = z.infer<typeof agendaKindSchema>;
 
 export const agendaItemSchema = z.object({
@@ -38,7 +42,7 @@ export const agendaItemSchema = z.object({
   kind: agendaKindSchema,
   /** The source's own kind of step, e.g. `feedback` in the Logbook; its web module names it. */
   action: z.string().nullable(),
-  /** A number the action needs, e.g. how many questions are open. */
+  /** A number the action needs, e.g. how many questions are open, or a meeting's people. */
   count: z.number().int().nullable(),
   title: z.string(),
   /** A short reference people use, e.g. `LB-12` or `T-4`. */
@@ -47,8 +51,10 @@ export const agendaItemSchema = z.object({
   context: z.string().nullable(),
   /** The day it is due (YYYY-MM-DD) in the person's time zone; null when it waits without a date. */
   due: z.iso.date().nullable(),
-  /** When it arrived (emails, change sets), an ISO instant. */
+  /** When it arrived (emails, change sets) or starts (meetings; null all day), an ISO instant. */
   at: z.string().nullable(),
+  /** Whom it waits for (kind `waiting`): the assignee's name. */
+  waitingFor: z.string().nullable(),
   /** A path in the Hub (`/logbook/LB-12`) or the https address of the original. */
   url: z.string(),
   /** A short note, e.g. why the AI model picked an email. */
@@ -103,7 +109,8 @@ const RANK: Record<AgendaStanding, number> = { overdue: 0, today: 1, waiting: 2,
 /**
  * The agenda in the order people work through it: overdue first (oldest
  * first), then due today, then what waits without a date, then emails
- * (newest first), then what is due later (soonest first).
+ * (newest first), then what is due later (soonest first). On the same day,
+ * meetings come first, by their start.
  */
 export function orderAgenda(items: readonly AgendaItem[], today: string): AgendaItem[] {
   return items
@@ -113,6 +120,11 @@ export function orderAgenda(items: readonly AgendaItem[], today: string): Agenda
       if (rank !== 0) return rank;
       if (a.item.due !== b.item.due) return (a.item.due ?? "").localeCompare(b.item.due ?? "");
       if (a.standing === "email") return (b.item.at ?? "").localeCompare(a.item.at ?? "");
+      const meeting = Number(b.item.kind === "meeting") - Number(a.item.kind === "meeting");
+      if (meeting !== 0) return meeting;
+      if (a.item.kind === "meeting" && a.item.at !== b.item.at) {
+        return (a.item.at ?? "").localeCompare(b.item.at ?? "");
+      }
       return a.item.title.localeCompare(b.item.title);
     })
     .map(({ item }) => item);
