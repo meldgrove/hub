@@ -4,9 +4,9 @@ A self-hosted start page for a small organisation. Each person sees their
 day at a glance, and everyone shares one place for decisions, projects and
 pages.
 
-- **Overview**: today's meetings and important emails from Google, open
-  tasks from Notion, and new important decisions. Each person connects
-  their own accounts; the Hub only reads, and stores nothing it reads.
+- **Overview**: today's meetings and important emails from Google, and
+  open tasks from Notion. Each person connects their own accounts; the
+  Hub only reads, and stores nothing it reads.
 - **Morning brief** at the top of the overview: a short summary of the
   day, written by the AI model the installation chose (Mistral, Anthropic,
   OpenAI or any OpenAI-compatible API), at each person's time.

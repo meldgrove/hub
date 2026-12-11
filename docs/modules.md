@@ -8,7 +8,7 @@ longer sees them.
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | Connected accounts | Each person connects their own Google and Notion accounts: today's meetings, important emails and open tasks on the overview ([Connected accounts](connected-accounts.md)).         |                    |
 | Morning brief      | A short summary of each person's day at the top of the overview, written by the AI model ([Morning brief](morning-brief.md)).                                                       | Connected accounts |
-| Logbook            | Updates, decisions and learnings, and proposals decided by consent; important decisions on the overview ([Logbook](logbook.md)).                                                    |                    |
+| Logbook            | Updates, decisions and learnings, and proposals decided by consent ([Logbook](logbook.md)).                                                                                         |                    |
 | Projects           | Projects with tasks, comments and the history of every change; AI apps change tasks for their person, and people undo it ([Projects](projects.md)).                                 |                    |
 | Handbook           | Spaces of pages for everyone or for teams; editors change them, others and AI apps suggest changes for review; read-only spaces from GitHub repositories ([Handbook](handbook.md)). |                    |
 

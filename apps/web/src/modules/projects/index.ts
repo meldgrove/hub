@@ -1,5 +1,5 @@
 import type { WebModule } from "@/app/modules";
-import { DueTasksCard, MyProjectTasks } from "./my-tasks";
+import { MyProjectTasks } from "./my-tasks";
 import { routes } from "./routes";
 
 /** Projects and their tasks, for people and their AI apps. */
@@ -12,6 +12,5 @@ export const projectsModule: WebModule = {
   },
   routes,
   nav: [{ to: "/projects", label: { en: "Projects", de: "Projekte" }, order: 15, shortcut: "j" }],
-  overview: [{ id: "due-tasks", place: "grid", Component: DueTasksCard }],
   tasks: [{ id: "projects", Component: MyProjectTasks }],
 };

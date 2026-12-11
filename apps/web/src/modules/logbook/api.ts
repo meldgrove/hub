@@ -2,7 +2,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
   EntryHistory,
   EntryRef,
-  ImportantDecisions,
   LogbookOptions,
   NoteValues,
   PickerEntry,
@@ -24,7 +23,6 @@ export const logbookKeys = {
   options: ["logbook", "options"] as const,
   defaults: ["logbook", "defaults"] as const,
   tasks: ["logbook", "tasks"] as const,
-  important: ["logbook", "important"] as const,
   picker: (q: string, supersedable: boolean, exclude?: string) =>
     ["logbook", "picker", { q, supersedable, exclude }] as const,
   tags: ["logbook", "admin", "tags"] as const,
@@ -96,14 +94,6 @@ export function useTasks() {
   return useQuery({
     queryKey: logbookKeys.tasks,
     queryFn: ({ signal }) => api.get<TaskList>("/logbook/tasks", undefined, signal),
-  });
-}
-
-export function useImportantDecisions() {
-  return useQuery({
-    queryKey: logbookKeys.important,
-    queryFn: ({ signal }) => api.get<ImportantDecisions>("/logbook/important", undefined, signal),
-    staleTime: 60_000,
   });
 }
 

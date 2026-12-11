@@ -21,7 +21,7 @@ are shown as `LB-<number>`.
 
 **Impact**: Small (the own team), Medium (other teams should know), Large
 (everyone should read it). Large entries are "Must read": pinned to the top
-of the timeline and shown on the overview for 14 days. New decisions of any
+of the timeline for 14 days. New decisions of any
 impact also go into each person's [morning brief](morning-brief.md), if the
 installation has an AI model: their title, summary, impact and team reach
 that model.

@@ -373,13 +373,6 @@ export const messages = defineMessages({
     task_review: "Review this decision",
     due: "due {date}",
 
-    // Overview card
-    importantTitle: "Important decisions",
-    importantHint: "New decisions with a large impact.",
-    importantEmpty: "No important decisions in the last two weeks",
-    importantEmptyHint: "Decisions with large impact show here for 14 days.",
-    openLogbook: "Open the Logbook",
-
     // Admin
     adminTitle: "Logbook settings",
     adminDescription: "Tags and the periods of the consent process.",
@@ -774,12 +767,6 @@ export const messages = defineMessages({
     task_start: "Einwandrunde starten",
     task_review: "Diese Entscheidung überprüfen",
     due: "fällig am {date}",
-
-    importantTitle: "Wichtige Entscheidungen",
-    importantHint: "Neue Entscheidungen mit großer Wirkung.",
-    importantEmpty: "Keine wichtigen Entscheidungen in den letzten zwei Wochen",
-    importantEmptyHint: "Entscheidungen mit großer Tragweite erscheinen hier 14 Tage lang.",
-    openLogbook: "Logbuch öffnen",
 
     adminTitle: "Logbuch-Einstellungen",
     adminDescription: "Schlagwörter und die Fristen des Konsent-Prozesses.",

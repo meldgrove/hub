@@ -45,7 +45,6 @@ import {
   getEntryHistory,
   getNoteValues,
   getOptions,
-  listImportantDecisions,
   listTagsWithUsage,
   listTimeline,
   searchEntriesForPicker,
@@ -84,12 +83,6 @@ router.get("/logbook/options", async (c) => {
 router.get("/logbook/timeline", async (c) => {
   requireUser(c);
   return c.json(await listTimeline(getDb(), queryOf(c, timelineQuerySchema)));
-});
-
-/** The overview card: Large decisions of the last two weeks. */
-router.get("/logbook/important", async (c) => {
-  requireUser(c);
-  return c.json(await listImportantDecisions(getDb()));
 });
 
 router.get("/logbook/tasks", async (c) => {

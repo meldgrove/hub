@@ -8,7 +8,6 @@ import {
   type EntryDetailBase,
   type EntryHistory,
   type EventDetails,
-  type ImportantDecisions,
   type Impact,
   type LogbookOptions,
   type NoteValues,
@@ -258,36 +257,6 @@ export async function listTimeline(db: DbOrTx, filters: TimelineQuery): Promise<
     })),
     page,
     hasMore: rows.length > TIMELINE_PAGE_SIZE,
-  };
-}
-
-/** Large decisions decided or logged in the last MUST_READ_DAYS days and still in force: the overview card. */
-export async function listImportantDecisions(db: DbOrTx, limit = 5): Promise<ImportantDecisions> {
-  const rows = await db
-    .select({
-      id: logbookEntries.id,
-      number: logbookEntries.number,
-      title: logbookEntries.title,
-      summary: logbookEntries.summary,
-      team: teams.name,
-      at: sql<Date>`${publishedFor}`.mapWith(logbookEntries.publishedAt),
-    })
-    .from(logbookEntries)
-    .innerJoin(logbookOutcomes, eq(logbookOutcomes.entryId, logbookEntries.id))
-    .leftJoin(teams, eq(teams.id, logbookEntries.teamId))
-    .where(
-      and(
-        eq(logbookEntries.type, "decision"),
-        eq(logbookEntries.impact, "large"),
-        inArray(logbookEntries.status, ["decided", "published"]),
-        isNull(logbookEntries.supersededById),
-        sql`${publishedFor} >= now() - make_interval(days => ${MUST_READ_DAYS})`,
-      ),
-    )
-    .orderBy(desc(publishedFor), desc(logbookEntries.number))
-    .limit(limit);
-  return {
-    items: rows.map((row) => ({ ...row, at: isoRequired(row.at) })),
   };
 }
 
