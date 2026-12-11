@@ -187,6 +187,8 @@ Back up together:
 - the PostgreSQL database (`pg_dump`, or the `postgres` volume), vectors
   included (`knowledge_passages`: the worker can make them again, which
   takes long for a large index),
+- the `files` volume (`FILES_DIR`): the Handbook's uploaded images and
+  attachments ([Handbook](handbook.md#images-and-files)),
 - `ENCRYPTION_KEY`, kept separately. Without it, the database still works,
   but everyone must connect their accounts again.
 

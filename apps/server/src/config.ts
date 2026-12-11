@@ -64,6 +64,10 @@ const schema = z
     /** Directory with the built web app. */
     WEB_DIST_DIR: optional(z.string()),
     MIGRATIONS_DIR: optional(z.string()),
+    /** Where the Handbook keeps uploaded files. Keep it on a volume and in backups. */
+    FILES_DIR: withDefault(z.string(), ".data/files"),
+    /** Largest file upload, in megabytes. */
+    MAX_UPLOAD_MB: withDefault(z.coerce.number().int().min(1).max(500), 20),
     /** Sign-in with an OpenID Connect provider (Keycloak, Microsoft Entra ID, Authentik, …). */
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),

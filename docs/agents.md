@@ -4,10 +4,11 @@ People connect Claude, Le Chat or ChatGPT to the Hub, so the AI can search
 and read the Hub for them ([Bots](#bots) covers the knowledge API for bots
 such as Crew). The Hub is an MCP server (Model Context
 Protocol) with its own sign-in: each person connects their app once and can
-disconnect it at any time. Apps act as their person: they read what every
-member may read, never more. They change only projects' tasks and comments,
-as their person and with the same rights ([Projects](projects.md#ai-apps));
-people see and undo each change.
+disconnect it at any time. Apps act as their person: they read what their
+person may read, never more. They change only projects' tasks and comments,
+as their person and with the same rights ([Projects](projects.md#ai-apps)),
+and suggest changes to Handbook pages that people review
+([Handbook](handbook.md#ai-apps)); people see and undo each change.
 
 The address to add in an app is `<APP_URL>/mcp` (Streamable HTTP), shown on
 **My settings → AI apps**.
@@ -52,7 +53,9 @@ knowledge base page.
 
 Modules add their own tools while they are on: Projects adds
 `list_projects`, `get_project`, `list_tasks`, `get_task`, `create_task`,
-`update_task` and `add_comment` ([Projects](projects.md#ai-apps)). No tool
+`update_task` and `add_comment` ([Projects](projects.md#ai-apps)); the
+Handbook adds tools that read its spaces and pages and suggest changes in
+change sets, which people review ([Handbook](handbook.md#ai-apps)). No tool
 deletes anything.
 
 ## Who may use an app

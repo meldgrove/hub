@@ -38,8 +38,8 @@ into modules with clear walls between them.
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
   `MODULE_REQUIRES`), `logbook`, `itkb` (the IT knowledge base's pages,
-  [IT knowledge base](it-knowledge-base.md)) and `projects`
-  ([Projects](#projects)).
+  [IT knowledge base](it-knowledge-base.md)), `projects`
+  ([Projects](#projects)) and `handbook` ([Handbook](#handbook)).
 
 Each module lives in one folder on each side and declares what it adds:
 
@@ -124,6 +124,14 @@ PostgreSQL holds everything. The core tables are in
   that made it; `undoes` names the change an undo reverts (unique, so a
   change is undone once). Tasks are archived (`archived_at`) and comments
   hidden (`hidden_at`), never deleted.
+- `handbook_*`: the Handbook ([Handbook](#handbook)). `handbook_spaces`
+  (with `access`: everyone or teams), `handbook_space_teams`,
+  `handbook_space_members` (owners and editors), `handbook_pages` (the
+  whole Markdown file and what is read from its frontmatter),
+  `handbook_page_revisions` (every saved version), `handbook_page_links`
+  and `handbook_redirects` (old paths), `handbook_change_sets` with their
+  items and events, `handbook_edit_locks`, `handbook_drafts` (unsaved
+  text) and `handbook_files` (uploads; their bytes are under `FILES_DIR`).
 - `knowledge_*`: the shared index for search ([Search](#search)).
   `knowledge_documents` holds a copy of each document the modules offer
   (with who may read it, a weighted full-text `search_vector` in simple,
@@ -217,7 +225,8 @@ core searches it.
   search and every read of a document (`findKnowledge`, `getDocument`)
   takes the reader's keys and keeps only documents that share one; the
   Logbook, Projects and the IT knowledge base offer their documents to
-  everyone.
+  everyone; the Handbook offers each page to the readers of its space, and
+  drafts to the space's owners and editors.
 - **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
   document from its module and stores, updates or removes its copy in
   `knowledge_documents`. A queue row is removed only when it was not queued
@@ -325,6 +334,31 @@ same commands, so AI apps get the same rights and rules, and refusals
 (with their comments) to the shared index (keys `project-<id>`,
 `task-<id>`); archived tasks leave it.
 
+## Handbook
+
+`modules/handbook/` ([Handbook](handbook.md)), moved from the Handbook app.
+`pages/core.ts` is the only writer of live pages: create, save, move,
+delete and restore, each under row locks, with a revision, the links read
+from the text and the pages queued for search. `changes/` holds change sets
+(`model.ts`: who may do what; merge, revert and the three-way merge from
+`@hub/shared/handbook/merge`). `spaces/access.ts` decides who reads a space
+(`readableSpace`: for everyone, or a member, or in an active team of it)
+and what they may do there (`spaceAbilities` in `@hub/shared/handbook/roles`:
+admins choose owners and access but read and edit like everyone else; AI
+apps only propose). `spaces/visibility.ts` turns that into the SQL
+conditions every list, count and read uses: drafts, the pages below them,
+the trash and change sets that touch them only for the space's editors.
+
+The routes (`routes/`) act as a `Principal` (`principal.ts`): the signed-in
+person in the web app, or, for the MCP tools, the person an AI app acts for.
+`tools.ts` runs each tool through the same routes in the process
+(`client.ts`; the app's requests are marked in memory, never by a header),
+so apps get the same checks, and logs each call (`withActivity`).
+`knowledge.ts` offers live pages to the shared index (key: the page's ID)
+with their readers; changes to a space's access or people queue all its
+pages. Uploads are files under `FILES_DIR` (`files.ts`); the worker's
+`handbook-prune` job ends stale edit locks and removes uploads nothing used.
+
 ## Back-channel logout
 
 At sign-in, the session keeps the `sid` claim of the ID token
@@ -338,7 +372,8 @@ session of the person with that `sub` (`users.directory_id`).
 
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
 (`overview` with My tasks, `people`, `profile`, `admin`, `connections`,
-`brief`, `logbook`, `projects`); see [Modules](#modules).
+`brief`, `logbook`, `projects`; the Handbook's pages come next); see
+[Modules](#modules).
 The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
 allows: each entry and proposal comes with the viewer's permissions, and the
 forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the

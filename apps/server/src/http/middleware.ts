@@ -8,7 +8,7 @@ import type { UserPrincipal } from "../auth/principal";
 import { hasRole, type Role } from "@hub/shared/roles";
 import { logger } from "../logger";
 import type { AppEnv } from "./env";
-import { AppError, forbidden, parseWith, unauthorized } from "./errors";
+import { AppError, badRequest, forbidden, parseWith, unauthorized } from "./errors";
 import { parseJsonBody, storableText } from "./json";
 
 export const requestId: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -77,6 +77,10 @@ export const requireAdmin = (c: Context<AppEnv>) => requireRole(c, "admin");
 
 /** The JSON body validated with a shared schema. */
 export async function jsonBody<T extends z.ZodType>(c: Context<AppEnv>, schema: T): Promise<z.infer<T>> {
+  // Multipart requests may be larger (uploads, app.ts); never read one as JSON.
+  if (c.req.header("content-type")?.toLowerCase().startsWith("multipart/")) {
+    throw badRequest("Send the body as JSON");
+  }
   return parseJsonBody(await c.req.text(), schema);
 }
 

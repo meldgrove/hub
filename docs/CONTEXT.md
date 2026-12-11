@@ -22,7 +22,7 @@ My settings, the administration, the AI model, sign-in.
 
 **Module that can be turned off**: one listed in `MODULES`
 (`packages/shared/src/api/modules.ts`): Connections, the morning brief, the
-Logbook, the IT knowledge base and Projects.
+Logbook, the IT knowledge base, Projects and the Handbook.
 
 **Enabled**: the admin's switch for a module (Administration → Modules).
 New modules start enabled.
@@ -174,6 +174,32 @@ decision**.
 **Proposal**: an entry decided in the **consent process**: feedback, then
 the objection round, then the **decider** publishes, rejects, or the
 proposer withdraws. See [Logbook](logbook.md).
+
+### The Handbook
+
+**Space**: one part of the Handbook, a team's or one for everyone, with its
+pages, page types and properties. **Access**: who reads it, everyone or
+chosen teams (and its owners and editors). _Avoid_: wiki, workspace,
+folder.
+
+**Owner**, **editor**: the people of a space. Admins choose owners; owners
+choose editors. Editors change pages directly; everyone else who reads the
+space is a **reader** and suggests changes. Admins read and edit like
+everyone else. _Avoid_: maintainer, member (for a space).
+
+**Page**: one Markdown file with frontmatter in a space, with a path in its
+tree (`it/onboarding/laptop`). A **draft** page, and every page below it,
+is only for the space's editors until it is published. _Avoid_: document,
+article, note.
+
+**Revision**: one saved version of a page. _Avoid_: version (in code).
+
+**Change set**: suggested changes to pages of one space, which an editor
+reviews and merges at once. AI apps only ever write into change sets.
+_Avoid_: pull request, proposal (that is the Logbook's), draft.
+
+**Upload**: an image or file stored in a space and linked from pages.
+_Avoid_: attachment (in code), asset.
 
 ## Decisions
 

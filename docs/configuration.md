@@ -77,6 +77,13 @@ The site of the IT knowledge base sends its pages to the Hub
 The AI model for the morning brief is set up in the app (**Administration →
 AI model**), not here: [Morning brief](morning-brief.md).
 
+## Handbook
+
+| Variable        | Default                    | Description                                                                                                      |
+| --------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `FILES_DIR`     | `/data/files` in the image | Where the Handbook keeps uploaded images and attachments ([Handbook](handbook.md#images-and-files)); back it up. |
+| `MAX_UPLOAD_MB` | `20`                       | The largest upload, in MB.                                                                                       |
+
 ## Search by meaning
 
 Search finds documents by their words without any of these. With them, it

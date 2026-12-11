@@ -7,10 +7,12 @@ import type { ZodError, z } from "zod";
  */
 export class AppError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 503,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 423 | 429 | 500 | 502 | 503,
     readonly code: string,
     message: string,
     readonly fields?: Record<string, string>,
+    /** More top-level response fields, e.g. the current page of a 409 conflict. */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "AppError";
@@ -42,4 +44,15 @@ export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.inf
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw validationError(zodFieldErrors(parsed.error));
   return parsed.data;
+}
+
+/** The SQLSTATE of a database error, also when Drizzle wrapped it (`cause`). */
+export function databaseErrorCode(error: unknown): string | undefined {
+  let current = error;
+  for (let depth = 0; depth < 3 && current instanceof Error; depth += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+    current = current.cause;
+  }
+  return undefined;
 }

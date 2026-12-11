@@ -31,6 +31,7 @@ describe("modules", () => {
       { id: "logbook", enabled: true, active: true },
       { id: "itkb", enabled: true, active: true },
       { id: "projects", enabled: true, active: true },
+      { id: "handbook", enabled: true, active: true },
     ]);
     expect((await request("GET", "/api/v1/me", { userId: member })).body.modules).toEqual([
       "connections",
@@ -38,6 +39,7 @@ describe("modules", () => {
       "logbook",
       "itkb",
       "projects",
+      "handbook",
     ]);
   });
 
@@ -78,6 +80,7 @@ describe("modules", () => {
       "brief",
       "itkb",
       "projects",
+      "handbook",
     ]);
     // The rest of the Hub works as before.
     expect((await request("GET", "/api/v1/people", { userId: member })).status).toBe(200);
@@ -106,6 +109,7 @@ describe("modules", () => {
       { id: "logbook", enabled: true, active: true },
       { id: "itkb", enabled: true, active: true },
       { id: "projects", enabled: true, active: true },
+      { id: "handbook", enabled: true, active: true },
     ]);
     for (const path of ["/api/v1/connections", "/api/v1/overview/meetings", "/api/v1/brief"]) {
       expect((await request("GET", path, { userId: member })).status, path).toBe(404);

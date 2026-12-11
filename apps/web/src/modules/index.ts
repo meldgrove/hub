@@ -3,6 +3,7 @@ import { adminModule } from "./admin";
 import { agentsModule } from "./agents";
 import { briefModule } from "./brief";
 import { connectionsModule } from "./connections";
+import { handbookModule } from "./handbook";
 import { itkbModule } from "./itkb";
 import { logbookModule } from "./logbook";
 import { overviewModule } from "./overview";
@@ -27,5 +28,6 @@ export const MODULES: readonly WebModule[] = [
   logbookModule,
   itkbModule,
   projectsModule,
+  handbookModule,
   agentsModule,
 ];

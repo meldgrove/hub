@@ -37,8 +37,11 @@ FROM node:26.13.1-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
-    WORKER_HEARTBEAT_FILE=/tmp/worker-heartbeat
+    WORKER_HEARTBEAT_FILE=/tmp/worker-heartbeat \
+    FILES_DIR=/data/files
 WORKDIR /app
+# The Handbook's uploads; mount a volume here (compose.yaml).
+RUN mkdir -p /data/files && chown -R node:node /data
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/apps/server/package.json ./apps/server/package.json

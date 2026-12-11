@@ -16,7 +16,8 @@
 #
 # `web` listens on 127.0.0.1:3000 (HUB_PORT changes the host port), for a
 # reverse proxy on the same server, such as Caddy, that terminates HTTPS; set
-# APP_URL to its public https URL. All data lives in the database: back it up.
+# APP_URL to its public https URL. All data lives in the database, except
+# the Handbook's uploads in the `files` volume: back up both.
 
 x-image: &image ghcr.io/meldgrove/hub:${HUB_VERSION:?Set HUB_VERSION to a release, e.g. 0.1.0}
 
@@ -57,6 +58,8 @@ services:
       # Only on the server itself, for the reverse proxy. HUB_PORT picks
       # another host port when 3000 is taken, e.g. by another app.
       - "127.0.0.1:${HUB_PORT:-3000}:3000"
+    volumes:
+      - files:/data/files
     healthcheck:
       test:
         - CMD
@@ -72,6 +75,9 @@ services:
     <<: *app
     command: ["worker"]
     restart: unless-stopped
+    # Removes uploads no page uses.
+    volumes:
+      - files:/data/files
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -86,3 +92,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+volumes:
+  files:

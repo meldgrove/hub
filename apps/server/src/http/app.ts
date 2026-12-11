@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
-import { ZodError } from "zod";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "./env";
-import { AppError, zodFieldErrors } from "./errors";
+import { config } from "../config";
+import { AppError } from "./errors";
+import { errorResponse } from "./error-response";
 import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
@@ -47,39 +47,7 @@ export function createApp() {
     }),
   );
 
-  app.onError((error, c) => {
-    if (error instanceof AppError) {
-      return c.json(
-        { error: { code: error.code, message: error.message, fields: error.fields } },
-        error.status,
-      );
-    }
-    if (error instanceof ZodError) {
-      return c.json(
-        {
-          error: {
-            code: "validation_error",
-            message: "Check the highlighted fields",
-            fields: zodFieldErrors(error),
-          },
-        },
-        422,
-      );
-    }
-    if (error instanceof HTTPException) {
-      return c.json(
-        {
-          error: { code: error.status === 413 ? "payload_too_large" : "bad_request", message: error.message },
-        },
-        error.status,
-      );
-    }
-    logger.error(
-      { err: error, requestId: c.get("requestId"), route: `${c.req.method} ${c.req.routePath}` },
-      "unhandled error",
-    );
-    return c.json({ error: { code: "internal_error", message: "Something went wrong. Try again." } }, 500);
-  });
+  app.onError(errorResponse);
 
   app.route("/", health);
 
@@ -90,6 +58,12 @@ export function createApp() {
   });
 
   const jsonLimit = bodyLimit({ maxSize: 512 * 1024 });
+  // Uploads (multipart, the Handbook's files) up to MAX_UPLOAD_MB, with room for the form around the file.
+  const uploadLimit = bodyLimit({ maxSize: (config().MAX_UPLOAD_MB + 1) * 1024 * 1024 });
+  const apiLimit: MiddlewareHandler<AppEnv> = (c, next) =>
+    c.req.header("content-type")?.toLowerCase().startsWith("multipart/form-data")
+      ? uploadLimit(c, next)
+      : jsonLimit(c, next);
   const authHandler: MiddlewareHandler<AppEnv> = async (c) => {
     // Replace any client-supplied value with the address the app trusts.
     const headers = new Headers(c.req.raw.headers);
@@ -146,7 +120,7 @@ export function createApp() {
   app.route("/api/v1/hooks", hookRoutes(MODULES));
 
   const api = new Hono<AppEnv>();
-  api.use("*", sameOrigin, jsonLimit, authenticate, moduleGate(MODULES, "/api/v1"));
+  api.use("*", sameOrigin, apiLimit, authenticate, moduleGate(MODULES, "/api/v1"));
   for (const module of MODULES) if (module.api) api.route("/", module.api);
   app.route("/api/v1", api);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
