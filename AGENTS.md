@@ -6,7 +6,10 @@ decisions, a morning brief), people and teams from the identity provider,
 and the Logbook (updates, decisions, learnings and the consent process;
 `docs/logbook.md`). It is a modular monolith: admins can turn modules off
 (`docs/modules.md`). User documentation is in `docs/`; contributor setup is
-in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`.
+in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`; the
+domain language and the decisions that shape the Hub are in
+`docs/CONTEXT.md` (use its words, and add a decision there when one changes
+the architecture).
 
 ## Stack
 
