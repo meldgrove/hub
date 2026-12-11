@@ -31,7 +31,8 @@ into modules with clear walls between them.
 - **Core** (always on): `meta` (the app's sign-in settings, the signed-in
   person, the module switches), `people` (people, teams, the directory and
   the audit log), `ai` (the installation's AI model), `search` (the shared
-  index, [Search](#search)), and on the web `overview`, `profile` (My
+  index, [Search](#search)), `agents` (the consent screen and connected AI
+  apps, [AI apps](#ai-apps)), and on the web `overview`, `profile` (My
   settings) and `admin`.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
@@ -45,7 +46,7 @@ Each module lives in one folder on each side and declares what it adds:
   search (`knowledge`); its tables are in `schema.ts` next to it. `modules/index.ts` lists every module; only
   `http/app.ts` and the worker read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
-  its pages (`routes`), sidebar entries (`nav`, `admin`), overview cards
+  its pages (`routes`, or `rootRoutes` outside the frame), sidebar entries (`nav`, `admin`), overview cards
   (`overview`) and cards on My settings (`settings`). `modules/index.ts`
   lists them; `router.tsx` hands the list to the app (`ModulesContext`), and
   the frame, the overview and My settings show the parts of the active
@@ -115,6 +116,10 @@ PostgreSQL holds everything. The core tables are in
   and when Qdrant last got its vectors); `knowledge_queue` the documents
   that changed and wait for the worker; `knowledge_vector_removals` the
   documents whose vectors Qdrant still has.
+- `oauth_clients`, `oauth_grants`, `oauth_requests`, `credentials`: AI apps
+  ([AI apps](#ai-apps)). The apps that registered, each person's consent
+  for an app, sign-ins in progress, and the apps' access and refresh tokens
+  (SHA-256 hashes only).
 
 ## Sign-in, roles and teams
 
@@ -160,8 +165,9 @@ counts as failed, and only the attempt that holds a brief can store its result. 
 
 ## Search
 
-One search across the Hub, for people in the web app and, later, for AI
-tools. Modules put their documents in a shared index; the core searches it.
+One search across the Hub, for people in the web app and for AI apps
+([AI apps](#ai-apps)). Modules put their documents in a shared index; the
+core searches it.
 
 - **Sources.** A module offers its documents with `knowledge` in its
   `ServerModule`: a `KnowledgeSource` (`knowledge/source.ts`) returns one
@@ -202,6 +208,38 @@ tools. Modules put their documents in a shared index; the core searches it.
   `GET /api/v1/search/documents/<source>:<key>` one document with its text.
   The web app's search (⌘K) shows documents above people, and "Show all
   results" opens `/search`.
+
+## AI apps
+
+People connect Claude, Le Chat or ChatGPT to the Hub over the Model Context
+Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
+
+- **Authorization server** (`agents/oauth/`, OAuth 2.1): metadata at
+  `/.well-known/oauth-protected-resource/mcp` and
+  `/.well-known/oauth-authorization-server`; apps register themselves
+  (`/oauth/register`, RFC 7591) or name a client metadata document (an
+  https `client_id`, fetched with SSRF protection and cached for an hour).
+  `/oauth/authorize` checks the request (PKCE with S256, a registered
+  redirect URI, the resource) and sends the person to the consent screen
+  (`/oauth/consent`, signed in); errors before the decision are shown, never
+  redirected. The code works once, for 60 seconds; `/oauth/token` gives an
+  access token (`OAUTH_ACCESS_TOKEN_MINUTES`) and a refresh token
+  (`OAUTH_REFRESH_TOKEN_DAYS`) that rotates on each use. A code or refresh
+  token used twice ends what it gave. `/oauth/revoke` (RFC 7009). Each
+  endpoint is rate-limited per client address.
+- **Tokens** (`agents/credentials.ts`): `hub_at_…` and `hub_rt_…`, stored as
+  SHA-256 hashes. An access token acts as its person with the role they have
+  now: it stops when the person has no role, and, with `DIRECTORY=oidc`,
+  when their last sign-in is older than a session may rely on (7 days).
+  Disconnecting (My settings) ends the consent and every token.
+- **MCP endpoint** (`agents/mcp/`, `/mcp`): stateless Streamable HTTP, JSON
+  answers, bearer tokens only (no cookies, so outside `/api/v1` and its
+  same-origin check). Without a valid token: 401 with
+  `WWW-Authenticate: Bearer resource_metadata=…`, which starts the app's
+  sign-in. Read-only tools on the shared index and the people list:
+  `search` and `fetch` (the shape ChatGPT expects), `find_people`.
+- **Cleanup**: the worker removes expired sign-ins and tokens, and apps
+  nobody connected within three days, every hour.
 
 ## Back-channel logout
 

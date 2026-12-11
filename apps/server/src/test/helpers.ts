@@ -11,6 +11,7 @@ export async function resetDatabase() {
       logbook_revisions, logbook_outcomes, logbook_decisions, logbook_participants, logbook_relations,
       logbook_entry_tags, logbook_entry_teams, logbook_entries, logbook_tags,
       knowledge_queue, knowledge_documents, knowledge_vector_removals,
+      credentials, oauth_requests, oauth_grants, oauth_clients,
       briefs, brief_preferences, connection_requests, connections, user_teams, teams, audit_log, settings,
       sessions, accounts, verifications, auth_rate_limits, users
       restart identity cascade
@@ -26,6 +27,7 @@ export async function createUser(role: Role | null, options: { email?: string; n
       name: options.name ?? role ?? "",
       role,
       roleSource: role ? "directory" : null,
+      roleCheckedAt: role ? new Date() : null,
     })
     .returning();
   return user!;
@@ -33,21 +35,35 @@ export async function createUser(role: Role | null, options: { email?: string; n
 
 let app: ReturnType<typeof createApp> | undefined;
 
+/** The app, created once per test file. */
+export function testApp() {
+  app ??= createApp();
+  return app;
+}
+
 /**
  * A request to the app as `userId` (the test resolver in api tests reads the
- * x-test-user header). JSON bodies are sent with the app's origin.
+ * x-test-user header), or with a bearer `token`. JSON bodies are sent with
+ * the app's origin.
  */
 export async function request(
   method: string,
   path: string,
-  options: { userId?: string; body?: unknown; form?: FormData } = {},
+  options: {
+    userId?: string;
+    token?: string;
+    body?: unknown;
+    form?: FormData;
+    headers?: Record<string, string>;
+  } = {},
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test responses are read loosely
 ): Promise<{ status: number; body: any; headers: Headers }> {
-  app ??= createApp();
   const headers: Record<string, string> = { origin: "http://localhost:3000", accept: "application/json" };
   if (options.userId) headers["x-test-user"] = options.userId;
+  if (options.token) headers.authorization = `Bearer ${options.token}`;
   if (options.body !== undefined) headers["content-type"] = "application/json";
-  const response = await app.request(path, {
+  Object.assign(headers, options.headers);
+  const response = await testApp().request(path, {
     method,
     headers,
     body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),

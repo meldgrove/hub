@@ -17,6 +17,8 @@ import { getDb } from "../db/client";
 import { endSessions, LogoutTokenError, verifyLogoutToken } from "../auth/backchannel";
 import { errorReportingSources, tracingMiddleware } from "../error-reporting";
 import { moduleGate } from "./module-gate";
+import { oauthRoutes } from "../agents/oauth/routes";
+import { mcpRoutes } from "../agents/mcp/routes";
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -139,6 +141,11 @@ export function createApp() {
   for (const module of MODULES) if (module.api) api.route("/", module.api);
   app.route("/api/v1", api);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
+
+  // AI apps (Claude, Le Chat, ChatGPT): their sign-in (OAuth) and the MCP
+  // endpoint. Bearer tokens, no cookies, so outside the same-origin API.
+  app.route("/", oauthRoutes());
+  app.route("/mcp", mcpRoutes());
 
   app.route("/", webApp());
   return app;

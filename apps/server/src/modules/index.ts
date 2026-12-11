@@ -1,4 +1,5 @@
 import type { ServerModule } from "../core/modules";
+import agents from "./agents";
 import ai from "./ai";
 import { briefModule } from "./brief";
 import { connectionsModule } from "./connections";
@@ -16,6 +17,7 @@ export const MODULES: ServerModule[] = [
   { id: "people", core: true, api: people },
   { id: "ai", core: true, api: ai },
   { id: "search", core: true, api: search },
+  { id: "agents", core: true, api: agents },
   connectionsModule,
   briefModule,
   logbookModule,

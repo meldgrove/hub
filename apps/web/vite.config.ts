@@ -13,11 +13,16 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   server: {
     port: Number(process.env.VITE_PORT ?? 5173),
-    // The API, sign-in and health checks come from the server; keep the Host
-    // header so cookies and origins match APP_URL (http://localhost:5173).
+    // The API, sign-in, health checks and the AI apps' endpoints (MCP and
+    // OAuth; /oauth/consent is a page of the web app) come from the server;
+    // keep the Host header so cookies and origins match APP_URL
+    // (http://localhost:5173).
     proxy: {
       "/api": { target: server, changeOrigin: false },
       "/-": { target: server, changeOrigin: false },
+      "/mcp": { target: server, changeOrigin: false },
+      "/.well-known/oauth-": { target: server, changeOrigin: false },
+      "^/oauth/(register|authorize|token|revoke)": { target: server, changeOrigin: false },
     },
   },
   build: {

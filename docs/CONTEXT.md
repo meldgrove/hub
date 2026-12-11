@@ -64,6 +64,19 @@ is `<source>:<key>`. _Avoid_: item, record, hit (a hit is a search result).
 **By meaning**: search with vectors (Qdrant and an embedding model) that
 finds documents without their words. _Avoid_: AI search.
 
+### AI apps
+
+**AI app**: Claude, Le Chat, ChatGPT or another app that a person connects
+to the Hub over MCP, to search and read it for them. _Avoid_: agent (in
+texts for people), bot, integration.
+
+**Connect** / **disconnect**: a person allows an AI app on the consent
+screen (`oauth_grants`), and ends it in My settings. _Avoid_: authorize,
+install.
+
+**Access token**: what an AI app sends with each request (`hub_at_…`); it
+acts as its person, with the role they have now. _Avoid_: API key.
+
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With

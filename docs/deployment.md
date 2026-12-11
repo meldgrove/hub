@@ -183,9 +183,10 @@ repository has the Sentry secret ([Contributing](../CONTRIBUTING.md)).
 - **Performance:** set `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.2`) to trace
   that share of requests and page loads.
 - **Logs:** warnings and errors of the server.
-- **Cron monitors:** the directory sync (`hub-directory-sync`) and the index
-  for search (`hub-knowledge-index`) check in, so Sentry raises an alert when
-  one stops running or keeps failing.
+- **Cron monitors:** the directory sync (`hub-directory-sync`), the index
+  for search (`hub-knowledge-index`) and the cleanup of AI apps' tokens
+  (`hub-agents-prune`) check in, so Sentry raises an alert when one stops
+  running or keeps failing.
 
 Reports never contain names, email addresses, request data or variables;
 error messages are left out because database errors can quote values. There

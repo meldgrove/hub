@@ -9,6 +9,7 @@ import { moduleActive, type Job, type ServerModule } from "../core/modules";
 import { MODULES } from "../modules";
 import { indexKnowledge } from "../knowledge/indexer";
 import type { KnowledgeSource } from "../knowledge/source";
+import { pruneAgents } from "../agents/prune";
 
 /** How often the worker touches WORKER_HEARTBEAT_FILE. */
 const HEARTBEAT_MS = 5_000;
@@ -75,7 +76,8 @@ function every(
 
 /**
  * The worker: runs the scheduled jobs (the directory sync with
- * DIRECTORY=keycloak, the shared index for search, and the jobs of the
+ * DIRECTORY=keycloak, the shared index for search, the cleanup of connected
+ * AI apps' expired tokens, and the jobs of the
  * modules: the morning briefs, the Logbook's readiness to decide as
  * deadlines pass). It survives a database restart: a job logs warnings
  * and tries again with backoff (`db/outage.ts`).
@@ -110,6 +112,12 @@ export function startWorker(): Stop {
     every(
       { task: "knowledge-index", monitor: "hub-knowledge-index", minutes: 1, firstDelayMs: 10_000 },
       (signal) => indexKnowledge(getDb(), sources, signal),
+    ),
+  );
+  // Expired sign-ins and tokens of connected AI apps.
+  stops.push(
+    every({ task: "agents-prune", monitor: "hub-agents-prune", minutes: 60, firstDelayMs: 60_000 }, () =>
+      pruneAgents(getDb()),
     ),
   );
   logger.info({ directory: mode }, "worker started");

@@ -86,6 +86,16 @@ query score about 0.6 and more, unrelated ones below 0.45)
 | `EMBEDDINGS_API_KEY`   |         | Sent as a bearer token, when the service needs one.                                                                    |
 | `EMBEDDINGS_MIN_SCORE` | `0`     | Passages less similar to a query (cosine, 0 to 1) are no results by meaning.                                           |
 
+## AI apps
+
+See [AI apps](agents.md).
+
+| Variable                          | Default | Description                                                                                               |
+| --------------------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| `OAUTH_ACCESS_TOKEN_MINUTES`      | `60`    | Lifetime of a connected app's access token.                                                               |
+| `OAUTH_REFRESH_TOKEN_DAYS`        | `30`    | Lifetime of a connected app's refresh token; each use gives a new one.                                    |
+| `OAUTH_ALLOW_PRIVATE_CLIENT_URLS` | `false` | Development and tests only: accept client metadata documents on `http` and private addresses (localhost). |
+
 ## Sentry
 
 | Variable                    | Default         | Description                                                              |

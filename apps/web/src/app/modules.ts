@@ -31,6 +31,8 @@ export type SettingsPart = { id: string; Component: ComponentType };
 type Parts = {
   /** Pages: children of `appRoute`, or of `moduleRoute(id)` for a module that can be turned off. */
   routes?: AnyRoute[];
+  /** Pages outside the frame (children of `rootRoute`), e.g. a consent screen; they check sign-in themselves. */
+  rootRoutes?: AnyRoute[];
   /** Entries in the sidebar's main group. */
   nav?: ModuleLink[];
   /** Entries in the sidebar's Administration group (admins only). */

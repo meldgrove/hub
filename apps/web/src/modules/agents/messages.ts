@@ -1,0 +1,78 @@
+import { defineMessages } from "@/i18n";
+
+export const consentMessages = defineMessages({
+  en: {
+    title: "Connect {app} to {appName}?",
+    description: "{app} asks to use {appName} for you.",
+    identifiedBy: "Identified by",
+    notVerified: "Not verified",
+    returnsTo: "Returns to",
+    registeredDocument: "{host} published this app's details, so its name is checked.",
+    registeredDynamic:
+      "The app registered itself: its name is its own claim. Continue only if you started this in the app.",
+    mayTitle: "The app may",
+    mayRead: "search and read what you can read in the Hub: Logbook entries and the people list",
+    mayNot: "not change anything, and never act with more rights than you have",
+    disconnect: "You can disconnect it at any time in My settings.",
+    approve: "Connect",
+    deny: "Cancel",
+    failed: "That did not work. Try again.",
+    leaving: "Back to the app…",
+    expiredTitle: "This sign-in has expired",
+    expiredText: "Start connecting again in the app.",
+  },
+  de: {
+    title: "{app} mit {appName} verbinden?",
+    description: "{app} möchte {appName} für dich nutzen.",
+    identifiedBy: "Erkannt über",
+    notVerified: "Nicht geprüft",
+    returnsTo: "Zurück zu",
+    registeredDocument: "{host} hat die Angaben dieser App veröffentlicht, ihr Name ist also geprüft.",
+    registeredDynamic:
+      "Die App hat sich selbst angemeldet: Ihr Name ist ihre eigene Angabe. Fahre nur fort, wenn du das in der App gestartet hast.",
+    mayTitle: "Die App darf",
+    mayRead: "suchen und lesen, was du im Hub lesen kannst: Einträge im Logbuch und die Personenliste",
+    mayNot: "nichts ändern und nie mehr Rechte nutzen, als du hast",
+    disconnect: "Du kannst sie jederzeit unter Meine Einstellungen trennen.",
+    approve: "Verbinden",
+    deny: "Abbrechen",
+    failed: "Das hat nicht geklappt. Versuche es noch einmal.",
+    leaving: "Zurück zur App …",
+    expiredTitle: "Diese Anmeldung ist abgelaufen",
+    expiredText: "Starte das Verbinden in der App noch einmal.",
+  },
+});
+
+export const appsMessages = defineMessages({
+  en: {
+    title: "AI apps",
+    description: "Use the Hub in Claude, Le Chat or ChatGPT: they search and read it for you.",
+    howTitle: "Connect an app",
+    how: "Add a custom connector (Claude, Le Chat) or an app (ChatGPT, developer mode) with this address, then sign in when the app asks.",
+    address: "Address",
+    none: "No app is connected.",
+    connectedAt: "Connected {date}",
+    lastUsed: "last used {date}",
+    neverUsed: "not used yet",
+    disconnect: "Disconnect",
+    disconnectTitle: "Disconnect {app}?",
+    disconnectText: "{app} can no longer use the Hub for you. You can connect it again in the app.",
+    disconnected: "{app} is disconnected",
+  },
+  de: {
+    title: "KI-Apps",
+    description: "Nutze den Hub in Claude, Le Chat oder ChatGPT: Sie durchsuchen und lesen ihn für dich.",
+    howTitle: "App verbinden",
+    how: "Füge mit dieser Adresse einen eigenen Connector (Claude, Le Chat) oder eine App (ChatGPT, Entwicklermodus) hinzu und melde dich an, wenn die App fragt.",
+    address: "Adresse",
+    none: "Keine App ist verbunden.",
+    connectedAt: "Verbunden {date}",
+    lastUsed: "zuletzt genutzt {date}",
+    neverUsed: "noch nicht genutzt",
+    disconnect: "Trennen",
+    disconnectTitle: "{app} trennen?",
+    disconnectText:
+      "{app} kann den Hub nicht mehr für dich nutzen. Du kannst sie in der App wieder verbinden.",
+    disconnected: "{app} ist getrennt",
+  },
+});

@@ -118,6 +118,15 @@ const schema = z
     EMBEDDINGS_API_KEY: optional(z.string().min(1)),
     /** Passages less similar to a query than this (cosine, 0 to 1) are no results by meaning. */
     EMBEDDINGS_MIN_SCORE: withDefault(z.coerce.number().min(0).max(1), 0),
+    /** Lifetime of access tokens of connected AI apps (OAuth, MCP), in minutes. */
+    OAUTH_ACCESS_TOKEN_MINUTES: withDefault(z.coerce.number().int().min(5).max(1440), 60),
+    /** Lifetime of refresh tokens of connected AI apps, in days; each use gives a new one. */
+    OAUTH_REFRESH_TOKEN_DAYS: withDefault(z.coerce.number().int().min(1).max(365), 30),
+    /**
+     * Development and tests only: let connected apps register with client
+     * metadata documents on private addresses (e.g. localhost).
+     */
+    OAUTH_ALLOW_PRIVATE_CLIENT_URLS: flag(false),
     /** Error reports and performance data to Sentry or a compatible service; off when unset. */
     SENTRY_DSN: optional(z.url()),
     SENTRY_ENVIRONMENT: optional(z.string().max(64)),
@@ -175,6 +184,13 @@ const schema = z
         code: "custom",
         path: ["EMBEDDINGS_MODEL"],
         message: "Set the model the embedding service runs",
+      });
+    }
+    if (value.OAUTH_ALLOW_PRIVATE_CLIENT_URLS && value.NODE_ENV === "production") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OAUTH_ALLOW_PRIVATE_CLIENT_URLS"],
+        message: "Only for development and tests",
       });
     }
   });
