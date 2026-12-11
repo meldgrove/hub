@@ -84,10 +84,16 @@ describe("pagePathOf", () => {
 
   it("refuses paths the Handbook cannot have", () => {
     const deep = `${Array.from({ length: 11 }, (_, index) => `f${index}`).join("/")}/page.md`;
-    expect(pagePathOf(deep, "", "repo")).toEqual({ problem: "Nested more than 10 levels deep" });
+    expect(pagePathOf(deep, "", "repo")).toEqual({
+      problem: { reason: "Nested more than 10 levels deep", code: "too_deep", details: { limit: 10 } },
+    });
     const long = `${Array.from({ length: 6 }, () => "x".repeat(79)).join("/")}/page.md`;
     expect(pagePathOf(long, "", "repo")).toEqual({
-      problem: "Its page path would be longer than 400 characters",
+      problem: {
+        reason: "Its page path would be longer than 400 characters",
+        code: "path_too_long",
+        details: { limit: 400 },
+      },
     });
   });
 });
@@ -132,7 +138,10 @@ describe("filters", () => {
 
   it("refuses frontmatter that is not YAML", () => {
     expect(readFile("---\ntitle: [unclosed\n---\nBody\n")).toEqual({
-      problem: expect.stringContaining("The frontmatter is not valid YAML"),
+      problem: {
+        reason: expect.stringContaining("The frontmatter is not valid YAML"),
+        code: "frontmatter_invalid",
+      },
     });
     expect(readFile("﻿No frontmatter\n")).toEqual({ values: {}, body: "No frontmatter\n" });
   });
@@ -141,7 +150,7 @@ describe("filters", () => {
 describe("pageFileOf", () => {
   const page = (values: Record<string, unknown>, body = "Text.\n", fallbackTitle = "File name") => {
     const result = pageFileOf({ values, body, fallbackTitle }, EMPTY_SPACE_SCHEMA);
-    if ("problem" in result) throw new Error(result.problem);
+    if ("problem" in result) throw new Error(result.problem.reason);
     const parsed = parsePageFile(result.markdown, EMPTY_SPACE_SCHEMA);
     if (!parsed.ok) throw new Error("not a page file");
     return { markdown: result.markdown, ...parsed.page };
@@ -192,7 +201,9 @@ describe("pageFileOf", () => {
       { values: { title: "Big" }, body: "x".repeat(500_001), fallbackTitle: "Big" },
       EMPTY_SPACE_SCHEMA,
     );
-    expect(result).toEqual({ problem: expect.stringContaining("at most 500000 characters") });
+    expect(result).toEqual({
+      problem: { reason: expect.stringContaining("at most 500000 characters"), code: "text_refused" },
+    });
   });
 });
 
@@ -410,8 +421,17 @@ describe("planImport", () => {
     );
     expect(markdownOf(plan, "guides/wifi")).toMatch(/^---\ntitle: Wifi\n---\n/);
     expect(plan.skipped).toEqual([
-      { file: "guides/broken.md", reason: expect.stringContaining("not valid YAML") },
-      { file: "guides/wifi.md", reason: "Another file has the same page path: guides/Wifi.markdown" },
+      {
+        file: "guides/broken.md",
+        reason: expect.stringContaining("not valid YAML"),
+        code: "frontmatter_invalid",
+      },
+      {
+        file: "guides/wifi.md",
+        reason: "Another file has the same page path: guides/Wifi.markdown",
+        code: "path_taken",
+        details: { file: "guides/Wifi.markdown" },
+      },
     ]);
     expect(plan.files["guides/secret.md"]).toEqual({ sha: expect.any(String), path: null });
     expect(plan.files["guides/wifi.md"]).toMatchObject({ path: null, collision: true });
@@ -466,7 +486,9 @@ describe("planImport", () => {
       "See [Wifi](/handbook/it/guides/wifi) and [Secret](https://github.com/example-org/it-docs/blob/main/guides/secret.md).",
     );
     expect(markdownOf(second.plan, "guides/wifi")).toContain("Connect.");
-    expect(second.plan.skipped).toEqual([{ file: "guides/broken.md", reason: expect.any(String) }]);
+    expect(second.plan.skipped).toEqual([
+      { file: "guides/broken.md", reason: expect.any(String), code: "frontmatter_invalid" },
+    ]);
   });
 
   it("notes the images each page shows, also when its file did not change", () => {
@@ -536,6 +558,13 @@ describe("planImport", () => {
     });
     if (!("plan" in result)) throw new Error("expected a plan");
     expect(result.plan.pages.size).toBe(0);
-    expect(result.plan.skipped).toEqual([{ file: "big.md", reason: "Larger than 500000 characters" }]);
+    expect(result.plan.skipped).toEqual([
+      {
+        file: "big.md",
+        reason: "Larger than 500000 characters",
+        code: "too_large",
+        details: { limit: 500000 },
+      },
+    ]);
   });
 });

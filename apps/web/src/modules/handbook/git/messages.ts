@@ -1,4 +1,4 @@
-import type { GitSyncErrorCode } from "@hub/shared/api/handbook/git";
+import type { GitSkipCode, GitSyncErrorCode } from "@hub/shared/api/handbook/git";
 import { defineMessages } from "@/i18n";
 
 export const messages = defineMessages({
@@ -59,6 +59,15 @@ export const messages = defineMessages({
     syncRequested: "Sync requested. It runs within a minute.",
     skipped: "{count} files could not become pages",
     skipped_one: "1 file could not become a page",
+    // Why, by the code the sync stored
+    skipPathTaken: "Another file has the same page path: {file}",
+    skipTooLarge: "Larger than {limit} characters",
+    skipNotText: "Not UTF-8 text",
+    skipFrontmatterInvalid: "The frontmatter is not valid YAML",
+    skipTooDeep: "Nested more than {limit} levels deep",
+    skipPathTooLong: "Its page path would be longer than {limit} characters",
+    skipPathInvalid: "Its page path is not valid",
+    skipTextRefused: "The Handbook does not take the text: {problem}",
     folder: "Folder {directory}",
     includeRules: "Include: {rules}",
     excludeRules: "Exclude: {rules}",
@@ -135,6 +144,14 @@ export const messages = defineMessages({
     syncRequested: "Abgleich angefordert. Er läuft innerhalb einer Minute.",
     skipped: "{count} Dateien konnten keine Seiten werden",
     skipped_one: "1 Datei konnte keine Seite werden",
+    skipPathTaken: "Eine andere Datei hat denselben Seitenpfad: {file}",
+    skipTooLarge: "Länger als {limit} Zeichen",
+    skipNotText: "Kein UTF-8-Text",
+    skipFrontmatterInvalid: "Die Frontmatter ist kein gültiges YAML",
+    skipTooDeep: "Mehr als {limit} Ebenen tief verschachtelt",
+    skipPathTooLong: "Der Seitenpfad wäre länger als {limit} Zeichen",
+    skipPathInvalid: "Der Seitenpfad ist ungültig",
+    skipTextRefused: "Das Handbuch nimmt den Text nicht an: {problem}",
     folder: "Ordner {directory}",
     includeRules: "Einschließen: {rules}",
     excludeRules: "Ausschließen: {rules}",
@@ -171,4 +188,16 @@ export const SYNC_ERRORS: Record<GitSyncErrorCode, keyof typeof messages.en> = {
   github_invalid_response: "errorInvalidResponse",
   github_error: "errorGitHub",
   git_page_missing: "errorPageMissing",
+};
+
+/** The text for each code a skipped file stores; `text_refused` adds the Handbook's own words. */
+export const SKIP_REASONS: Record<GitSkipCode, keyof typeof messages.en> = {
+  path_taken: "skipPathTaken",
+  too_large: "skipTooLarge",
+  not_text: "skipNotText",
+  frontmatter_invalid: "skipFrontmatterInvalid",
+  too_deep: "skipTooDeep",
+  path_too_long: "skipPathTooLong",
+  path_invalid: "skipPathInvalid",
+  text_refused: "skipTextRefused",
 };

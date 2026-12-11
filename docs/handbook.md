@@ -319,8 +319,8 @@ by a day at most. A sync downloads only the files that changed; the same
 commit again changes nothing. Each change is a revision by GitHub
 (`Commit 1a2b3c4`); pages whose file is gone go to the space's trash. Files
 that cannot be pages (frontmatter that is not YAML, too long, two files with
-the same page path) are listed for the owners with the reason, and the rest
-syncs. When a sync fails, the pages stay as they were and the owners see
+the same page path) are listed for the owners with the reason in their
+language, and the rest syncs. When a sync fails, the pages stay as they were and the owners see
 why in their language, e.g. "The GitHub App has no access to
 example/it-knowledge-base" ("Die GitHub-App hat keinen Zugriff auf …"); the
 next push or the daily check tries again.
