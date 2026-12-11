@@ -82,6 +82,8 @@ export const gitSources = pgTable("handbook_git_sources", {
   exclude: jsonb("exclude").$type<GitRule[]>().notNull().default([]),
   /** The last synced commit; null: sync everything. */
   commit: text("commit"),
+  /** The default branch at the last look at the repository, for links to its files; null before the first. */
+  branch: text("branch"),
   /** The Markdown files of the last sync, by repository path. */
   files: jsonb("files").$type<Record<string, GitFileState>>().notNull().default({}),
   /** A push, a change of the settings or a person asked for a sync. */

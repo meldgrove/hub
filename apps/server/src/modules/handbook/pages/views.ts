@@ -26,7 +26,8 @@ import {
 } from "../schema";
 import type { Principal } from "../principal";
 import { notFound } from "../../../http/errors";
-import type { SpaceContext } from "../spaces/access";
+import { isGitSpace, type SpaceContext } from "../spaces/access";
+import { gitFileUrl } from "../git/source";
 import { spaceVisibility, visibilityOf, type Visibility } from "../spaces/visibility";
 import { bodyOf, type PageRow } from "./core";
 
@@ -181,6 +182,7 @@ export async function pageView(
     lock: await currentLock(tx, page.id, viewerId),
     draft: draft ? { baseRevision: draft.baseRevision, updatedAt: iso(draft.updatedAt) } : null,
     changeSets: openChangeSets,
+    gitFileUrl: isGitSpace(space) ? await gitFileUrl(tx, space.id, page.path) : null,
     abilities,
   };
 }

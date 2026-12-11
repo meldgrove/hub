@@ -246,9 +246,12 @@ commit, or why the last sync failed; **Sync now** asks for a sync, and
 comes from GitHub: owner/name. Change its pages there.", with a link to the
 repository on GitHub (or GitHub Enterprise Server) and the last sync. There
 is no **Edit**, **Suggest an edit**, **New page**, move, delete or restore:
-the history shows each change as made by GitHub, with its commit. Owners
-and admins also see a failed sync and the files that could not be pages,
-and **Sync now**, on the space and in its **Settings**.
+the history shows each change as made by GitHub, with its commit. Each
+page that comes from a file links to it on the default branch (**Open the
+file on GitHub**, next to History), for readers who may open the
+repository there. Owners and admins also see a failed sync and the files
+that could not be pages, and **Sync now**, on the space and in its
+**Settings**.
 
 **Which files.** The Markdown files (`.md`, `.markdown`) below the space's
 **directory** (the whole repository when it is empty); hidden files and
@@ -405,6 +408,5 @@ sets and uploads stay; turned on again, everything is back.
 
 ## Not yet
 
-A link from each page of a space from GitHub to its file; repositories on
-other git hosts; moving pages in from Notion, editing together at the same
-time, and notifications.
+Repositories on other git hosts; moving pages in from Notion, editing
+together at the same time, and notifications.

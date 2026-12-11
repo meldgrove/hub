@@ -383,6 +383,10 @@ first, deletions deepest first. A space from GitHub is read-only through
 the GitHub App's webhook (`POST /api/v1/hooks/handbook/github`): it checks
 `X-Hub-Signature-256` in constant time before it reads the body, and a push
 to a default branch marks the repository's spaces for the next run.
+`source.ts` keeps each space's repository, filters and the state of the
+last sync (commit, default branch, each file's page); a page's file on
+GitHub (`gitFileUrl` in the page API) is the file whose state names the
+page's path, on that branch.
 
 ## Back-channel logout
 

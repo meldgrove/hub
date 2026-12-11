@@ -120,6 +120,13 @@
       "when": 1796990158371,
       "tag": "0016_handbook_git_images",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796991322056,
+      "tag": "0017_handbook_git_branch",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { jwtVerify } from "jose";
 import { resetConfigForTests } from "../../../config";
 import { enableModule } from "../../../core/modules";
@@ -46,6 +46,8 @@ const gitSha = (text: string) =>
 
 class FakeGitHub {
   installed = true;
+  /** The repository's default branch. */
+  branch = "main";
   /** GitHub cannot be reached. */
   down = false;
   commit = "";
@@ -129,9 +131,9 @@ class FakeGitHub {
     if (headers.get("authorization") !== `Bearer ${INSTALLATION_TOKEN}`) {
       return json({ message: "Bad credentials" }, 401);
     }
-    if (path === `/repos/${REPOSITORY}`) return json({ full_name: REPOSITORY, default_branch: "main" });
-    if (path === `/repos/${REPOSITORY}/branches/main`) {
-      return json({ name: "main", commit: { sha: this.commit, commit: { tree: { sha: this.tree } } } });
+    if (path === `/repos/${REPOSITORY}`) return json({ full_name: REPOSITORY, default_branch: this.branch });
+    if (path === `/repos/${REPOSITORY}/branches/${encodeURIComponent(this.branch)}`) {
+      return json({ name: this.branch, commit: { sha: this.commit, commit: { tree: { sha: this.tree } } } });
     }
     const tree = path.match(/^\/repos\/example\/handbook\/git\/trees\/([0-9a-f]+)$/);
     if (tree && url.searchParams.get("recursive") === "1") {
@@ -410,6 +412,46 @@ describe("spaces from GitHub", () => {
     expect(failed.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  it("links each page to its file on GitHub, on the default branch, for every reader", async () => {
+    const { space, reader, admin } = await createGitSpace();
+    const fileOf = async (path: string, userId = reader.id) => {
+      const response = await request("GET", `/api/v1/handbook/spaces/it/pages/by-path?path=${path}`, {
+        userId,
+      });
+      expect(response.status).toBe(200);
+      return response.body.gitFileUrl;
+    };
+    // Before the first sync there are no pages; after it, each page names its file.
+    await syncGitSpaces();
+    expect(await fileOf("devices/laptop")).toBe(`${WEB}/${REPOSITORY}/blob/main/docs/devices/laptop.md`);
+    expect(await fileOf("home")).toBe(`${WEB}/${REPOSITORY}/blob/main/docs/README.md`);
+    // A folder's page without a README has no file.
+    expect(await fileOf("devices")).toBeNull();
+
+    // A new default branch: the next sync notes it, also without a new commit.
+    github.branch = "release/2027";
+    await getDb()
+      .update(gitSources)
+      .set({ syncRequestedAt: sql`now()` })
+      .where(eq(gitSources.spaceId, space.id));
+    expect(await syncGitSpaces()).toEqual({ unchanged: 1 });
+    expect(await fileOf("network/vpn", admin.id)).toBe(
+      `${WEB}/${REPOSITORY}/blob/release/2027/docs/network/vpn.md`,
+    );
+
+    // Pages of other spaces link to no file.
+    await request("POST", "/api/v1/handbook/spaces", {
+      userId: admin.id,
+      body: { slug: "hr", name: "HR", ownerIds: [admin.id] },
+    });
+    const other = await request("POST", "/api/v1/handbook/spaces/hr/pages", {
+      userId: admin.id,
+      body: { markdown: "---\ntitle: Leave\n---\n\nAsk your lead.\n" },
+    });
+    expect(other.status).toBe(201);
+    expect(other.body.gitFileUrl).toBeNull();
+  });
+
   it("follows new commits, downloads only what changed, and does nothing for the same commit", async () => {
     const { space, owner } = await createGitSpace();
     await syncGitSpaces();
@@ -662,6 +704,8 @@ describe("spaces from GitHub", () => {
     expect(changed.status).toBe(200);
     expect(changed.body.git).toMatchObject({ exclude: [], commit: null });
     expect(changed.body.git.syncRequestedAt).not.toBeNull();
+    // Its files are read again, on whichever branch the next sync finds.
+    expect(await sourceOf(space.id)).toMatchObject({ files: {}, branch: null });
 
     // The next sync takes the page the exclude rule left out before.
     await syncGitSpaces();

@@ -74,6 +74,7 @@ function page(overrides: Partial<Page> = {}): Page {
     lock: { user: { id: null, name: "Kim", email: null }, since: "2026-11-17T09:30:00.000Z", mine: false },
     draft: null,
     changeSets: [{ number: 4, title: "New VPN address", status: "in_review" }],
+    gitFileUrl: null,
     abilities,
     ...overrides,
   };
@@ -140,6 +141,8 @@ describe("PageView", () => {
     expect(screen.getByRole("link", { name: "First day" })).toHaveAttribute("href", "/handbook/hr/start");
     // The title heading in the body is not shown twice.
     expect(screen.getAllByRole("heading", { name: "VPN" })).toHaveLength(1);
+    // Only pages from GitHub link to a file there.
+    expect(screen.queryByRole("link", { name: "Open the file on GitHub" })).toBeNull();
   });
 
   it("reads like an article: byline, contents of the text, tags and pages below", async () => {
@@ -197,7 +200,14 @@ describe("PageView", () => {
   it("shows a page of a space from GitHub with where it changes, and no way to change it here", async () => {
     const fromGitHub = { ...abilities, editLive: false, review: false, propose: false, readOnly: true };
     render404(
-      page({ abilities: fromGitHub, status: "active", lock: null, changeSets: [], updatedBy: null }),
+      page({
+        abilities: fromGitHub,
+        status: "active",
+        lock: null,
+        changeSets: [],
+        updatedBy: null,
+        gitFileUrl: "https://github.com/example-org/it-docs/blob/main/docs/network/vpn.md",
+      }),
       {
         ...space,
         source: "git",
@@ -225,8 +235,14 @@ describe("PageView", () => {
     expect(screen.getByText(/Updated .* from GitHub/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Suggest an edit" })).toBeNull();
-    // History and the Markdown file stay.
+    // History and the Markdown file stay, and the page links to its file.
     expect(screen.getAllByRole("link", { name: "History" }).length).toBeGreaterThan(0);
+    const file = screen.getByRole("link", { name: "Open the file on GitHub" });
+    expect(file).toHaveAttribute(
+      "href",
+      "https://github.com/example-org/it-docs/blob/main/docs/network/vpn.md",
+    );
+    expect(file).toHaveAttribute("target", "_blank");
 
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Download the Markdown file" })).toBeInTheDocument();
