@@ -154,9 +154,14 @@ const tagRoute = createRoute({
   },
 });
 
+/**
+ * A space. Written as the index of /handbook/<space>/ so that the router
+ * takes /handbook/<space> here and never for the page route below, whose
+ * splat would match it too, empty. Links name it "/handbook/$space".
+ */
 const spaceRoute = createRoute({
   getParentRoute: () => framedRoute,
-  path: "/handbook/$space",
+  path: "/handbook/$space/",
   loader: code(SpacePage),
   component: function SpaceRoute() {
     const { space } = spaceRoute.useParams();
@@ -188,12 +193,10 @@ const trashRoute = createRoute({
 const pageRoute = createRoute({
   getParentRoute: () => framedRoute,
   path: "/handbook/$space/$",
-  loader: code(PageView, SpacePage),
+  loader: code(PageView),
   component: function PageRoute() {
     const params = pageRoute.useParams();
     const path = (params._splat ?? "").replace(/\/+$/, "");
-    // The router also matches /handbook/<space> and /handbook/<space>/ here, with an empty path.
-    if (!path) return <SpacePage key={params.space} space={params.space} />;
     return <PageView key={`${params.space}/${path}`} space={params.space} path={path} />;
   },
 });
