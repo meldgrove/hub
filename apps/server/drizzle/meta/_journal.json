@@ -162,6 +162,13 @@
       "when": 1797008879683,
       "tag": "0022_meetings_transcript",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797012598738,
+      "tag": "0023_handbook_git_import_version",
+      "breakpoints": true
     }
   ]
 }

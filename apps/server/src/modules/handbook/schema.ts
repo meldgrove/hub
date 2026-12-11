@@ -88,6 +88,8 @@ export const gitSources = pgTable("handbook_git_sources", {
   branch: text("branch"),
   /** The Markdown files of the last sync, by repository path. */
   files: jsonb("files").$type<Record<string, GitFileState>>().notNull().default({}),
+  /** The `IMPORT_VERSION` (`git/import.ts`) of the last sync; an older one reads every file again. */
+  importVersion: integer("import_version").notNull().default(0),
   /** A push, a change of the settings or a person asked for a sync. */
   syncRequestedAt: timestamp("sync_requested_at", { withTimezone: true }),
   /** Last look at the repository (also when nothing changed or it failed). */
