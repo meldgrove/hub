@@ -6,14 +6,18 @@ import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 import { stringify as stringifyYaml } from "yaml";
 import { FILES_URL } from "@hub/shared/handbook/paths";
 import type { DbOrTx } from "../../db/client";
-import { files, pages } from "./schema";
+import { files, gitSources, pages } from "./schema";
 import { mentionedFileIds, storedFilePath } from "./files";
 import { logger } from "../../logger";
-import type { SpaceContext } from "./spaces/access";
+import { GitHubError, githubClient } from "./git/github";
+import { repositoryImageUrl } from "./git/import";
+import { isGitSpace, type SpaceContext } from "./spaces/access";
 import { spaceVisibility } from "./spaces/visibility";
 
 type Entry =
-  { kind: "text"; name: string; text: string } | { kind: "file"; name: string; fileId: string; path: string };
+  | { kind: "text"; name: string; text: string }
+  | { kind: "file"; name: string; fileId: string; path: string }
+  | { kind: "image"; name: string; repository: string; commit: string; path: string };
 
 /**
  * Exports a space as a zip: `<path>.md` for every live page (sub-pages in
@@ -21,6 +25,9 @@ type Entry =
  * and page order, and every upload these texts use as
  * `files/<id>/<name>`. Links to uploads become `/files/<id>/<name>`, which
  * points there when the zip's folder is the root. Drafts only for editors.
+ * A space from GitHub has images from its repository instead, which the Hub
+ * reads from GitHub (git/images.ts): those its pages show go into
+ * `files/github/<path>`, and their links point there.
  *
  * Reads the database before it answers; the zip itself streams, one file
  * after another, as the client takes it.
@@ -32,11 +39,17 @@ export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<Re
     .from(pages)
     .where(and(eq(pages.spaceId, space.id), spaceVisibility(context).livePages()))
     .orderBy(asc(pages.path));
-  const entries: Entry[] = rows.map((row) => ({
-    kind: "text",
-    name: `${row.path}.md`,
-    text: row.markdown.replaceAll(`${FILES_URL}/`, "/files/"),
-  }));
+  const [source] = isGitSpace(space)
+    ? await db.select().from(gitSources).where(eq(gitSources.spaceId, space.id))
+    : [];
+  const entries: Entry[] = rows.map((row) => {
+    const text = row.markdown.replaceAll(`${FILES_URL}/`, "/files/");
+    return {
+      kind: "text",
+      name: `${row.path}.md`,
+      text: source ? text.replaceAll(repositoryImageUrl(space.slug, ""), "/files/github/") : text,
+    };
+  });
   const order = [...rows]
     .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title))
     .map((row) => row.path);
@@ -73,14 +86,57 @@ export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<Re
       path: storedFilePath(upload.storageKey),
     });
   }
+  if (source?.commit) {
+    const exported = new Set(rows.map((row) => row.path));
+    const shown = Object.values(source.files).flatMap((file) =>
+      file.path !== null && exported.has(file.path) ? (file.images ?? []) : [],
+    );
+    for (const path of [...new Set(shown)].sort()) {
+      entries.push({
+        kind: "image",
+        name: `files/github/${path}`,
+        repository: source.repository,
+        commit: source.commit,
+        path,
+      });
+    }
+  }
   return ReadableStream.from(zipStream(entries, space.id));
+}
+
+/** An upload's bytes from disk; null (logged) when it is missing there. */
+async function uploadBytes(entry: Extract<Entry, { kind: "file" }>, spaceId: string) {
+  const found = await stat(entry.path).then(
+    (info) => info.isFile(),
+    () => false,
+  );
+  if (found) return createReadStream(entry.path, { highWaterMark: 256 * 1024 });
+  logger.warn({ fileId: entry.fileId, spaceId }, "export left out an upload missing on disk");
+  return null;
+}
+
+/** An image's bytes from the repository, at the synced commit; null (logged) when GitHub does not send it. */
+async function imageBytes(entry: Extract<Entry, { kind: "image" }>, spaceId: string) {
+  try {
+    const file = await githubClient().file(entry.repository, entry.path, entry.commit);
+    if (file) return file.body;
+    logger.warn({ spaceId }, "export left out an image the repository does not have");
+  } catch (error) {
+    if (!(error instanceof GitHubError)) throw error;
+    logger.warn(
+      { spaceId, code: error.code, status: error.status },
+      "export left out an image GitHub did not send",
+    );
+  }
+  return null;
 }
 
 /**
  * The zip of `entries`, chunk by chunk: the next file is read and packed
  * only when the client took what came before. Texts are compressed;
- * uploads are stored as they are (images are compressed already). An
- * upload missing on disk is left out and logged.
+ * uploads and images are stored as they are (images are compressed
+ * already). An upload missing on disk, or an image GitHub does not send, is
+ * left out and logged.
  */
 async function* zipStream(entries: Entry[], spaceId: string): AsyncGenerator<Uint8Array> {
   const chunks: Uint8Array[] = [];
@@ -104,18 +160,13 @@ async function* zipStream(entries: Entry[], spaceId: string): AsyncGenerator<Uin
         await nextTurn();
         continue;
       }
-      const found = await stat(entry.path).then(
-        (info) => info.isFile(),
-        () => false,
-      );
-      if (!found) {
-        logger.warn({ fileId: entry.fileId, spaceId }, "export left out an upload missing on disk");
-        continue;
-      }
+      const bytes =
+        entry.kind === "file" ? await uploadBytes(entry, spaceId) : await imageBytes(entry, spaceId);
+      if (!bytes) continue;
       const file = new ZipPassThrough(entry.name);
       zip.add(file);
-      for await (const chunk of createReadStream(entry.path, { highWaterMark: 256 * 1024 })) {
-        file.push(chunk as Buffer);
+      for await (const chunk of bytes) {
+        file.push(chunk as Uint8Array);
         yield* ready();
       }
       file.push(new Uint8Array(0), true);

@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { strFromU8, unzipSync } from "fflate";
 import { jwtVerify } from "jose";
 import { resetConfigForTests } from "../../../config";
 import { enableModule } from "../../../core/modules";
@@ -12,6 +13,7 @@ import {
   createUser,
   request,
   resetDatabase,
+  testApp,
 } from "../../../test/handbook";
 import { handbookKnowledge } from "../knowledge";
 import { gitSources, pageLinks, pageRevisions, pages, spaces } from "../schema";
@@ -449,6 +451,31 @@ describe("spaces from GitHub", () => {
     expect(changed.body).toBe("a new picture");
     expect(changed.headers.get("etag")).not.toBe(etag);
     expect(reads()).toHaveLength(2);
+  });
+
+  it("exports the images its pages show into the zip, so the Markdown shows them outside the Hub", async () => {
+    const { reader } = await createGitSpace();
+    await syncGitSpaces();
+    const exported = async () => {
+      const response = await testApp().request("/api/v1/handbook/spaces/it/export", {
+        headers: { "x-test-user": reader.id },
+      });
+      expect(response.status).toBe(200);
+      return unzipSync(new Uint8Array(await response.arrayBuffer()));
+    };
+
+    const zip = await exported();
+    expect(strFromU8(zip["devices/laptop.md"]!)).toContain("![The dock](/files/github/docs/images/dock.png)");
+    expect(strFromU8(zip["files/github/docs/images/dock.png"]!)).toBe("not really a picture");
+    expect(Object.keys(zip).filter((name) => name.startsWith("files/"))).toEqual([
+      "files/github/docs/images/dock.png",
+    ]);
+
+    // GitHub cannot be reached: the image is left out, the pages still export.
+    github.down = true;
+    const partial = await exported();
+    expect(Object.keys(partial)).toContain("devices/laptop.md");
+    expect(Object.keys(partial).filter((name) => name.startsWith("files/"))).toEqual([]);
   });
 
   it("links each page to its file on GitHub, on the default branch, for every reader", async () => {
