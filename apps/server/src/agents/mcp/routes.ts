@@ -27,11 +27,10 @@ const METHOD_NOT_ALLOWED = -32000;
 function rpcError(
   c: Context<AppEnv>,
   status: 401 | 405,
-  code: number,
-  message: string,
+  error: { code: number; message: string; data?: { code: string } },
   headers: Record<string, string>,
 ) {
-  return c.json({ jsonrpc: "2.0", error: { code, message }, id: null }, status, headers);
+  return c.json({ jsonrpc: "2.0", error, id: null }, status, headers);
 }
 
 /** The token of `Authorization: Bearer <token>`, or null. */
@@ -47,16 +46,17 @@ export function mcpRoutes() {
   mcp.post("/", bodyLimit({ maxSize: 512 * 1024 }), async (c) => {
     const token = bearerToken(c.req.raw.headers);
     let agent: AgentPrincipal | null = null;
-    let message = "Sign in: connect this app to the Hub";
+    let refusal = { message: "Sign in: connect this app to the Hub", code: "unauthorized" };
     try {
       agent = token ? await resolveBearer(getDb(), token) : null;
     } catch (error) {
-      // The person has to sign in to the Hub again: say so.
+      // The person has to sign in to the Hub again (sign_in_needed): say so.
       if (!(error instanceof AppError) || error.status !== 401) throw error;
-      message = error.message;
+      refusal = { message: error.message, code: error.code };
     }
     if (!agent) {
-      return rpcError(c, 401, UNAUTHORIZED, message, {
+      const error = { code: UNAUTHORIZED, message: refusal.message, data: { code: refusal.code } };
+      return rpcError(c, 401, error, {
         "WWW-Authenticate": `Bearer resource_metadata="${config().APP_URL}/.well-known/oauth-protected-resource/mcp"`,
       });
     }
@@ -77,8 +77,10 @@ export function mcpRoutes() {
     rpcError(
       c,
       405,
-      METHOD_NOT_ALLOWED,
-      "Method not allowed: this server is stateless; send POST requests.",
+      {
+        code: METHOD_NOT_ALLOWED,
+        message: "Method not allowed: this server is stateless; send POST requests.",
+      },
       { Allow: "POST" },
     ),
   );

@@ -113,7 +113,10 @@ describe("the MCP endpoint", () => {
       expect(response.headers.get("www-authenticate")).toBe(
         'Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp"',
       );
-      expect(response.body).toMatchObject({ jsonrpc: "2.0", error: { code: -32001 } });
+      expect(response.body).toMatchObject({
+        jsonrpc: "2.0",
+        error: { code: -32001, data: { code: "unauthorized" } },
+      });
     }
     // A session cookie is no access token: the web app's own sign-in does not count.
     const withSession = await request("POST", "/mcp", {
@@ -210,7 +213,10 @@ describe("the MCP endpoint", () => {
       .where(eq(users.id, ada.id));
     const stale = await rpc(claude.token, "tools/list");
     expect(stale.status).toBe(401);
-    expect(stale.body.error.message).toContain("Sign in to Hub again");
+    expect(stale.body.error).toMatchObject({
+      message: expect.stringContaining("Sign in to Hub again"),
+      data: { code: "sign_in_needed" },
+    });
     // The directory sync keeps roles current (DIRECTORY=keycloak): no expiry.
     process.env.DIRECTORY = "keycloak";
     resetConfigForTests();
