@@ -65,6 +65,9 @@ const FOLDER_PAGE = /^(?:index|readme)\.(?:md|markdown)$/i;
 const SYMLINK_MODE = "120000";
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
+/** Why a file cannot be a page: in English, and as a code with what it names (`GitSkipped`). */
+export type Problem = Omit<GitSkipped, "file">;
+
 /** The top index.md or README.md becomes this page (the Handbook has no start page of its own). */
 export const TOP_PAGE = "home";
 
@@ -133,7 +136,7 @@ export function pagePathOf(
   file: string,
   directory: string,
   repositoryName: string,
-): PagePath | { problem: string } {
+): PagePath | { problem: Problem } {
   const relative = relativeTo(directory, file) ?? file;
   const segments = relative.split("/");
   const name = segments.pop()!;
@@ -156,22 +159,29 @@ export function pagePathOf(
     path = [...slugs, slugify(withoutExtension(name))].join("/");
     fallbackTitle = titleFromName(name);
   }
+  const limit = (code: string, limit: number, reason: string) => ({
+    problem: { reason, code, details: { limit } },
+  });
   if (path.split("/").length > MAX_PATH_DEPTH)
-    return { problem: `Nested more than ${MAX_PATH_DEPTH} levels deep` };
+    return limit("too_deep", MAX_PATH_DEPTH, `Nested more than ${MAX_PATH_DEPTH} levels deep`);
   if (path.length > MAX_PATH_LENGTH)
-    return { problem: `Its page path would be longer than ${MAX_PATH_LENGTH} characters` };
+    return limit(
+      "path_too_long",
+      MAX_PATH_LENGTH,
+      `Its page path would be longer than ${MAX_PATH_LENGTH} characters`,
+    );
   const problem = pathProblem(path);
-  return problem ? { problem } : { path, folders, fallbackTitle };
+  return problem ? { problem: { reason: problem, code: "path_invalid" } } : { path, folders, fallbackTitle };
 }
 
 /** The frontmatter values and body of a file; a problem when the frontmatter is not valid YAML. */
 export function readFile(
   text: string,
-): { values: Record<string, unknown>; body: string } | { problem: string } {
+): { values: Record<string, unknown>; body: string } | { problem: Problem } {
   const parts = splitFrontmatter(text);
   if (!parts) return { values: {}, body: normalizeNewlines(text).replace(/^\uFEFF/, "") };
   const read = readFrontmatterValues(parts.yaml);
-  if ("error" in read) return { problem: read.error };
+  if ("error" in read) return { problem: { reason: read.error, code: "frontmatter_invalid" } };
   return { values: read.values, body: parts.body };
 }
 
@@ -229,7 +239,7 @@ export function firstHeading(body: string): string | null {
 export function pageFileOf(
   input: { values: Record<string, unknown>; body: string; fallbackTitle: string },
   schema: SpaceSchema,
-): { markdown: string } | { problem: string } {
+): { markdown: string } | { problem: Problem } {
   const kept: Record<string, unknown> = {};
   for (const key of BUILT_IN_KEYS) {
     if (key !== "type" && Object.hasOwn(input.values, key)) kept[key] = input.values[key];
@@ -248,11 +258,11 @@ export function pageFileOf(
     );
     if (refused.length === 0 || refused.every((key) => !Object.hasOwn(kept, key))) {
       const message = result.errors.markdown ?? Object.values(result.errors)[0] ?? "The Handbook refuses it";
-      return { problem: message };
+      return { problem: { reason: message, code: "text_refused" } };
     }
     for (const key of refused) delete kept[key];
   }
-  return { problem: "The Handbook refuses its properties" };
+  return { problem: { reason: "The Handbook refuses its properties", code: "text_refused" } };
 }
 
 /** The page of a folder without its own index.md or README.md: its name and nothing else. */
@@ -440,7 +450,7 @@ type Candidate = {
   read?: Read;
   /** Could be a page (filters passed, nothing wrong); `problem` says why not. */
   passing: boolean;
-  problem?: string;
+  problem?: Problem;
   page?: PagePath;
 };
 
@@ -493,7 +503,9 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
     const previous = input.previous[entry.path];
     const unchanged = previous?.sha === entry.sha;
     if ((entry.size ?? 0) > MAX_PAGE_CHARACTERS) {
-      return { entry, previous, passing: false, problem: `Larger than ${MAX_PAGE_CHARACTERS} characters` };
+      const reason = `Larger than ${MAX_PAGE_CHARACTERS} characters`;
+      const problem = { reason, code: "too_large", details: { limit: MAX_PAGE_CHARACTERS } };
+      return { entry, previous, passing: false, problem };
     }
     const text = input.contents.get(entry.path);
     if (text === undefined) {
@@ -503,12 +515,14 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
         passing: unchanged && (previous.path !== null || previous.collision === true),
       };
     }
-    if (text === null) return { entry, previous, passing: false, problem: "Not UTF-8 text" };
+    if (text === null)
+      return { entry, previous, passing: false, problem: { reason: "Not UTF-8 text", code: "not_text" } };
     const read = readFile(text);
     if ("problem" in read) return { entry, previous, passing: false, problem: read.problem };
     if (!passesFilters(read.values, input)) return { entry, previous, read, passing: false };
     const problem = markdownProblem(read.body);
-    if (problem) return { entry, previous, read, passing: false, problem };
+    if (problem)
+      return { entry, previous, read, passing: false, problem: { reason: problem, code: "text_refused" } };
     return { entry, previous, read, passing: true };
   });
 
@@ -584,12 +598,17 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
     const winner = losers.get(candidate);
     if (winner) {
       state[entry.path] = { sha: entry.sha, path: null, collision: true };
-      skipped.push({ file: entry.path, reason: `Another file has the same page path: ${winner.entry.path}` });
+      skipped.push({
+        file: entry.path,
+        reason: `Another file has the same page path: ${winner.entry.path}`,
+        code: "path_taken",
+        details: { file: winner.entry.path },
+      });
       continue;
     }
     if (!candidate.passing || !candidate.page) {
       state[entry.path] = { sha: entry.sha, path: null };
-      if (candidate.problem) skipped.push({ file: entry.path, reason: candidate.problem });
+      if (candidate.problem) skipped.push({ file: entry.path, ...candidate.problem });
       else if (!candidate.read && candidate.previous?.sha === entry.sha) {
         // Skipped last time for a reason only its text shows: the reason stays.
         const before = input.previousSkipped.find((item) => item.file === entry.path);
@@ -623,7 +642,7 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
     );
     if ("problem" in file) {
       state[entry.path] = { sha: entry.sha, path: null };
-      skipped.push({ file: entry.path, reason: file.problem });
+      skipped.push({ file: entry.path, ...file.problem });
       continue;
     }
     pages.set(path, { markdown: file.markdown });

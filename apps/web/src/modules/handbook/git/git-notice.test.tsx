@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { GitSource } from "@hub/shared/api/handbook/git";
 import { UIProvider, type Locale } from "@/i18n";
-import { SyncStatus } from "./git-notice";
+import { Skipped, SyncStatus } from "./git-notice";
 
 const failed = (overrides: Partial<GitSource> = {}): GitSource => ({
   repository: "example-org/it-docs",
@@ -80,5 +80,56 @@ describe("SyncStatus", () => {
         "Der letzte Abgleich ist fehlgeschlagen: Der Hub versucht es mit dem nächsten Push oder innerhalb eines Tages noch einmal",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Skipped", () => {
+  it("says why each file could not become a page in the person's language", () => {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <UIProvider locale="de">
+          <Skipped
+            source={failed({
+              skipped: [
+                {
+                  file: "docs/wifi.md",
+                  reason: "Another file has the same page path: docs/Wifi.markdown",
+                  code: "path_taken",
+                  details: { file: "docs/Wifi.markdown" },
+                },
+                {
+                  file: "docs/big.md",
+                  reason: "Larger than 500000 characters",
+                  code: "too_large",
+                  details: { limit: 500000 },
+                },
+                {
+                  file: "docs/setup.md",
+                  reason: "The frontmatter is not valid YAML",
+                  code: "frontmatter_invalid",
+                },
+                // The Handbook's own words name the line to change.
+                {
+                  file: "docs/notes.md",
+                  reason:
+                    "Line 3: this paragraph has more than 5000 characters; split it up with blank lines",
+                  code: "text_refused",
+                },
+                // Stored before codes: as it was stored.
+                { file: "docs/old.md", reason: "Not UTF-8 text" },
+              ],
+            })}
+          />
+        </UIProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("5 Dateien konnten keine Seiten werden")).toBeInTheDocument();
+    expect([...container.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "docs/wifi.md: Eine andere Datei hat denselben Seitenpfad: docs/Wifi.markdown",
+      "docs/big.md: Länger als 500.000 Zeichen",
+      "docs/setup.md: Die Frontmatter ist kein gültiges YAML",
+      "docs/notes.md: Das Handbuch nimmt den Text nicht an: Line 3: this paragraph has more than 5000 characters; split it up with blank lines",
+      "docs/old.md: Not UTF-8 text",
+    ]);
   });
 });

@@ -409,7 +409,9 @@ page's path, on that branch. A failed sync stores its code (`GitHubError`
 codes and the sync's own, listed as `GIT_SYNC_ERROR_CODES` in the shared
 contract), what it names (repository, GitHub's status) and the text in
 English; the web app says the code in the person's language, and any other
-code as a failed sync.
+code as a failed sync. Each file that cannot be a page is stored the same
+way (`GIT_SKIP_CODES`: the code, what it names, the reason in English); for
+`text_refused` the web app adds the Handbook's own words, which name the line.
 
 `notion/` moves a Notion export into a space
 ([Handbook](handbook.md#moving-pages-in-from-notion)), through the

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FolderGit2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import type { GitSource } from "@hub/shared/api/handbook/git";
+import { knownSkipCode, type GitSource } from "@hub/shared/api/handbook/git";
 import { Button } from "@/ui/components/button";
 import { Spinner } from "@/ui/components/spinner";
 import { useFormatter } from "@/lib/format";
@@ -10,7 +10,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/ui/lib/utils";
 import { errorMessage } from "../api";
 import { useSyncSpace } from "./api";
-import { messages, SYNC_ERRORS } from "./messages";
+import { messages, SKIP_REASONS, SYNC_ERRORS } from "./messages";
 import { syncStateOf } from "./rules";
 
 /** The repository, as a link to it on GitHub. */
@@ -113,7 +113,18 @@ export function SyncNowButton({
 /** Files the last sync could not take as pages, and why (those who manage the space). */
 export function Skipped({ source }: { source: GitSource }) {
   const t = useT(messages);
+  const format = useFormatter();
   const skipped = source.skipped ?? [];
+  // Said from the code in the person's language; stored before codes, as it was stored (English).
+  const reason = (item: (typeof skipped)[number]) => {
+    const code = knownSkipCode(item.code);
+    if (!code) return item.reason;
+    return t(SKIP_REASONS[code], {
+      file: item.details?.file ?? "",
+      limit: item.details?.limit === undefined ? "" : format.number(item.details.limit),
+      problem: item.reason,
+    });
+  };
   if (skipped.length === 0) return null;
   return (
     <details className="text-sm">
@@ -121,7 +132,7 @@ export function Skipped({ source }: { source: GitSource }) {
       <ul className="mt-1 space-y-0.5 pl-4">
         {skipped.map((item) => (
           <li key={item.file} className="break-words">
-            <code className="text-xs">{item.file}</code>: {item.reason}
+            <code className="text-xs">{item.file}</code>: {reason(item)}
           </li>
         ))}
       </ul>

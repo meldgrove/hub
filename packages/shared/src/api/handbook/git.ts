@@ -67,8 +67,33 @@ export const gitSettingsSchema = z.object({
 });
 export type GitSettings = z.infer<typeof gitSettingsSchema>;
 
+/** Why a file could not become a page, for the web app to say it in the person's language. */
+export const GIT_SKIP_CODES = [
+  "path_taken",
+  "too_large",
+  "not_text",
+  "frontmatter_invalid",
+  "too_deep",
+  "path_too_long",
+  "path_invalid",
+  "text_refused",
+] as const;
+export type GitSkipCode = (typeof GIT_SKIP_CODES)[number];
+
+/** A stored code the web app has words for; null for others (it shows the reason in English). */
+export function knownSkipCode(code: string | null | undefined): GitSkipCode | null {
+  return (GIT_SKIP_CODES as readonly string[]).includes(code ?? "") ? (code as GitSkipCode) : null;
+}
+
 /** A file the last sync could not take as a page, and why. */
-export const gitSkippedSchema = z.object({ file: z.string(), reason: z.string() });
+export const gitSkippedSchema = z.object({
+  file: z.string(),
+  /** Why, in English; for `text_refused`, the Handbook's own words. */
+  reason: z.string(),
+  /** The same as a code, and what it names: the file with the same page path, the limit. */
+  code: z.string().optional(),
+  details: z.object({ file: z.string().optional(), limit: z.number().int().optional() }).optional(),
+});
 export type GitSkipped = z.infer<typeof gitSkippedSchema>;
 
 /** A space's repository and the state of its sync. */
