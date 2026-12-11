@@ -1,4 +1,4 @@
-import type { CalendarEntry } from "../connections";
+import type { CalendarEvent } from "../connections";
 
 /*
  * The rules of Meetings (docs/meetings.md), as pure functions: which
@@ -16,12 +16,12 @@ export const UNLOGGED_DAYS = 14;
  * the same in every invited person's calendar, also when one instance of a
  * series is moved.
  */
-export function calendarKeyOf(entry: Pick<CalendarEntry, "id" | "uid" | "originalStart" | "start">): string {
+export function calendarKeyOf(entry: Pick<CalendarEvent, "id" | "uid" | "originalStart" | "start">): string {
   return `${entry.uid ?? entry.id}|${new Date(entry.originalStart ?? entry.start).toISOString()}`;
 }
 
 /** The series of a recurring meeting; null for a single one. */
-export function seriesKeyOf(entry: Pick<CalendarEntry, "recurring" | "uid">): string | null {
+export function seriesKeyOf(entry: Pick<CalendarEvent, "recurring" | "uid">): string | null {
   return entry.recurring && entry.uid ? entry.uid : null;
 }
 
@@ -30,14 +30,9 @@ export function seriesKeyOf(entry: Pick<CalendarEntry, "recurring" | "uid">): st
  * all day, not declined, and not marked private (those stay out of the Hub).
  */
 export function isLoggable(
-  entry: Pick<CalendarEntry, "allDay" | "private" | "response" | "attendees">,
+  entry: Pick<CalendarEvent, "allDay" | "private" | "response" | "withOthers">,
 ): boolean {
-  return (
-    !entry.allDay &&
-    !entry.private &&
-    entry.response !== "declined" &&
-    entry.attendees.some((attendee) => !attendee.self)
-  );
+  return !entry.allDay && !entry.private && entry.response !== "declined" && entry.withOthers;
 }
 
 const shift = (date: string, days: number) => {

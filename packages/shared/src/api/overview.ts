@@ -30,8 +30,10 @@ export const meetingSchema = z.object({
   joinUrl: z.url().nullable(),
   /** The event in Google Calendar. */
   url: z.url().nullable(),
-  /** Everyone invited, including the person. */
+  /** The people invited, including the person; rooms are not counted. */
   attendees: z.number().int(),
+  /** Someone besides the person is invited. */
+  withOthers: z.boolean(),
   /** The person's answer; null when they organise it alone or are not listed. */
   response: z.enum(["accepted", "tentative", "needsAction"]).nullable(),
 });

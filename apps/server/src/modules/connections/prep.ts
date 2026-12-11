@@ -7,7 +7,7 @@ import { teams, users, userTeams } from "../../db/schema";
 import { personViewer } from "../../knowledge/readers";
 import { strongMatches } from "../../knowledge/search";
 import { openTasksBetween } from "../projects";
-import type { CalendarMeeting } from "./google";
+import type { CalendarEvent } from "./google";
 
 /*
  * Meeting prep ("Prepared for you"): what the Hub has ready for a meeting
@@ -95,15 +95,19 @@ function plain(description: string): string {
     .slice(0, DESCRIPTION_CHARS);
 }
 
+/** The addresses of the others invited (no rooms). */
+const othersOf = (meeting: CalendarEvent) =>
+  meeting.attendees.flatMap((attendee) => (attendee.self ? [] : [attendee.email]));
+
 /** Everything prepared for the person's meeting. */
 export async function prepFor(
   personId: string,
-  meeting: CalendarMeeting,
+  meeting: CalendarEvent,
   description: string,
   signal: AbortSignal,
 ): Promise<MeetingPrep> {
   const db = getDb();
-  const { people, guests } = await whoIsComing(db, personId, meeting.guests);
+  const { people, guests } = await whoIsComing(db, personId, othersOf(meeting));
   const viewer = await personViewer(db, personId);
   const text = { title: meeting.title ?? "", body: plain(description) };
   const [tasks, { decisions, pages }] = await Promise.all([
@@ -151,16 +155,16 @@ export async function prepFor(
  */
 export async function openTasksPerMeeting(
   personId: string,
-  meetings: readonly CalendarMeeting[],
+  meetings: readonly CalendarEvent[],
 ): Promise<Map<string, number>> {
   const db = getDb();
   if (meetings.length === 0 || !(await moduleActive(db, "projects"))) return new Map();
-  const found = await hubPeople(db, [...new Set(meetings.flatMap((meeting) => meeting.guests))]);
+  const found = await hubPeople(db, [...new Set(meetings.flatMap(othersOf))]);
   const others = [...new Set([...found.values()].map((person) => person.id))].filter((id) => id !== personId);
   const tasks = await openTasksBetween(db, personId, others);
   const counts = new Map<string, number>();
   for (const meeting of meetings) {
-    const ids = new Set(meeting.guests.flatMap((email) => found.get(email)?.id ?? []));
+    const ids = new Set(othersOf(meeting).flatMap((email) => found.get(email)?.id ?? []));
     const count = tasks.filter(
       (task) => ids.has(task.createdBy) || (task.assignee !== null && ids.has(task.assignee.id)),
     ).length;

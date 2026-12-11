@@ -46,6 +46,7 @@ const meetings: MeetingList = {
       joinUrl: null,
       url: "https://calendar.example.org/event-1",
       attendees: 3,
+      withOthers: true,
       response: "accepted",
     },
   ],

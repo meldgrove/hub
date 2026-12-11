@@ -144,7 +144,7 @@ export function MeetingPrep({
   const summary = useSummary();
   const [open, setOpen] = useState(initiallyOpen);
   const query = useMeetingPrep(id, eager || open);
-  // Read at once and nothing there (only rooms invited): no line at all.
+  // Read at once and nothing there: no line at all.
   if (eager && query.data && isEmpty(query.data)) return null;
   const what = query.data ? summary(query.data) : null;
   return (
