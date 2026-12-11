@@ -52,6 +52,8 @@ class FakeGitHub {
   branch = "main";
   /** GitHub cannot be reached. */
   down = false;
+  /** GitHub breaks off while it sends a file of the contents API. */
+  breakOff = false;
   commit = "";
   /** Repository paths whose blobs the Hub downloaded, in order. */
   downloads: string[] = [];
@@ -145,7 +147,17 @@ class FakeGitHub {
     if (contents) {
       const file = this.commits.get(url.searchParams.get("ref") ?? "")?.[decodeURIComponent(contents[1]!)];
       if (file === undefined) return json({ message: "Not Found" }, 404);
-      return new Response(file, { headers: { "content-length": String(Buffer.byteLength(file)) } });
+      const headers = { "content-length": String(Buffer.byteLength(file)) };
+      if (!this.breakOff) return new Response(file, { headers });
+      let sent = false;
+      const broken = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent) return controller.error(new TypeError("terminated"));
+          sent = true;
+          controller.enqueue(new TextEncoder().encode(file.slice(0, 4)));
+        },
+      });
+      return new Response(broken, { headers });
     }
     const blob = path.match(/^\/repos\/example\/handbook\/git\/blobs\/([0-9a-f]+)$/);
     if (blob) {
@@ -454,7 +466,8 @@ describe("spaces from GitHub", () => {
   });
 
   it("exports the images its pages show into the zip, so the Markdown shows them outside the Hub", async () => {
-    const { reader } = await createGitSpace();
+    github.push({ ...FIRST, "docs/images/secret.png": "a secret" });
+    const { space, reader } = await createGitSpace();
     await syncGitSpaces();
     const exported = async () => {
       const response = await testApp().request("/api/v1/handbook/spaces/it/export", {
@@ -470,6 +483,28 @@ describe("spaces from GitHub", () => {
     expect(Object.keys(zip).filter((name) => name.startsWith("files/"))).toEqual([
       "files/github/docs/images/dock.png",
     ]);
+
+    // Only images the exported texts show: not one a sync noted for the page in between.
+    const source = await sourceOf(space.id);
+    const laptop = source.files["docs/devices/laptop.md"]!;
+    await getDb()
+      .update(gitSources)
+      .set({
+        files: {
+          ...source.files,
+          "docs/devices/laptop.md": { ...laptop, images: [...laptop.images!, "docs/images/secret.png"] },
+        },
+      })
+      .where(eq(gitSources.spaceId, space.id));
+    expect(Object.keys(await exported()).filter((name) => name.startsWith("files/"))).toEqual([
+      "files/github/docs/images/dock.png",
+    ]);
+
+    // GitHub breaks off while it sends the image: the image is left out, the zip stays whole.
+    github.breakOff = true;
+    const whole = await exported();
+    expect(Object.keys(whole)).toContain("devices/laptop.md");
+    expect(Object.keys(whole).filter((name) => name.startsWith("files/"))).toEqual([]);
 
     // GitHub cannot be reached: the image is left out, the pages still export.
     github.down = true;

@@ -5,11 +5,12 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 import { stringify as stringifyYaml } from "yaml";
 import { FILES_URL } from "@hub/shared/handbook/paths";
+import { config } from "../../config";
 import type { DbOrTx } from "../../db/client";
 import { files, gitSources, pages } from "./schema";
 import { mentionedFileIds, storedFilePath } from "./files";
 import { logger } from "../../logger";
-import { GitHubError, githubClient } from "./git/github";
+import { GitHubError, githubClient, type RepositoryFile } from "./git/github";
 import { repositoryImageUrl } from "./git/import";
 import { isGitSpace, type SpaceContext } from "./spaces/access";
 import { spaceVisibility } from "./spaces/visibility";
@@ -26,7 +27,7 @@ type Entry =
  * `files/<id>/<name>`. Links to uploads become `/files/<id>/<name>`, which
  * points there when the zip's folder is the root. Drafts only for editors.
  * A space from GitHub has images from its repository instead, which the Hub
- * reads from GitHub (git/images.ts): those its pages show go into
+ * reads from GitHub (git/images.ts): those the exported texts show go into
  * `files/github/<path>`, and their links point there.
  *
  * Reads the database before it answers; the zip itself streams, one file
@@ -42,13 +43,19 @@ export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<Re
   const [source] = isGitSpace(space)
     ? await db.select().from(gitSources).where(eq(gitSources.spaceId, space.id))
     : [];
+  const imageUrl = repositoryImageUrl(space.slug, "");
+  const shownImages = new Set<string>();
   const entries: Entry[] = rows.map((row) => {
-    const text = row.markdown.replaceAll(`${FILES_URL}/`, "/files/");
-    return {
-      kind: "text",
-      name: `${row.path}.md`,
-      text: source ? text.replaceAll(repositoryImageUrl(space.slug, ""), "/files/github/") : text,
-    };
+    let text = row.markdown.replaceAll(`${FILES_URL}/`, "/files/");
+    if (source) {
+      const parts = text.split(imageUrl);
+      for (const part of parts.slice(1)) {
+        const path = /^[\w.~!*'%/-]+/.exec(part)?.[0];
+        if (path) shownImages.add(decode(path));
+      }
+      text = parts.join("/files/github/");
+    }
+    return { kind: "text", name: `${row.path}.md`, text };
   });
   const order = [...rows]
     .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title))
@@ -87,11 +94,9 @@ export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<Re
     });
   }
   if (source?.commit) {
-    const exported = new Set(rows.map((row) => row.path));
-    const shown = Object.values(source.files).flatMap((file) =>
-      file.path !== null && exported.has(file.path) ? (file.images ?? []) : [],
-    );
-    for (const path of [...new Set(shown)].sort()) {
+    // Only images the texts show that a page shows (git/images.ts): never other files of the repository.
+    const noted = new Set(Object.values(source.files).flatMap((file) => file.images ?? []));
+    for (const path of [...shownImages].filter((image) => noted.has(image)).sort()) {
       entries.push({
         kind: "image",
         name: `files/github/${path}`,
@@ -115,20 +120,46 @@ async function uploadBytes(entry: Extract<Entry, { kind: "file" }>, spaceId: str
   return null;
 }
 
-/** An image's bytes from the repository, at the synced commit; null (logged) when GitHub does not send it. */
-async function imageBytes(entry: Extract<Entry, { kind: "image" }>, spaceId: string) {
+function decode(path: string): string {
   try {
-    const file = await githubClient().file(entry.repository, entry.path, entry.commit);
-    if (file) return file.body;
-    logger.warn({ spaceId }, "export left out an image the repository does not have");
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * An image's bytes from the repository, at the synced commit, read whole
+ * (at most `MAX_UPLOAD_MB`) before they go into the zip: when GitHub does
+ * not send it, or breaks off, the image is left out (logged), not the export.
+ */
+async function imageBytes(entry: Extract<Entry, { kind: "image" }>, spaceId: string) {
+  let file: RepositoryFile | null;
+  try {
+    file = await githubClient().file(entry.repository, entry.path, entry.commit);
   } catch (error) {
     if (!(error instanceof GitHubError)) throw error;
     logger.warn(
       { spaceId, code: error.code, status: error.status },
       "export left out an image GitHub did not send",
     );
+    return null;
   }
-  return null;
+  if (!file) {
+    logger.warn({ spaceId }, "export left out an image the repository does not have");
+    return null;
+  }
+  if ((file.size ?? 0) > config().MAX_UPLOAD_MB * 1024 * 1024) {
+    await file.body.cancel();
+    logger.warn({ spaceId, size: file.size }, "export left out an image larger than MAX_UPLOAD_MB");
+    return null;
+  }
+  try {
+    return [new Uint8Array(await new Response(file.body).arrayBuffer())];
+  } catch (error) {
+    logger.warn({ err: error, spaceId }, "export left out an image GitHub broke off");
+    return null;
+  }
 }
 
 /**
