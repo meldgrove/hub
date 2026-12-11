@@ -299,6 +299,17 @@ describe("rewriteLinks", () => {
     expect(result.images).toEqual(["docs/images/dock.PNG", "photos/desk.jpeg"]);
   });
 
+  it("keeps the part of an image, such as an SVG fragment, in its address in the Hub", () => {
+    const result = rewriteLinks("![Part](images/diagram.svg#part)\n", context("docs/guide.md"));
+    expect(result.body).toBe("![Part](/api/v1/handbook/spaces/it/git/raw/docs/images/diagram.svg#part)\n");
+    expect(result.images).toEqual(["docs/images/diagram.svg"]);
+    // A part with characters that would end the link stays in it.
+    const bracketed = rewriteLinks("![Part](<images/diagram.svg#a)b c>)\n", context("docs/guide.md"));
+    expect(bracketed.body).toBe(
+      "![Part](/api/v1/handbook/spaces/it/git/raw/docs/images/diagram.svg#a%29b%20c)\n",
+    );
+  });
+
   it("encodes parentheses so the link stays one", () => {
     const result = rewriteLinks("[Notes](notes (old).txt)\n", context("docs/guide.md"));
     expect(result.body).toBe("[Notes](notes (old).txt)\n");
@@ -330,7 +341,7 @@ describe("planImport", () => {
 
   /** Runs the plan like the sync: downloads what it asks for, until it settles. */
   function run(files: Files, options: Partial<ImportInput> = {}): { plan: ImportPlan; downloaded: string[] } {
-    const tree = treeOf(files);
+    const tree = options.tree ?? treeOf(files);
     const contents = new Map<string, string | null>();
     const downloaded: string[] = [];
     for (let round = 0; round < 4; round += 1) {
@@ -471,6 +482,22 @@ describe("planImport", () => {
     const again = run(files, { previous: first.plan.files, livePaths: new Set(first.plan.pages.keys()) });
     expect(again.downloaded).toEqual([]);
     expect(again.plan.files["guides/vpn.md"]).toMatchObject({ images: ["guides/logo.png"] });
+  });
+
+  it("notes the blob of each image for its ETag, but not of a symbolic link, whose file may change", () => {
+    const files: Files = {
+      "guides/vpn.md": "# VPN\n\n![Logo](logo.png) ![Icon](icon.png)\n",
+      "guides/logo.png": "png",
+      "guides/icon.png": "logo.png",
+    };
+    const tree = treeOf(files).map((entry) =>
+      entry.path === "guides/icon.png" ? { ...entry, mode: "120000" } : entry,
+    );
+    const { plan } = run(files, { tree });
+    expect(plan.files["guides/vpn.md"]!.images).toEqual(["guides/icon.png", "guides/logo.png"]);
+    expect(plan.files["guides/vpn.md"]!.imageBlobs).toEqual({
+      "guides/logo.png": shaOf("guides/logo.png", "png"),
+    });
   });
 
   it("downloads an unchanged file again when its page is missing", () => {

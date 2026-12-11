@@ -58,14 +58,14 @@ function disposition(kind: "inline" | "attachment", name: string): string {
 /**
  * An image of a space from GitHub (`repositoryImageUrl`), for the people who
  * see a page that shows it, read from the repository with the GitHub App's
- * token. Browsers keep it and ask again each time, with the commit as ETag:
- * an image of an unchanged commit costs GitHub nothing. SVG goes out as a
+ * token. Browsers keep it and ask again each time, with the image's blob as
+ * ETag: an image costs a GitHub call only when it changed. SVG goes out as a
  * download: an `<img>` shows it, a tab of the Hub never runs it.
  */
 router.get("/spaces/:space/git/raw/:path{.+}", async (c) => {
   const context = await spaceContext(getDb(), principalOf(c), c.req.param("space"));
   const image = await shownImage(getDb(), context, c.req.param("path"));
-  const etag = `"${image.commit}"`;
+  const etag = `"${image.version}"`;
   const cache = { "cache-control": "private, no-cache", etag };
   const known = (c.req.header("if-none-match") ?? "").split(",").map((tag) => tag.trim().replace(/^W\//, ""));
   if (known.includes(etag)) return c.body(null, 304, cache);

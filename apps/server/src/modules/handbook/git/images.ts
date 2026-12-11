@@ -17,8 +17,17 @@ import { repositoryImageType } from "./import";
  * other files of the repository, which the filters may have kept out.
  */
 
-/** An image a page of the space shows, at the commit its pages are from. */
-export type RepositoryImage = { repository: string; commit: string; path: string; contentType: string };
+/**
+ * An image a page of the space shows, at the commit its pages are from.
+ * `version` names its content: its blob, or the commit when the sync did not note the blob.
+ */
+export type RepositoryImage = {
+  repository: string;
+  commit: string;
+  path: string;
+  contentType: string;
+  version: string;
+};
 
 /** The image at this repository path, when a page the viewer sees shows it; 404 otherwise. */
 export async function shownImage(db: DbOrTx, context: SpaceContext, path: string): Promise<RepositoryImage> {
@@ -26,9 +35,10 @@ export async function shownImage(db: DbOrTx, context: SpaceContext, path: string
   if (!isGitSpace(context.space) || !contentType) throw notFound();
   const [source] = await db.select().from(gitSources).where(eq(gitSources.spaceId, context.space.id));
   if (!source?.commit) throw notFound();
-  const showing = Object.values(source.files).flatMap((file) =>
-    file.path !== null && file.images?.includes(path) ? [file.path] : [],
+  const files = Object.values(source.files).filter(
+    (file) => file.path !== null && file.images?.includes(path),
   );
+  const showing = files.map((file) => file.path!);
   if (showing.length === 0) throw notFound();
   const [page] = await db
     .select({ id: pages.id })
@@ -42,7 +52,14 @@ export async function shownImage(db: DbOrTx, context: SpaceContext, path: string
     )
     .limit(1);
   if (!page) throw notFound();
-  return { repository: source.repository, commit: source.commit, path, contentType };
+  const blob = files.find((file) => file.imageBlobs?.[path])?.imageBlobs?.[path];
+  return {
+    repository: source.repository,
+    commit: source.commit,
+    path,
+    contentType,
+    version: blob ?? source.commit,
+  };
 }
 
 /** The image's bytes from GitHub; 404 when the commit has no such file, 502 when GitHub fails. */
