@@ -6,6 +6,7 @@ import { changeSetItems, changeSets, editLocks, pageRevisions } from "../schema"
 import {
   createPage,
   createSpace,
+  createTeam,
   createToken,
   createUser,
   request,
@@ -419,6 +420,51 @@ describe("pages API", () => {
     const named = { number: changeSet!.number, title: "Update both pages" };
     expect(await changeSetOf(editor.id)).toEqual([named, named, named]);
     expect(await changeSetOf(reader.id)).toEqual([null, null, null]);
+  });
+
+  it("finds pages for links by title or path, only those the viewer sees", async () => {
+    const { editor, reader, admin, space } = await setup();
+    const finance = await createUser({ name: "Fiona Finance" });
+    const team = await createTeam("Finance", [finance.id]);
+    const teamSpace = await createSpace({ slug: "finance", name: "Finance", teams: [team.id] });
+    await createPage(teamSpace, { title: "Laptop budget" });
+    await createPage(space, { title: "Laptop plan", markdown: file("Laptop plan", "", "status: draft\n") });
+    await createPage(space, { title: "Below the plan", parentPath: "laptop-plan" });
+    await createPage(space, { title: "Hardware 100% covered" });
+    const gone = await createPage(space, { title: "Old laptop" });
+    await request("DELETE", `/api/v1/handbook/pages/${gone.id}`, { userId: editor.id });
+
+    const find = async (userId: string, query: string) => {
+      const response = await request("GET", `/api/v1/handbook/pages?${query}`, { userId });
+      expect(response.status).toBe(200);
+      return response.body.items.map(
+        (item: { space: { slug: string }; title: string }) => `${item.space.slug}: ${item.title}`,
+      );
+    };
+    // Titles that start with the words come first; trash, drafts, the pages below them and team spaces stay out.
+    expect(await find(reader.id, "q=laptop")).toEqual(["it: Laptop"]);
+    expect(await find(admin.id, "q=laptop")).toEqual(["it: Laptop"]);
+    expect(await find(editor.id, "q=laptop")).toEqual([
+      "it: Laptop",
+      "it: Laptop plan",
+      "it: Below the plan",
+    ]);
+    expect(await find(editor.id, "q=plan")).toEqual(["it: Below the plan", "it: Laptop plan"]);
+    expect(await find(finance.id, "q=laptop")).toEqual(["it: Laptop", "finance: Laptop budget"]);
+    // Every word, in the title or the path; the space narrows it.
+    expect(await find(finance.id, "q=budget%20laptop")).toEqual(["finance: Laptop budget"]);
+    expect(await find(editor.id, "q=plan%20below")).toEqual(["it: Below the plan"]);
+    expect(await find(finance.id, "q=laptop&space=it")).toEqual(["it: Laptop"]);
+    // % and _ match themselves.
+    expect(await find(reader.id, "q=%25")).toEqual(["it: Hardware 100% covered"]);
+    expect(await find(reader.id, "q=_")).toEqual([]);
+    expect(await find(reader.id, "q=laptop&limit=1")).toHaveLength(1);
+
+    const unreadable = await request("GET", "/api/v1/handbook/pages?q=laptop&space=finance", {
+      userId: reader.id,
+    });
+    expect(unreadable.status).toBe(404);
+    expect((await request("GET", "/api/v1/handbook/pages", { userId: reader.id })).status).toBe(422);
   });
 
   it("finds backlinks from live pages", async () => {

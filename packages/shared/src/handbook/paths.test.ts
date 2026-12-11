@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorPaths, isValidPath, resolveLink, slugify } from "./paths";
+import { ancestorPaths, isValidPath, isValidSpaceSlug, resolveLink, slugify } from "./paths";
 
 describe("paths", () => {
   it("makes slugs", () => {
@@ -12,6 +12,13 @@ describe("paths", () => {
     expect(isValidPath("a/b-c/d1")).toBe(true);
     expect(isValidPath("a//b")).toBe(false);
     expect(isValidPath("A")).toBe(false);
+  });
+
+  it("keeps the words of the web app's addresses from spaces", () => {
+    expect(isValidSpaceSlug("it")).toBe(true);
+    for (const word of ["changes", "tags", "pages", "new"]) expect(isValidSpaceSlug(word)).toBe(false);
+    // /handbook/pages/<id>/history is a screen, not a page of a space "pages".
+    expect(resolveLink("/handbook/pages/1/history", { space: "it", path: "a" })).toEqual({ kind: "invalid" });
   });
 
   it("lists the ancestors of a path, top first", () => {

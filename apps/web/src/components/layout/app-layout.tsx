@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LayoutDashboard } from "lucide-react";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
@@ -13,6 +13,7 @@ import { queryClient } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
 import { useModules } from "@/app/modules";
 import { breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
+import { PageCrumbsContext, type PageCrumbs } from "@/app/page-crumbs";
 import { useRoleLabel } from "@/lib/labels";
 import { useUpdateMe } from "@/hooks/use-update-me";
 
@@ -59,12 +60,15 @@ export function AppLayout() {
   }, [appName]);
 
   const nav: NavGroup[] = navigationFor(modules, me.role, locale);
+  // Steps a page names below its sidebar item (`usePageCrumbs`), e.g. a Handbook page's space.
+  const [pageCrumbs, setPageCrumbs] = useState<PageCrumbs | null>(null);
   const breadcrumbs =
     pathname === "/settings"
       ? [{ label: t("settings") }]
       : breadcrumbsFor(
           pathname,
           nav.flatMap((group) => group.items),
+          pageCrumbs?.pathname === pathname ? pageCrumbs.crumbs : [],
         );
 
   // Search finds documents of the index (Logbook entries, IT knowledge base
@@ -126,7 +130,9 @@ export function AppLayout() {
         allResultsHref: (q) => `/search?${new URLSearchParams({ q })}`,
       }}
     >
-      <Outlet />
+      <PageCrumbsContext.Provider value={setPageCrumbs}>
+        <Outlet />
+      </PageCrumbsContext.Provider>
     </AppFrame>
   );
 }
