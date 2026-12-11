@@ -17,6 +17,7 @@ import { useTimeZone } from "@/hooks/use-me";
 import { ConnectButton } from "./connections-card";
 import { useMeetings, useTasks } from "./day-api";
 import { messages } from "./day-messages";
+import { MeetingPrep } from "./prep";
 
 function Loading() {
   return (
@@ -86,7 +87,15 @@ function SourceView<T>(props: {
 
 const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-function MeetingRow({ meeting }: { meeting: Meeting }) {
+/** The next meeting with others that has not ended: its prep is open. */
+function nextWithOthers(meetings: Meeting[], now: number): string | null {
+  return (
+    meetings.find((meeting) => !meeting.allDay && meeting.attendees > 1 && Date.parse(meeting.end) > now)
+      ?.id ?? null
+  );
+}
+
+function MeetingRow({ meeting, next }: { meeting: Meeting; next: boolean }) {
   const t = useT(messages);
   const format = useFormatter();
   const title = meeting.title ?? t("noTitle");
@@ -97,11 +106,11 @@ function MeetingRow({ meeting }: { meeting: Meeting }) {
     meeting.response === "tentative" ? t("tentative") : null,
   ].filter(Boolean);
   return (
-    <li className="flex items-start gap-4 py-3 first:pt-0 last:pb-0">
-      <div className="text-muted-foreground w-24 shrink-0 text-sm tabular-nums">
+    <li className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-start gap-x-4 py-3 first:pt-0 last:pb-0">
+      <div className="text-muted-foreground text-sm tabular-nums">
         {meeting.allDay ? t("allDay") : `${format.time(meeting.start)}–${format.time(meeting.end)}`}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         {meeting.url ? (
           <a href={meeting.url} {...external} className="font-medium break-words hover:underline">
             {title}
@@ -114,12 +123,18 @@ function MeetingRow({ meeting }: { meeting: Meeting }) {
         ) : null}
       </div>
       {meeting.joinUrl ? (
-        <Button asChild variant="outline" size="sm" className="shrink-0">
+        <Button asChild variant="outline" size="sm">
           <a href={meeting.joinUrl} {...external}>
             <Video aria-hidden />
             {t("join")}
           </a>
         </Button>
+      ) : null}
+      {/* Under the meeting; on a phone across the whole row. */}
+      {meeting.attendees > 1 ? (
+        <div className="col-start-1 col-end-4 min-w-0 sm:col-start-2">
+          <MeetingPrep id={meeting.id} open={next} eager />
+        </div>
       ) : null}
     </li>
   );
@@ -133,13 +148,16 @@ export function Meetings() {
       provider="google"
       query={query}
       empty={<EmptyState title={t("noMeetings")} description={t("noMeetingsText")} />}
-      render={(items: Meeting[]) => (
-        <ul className="divide-y">
-          {items.map((meeting) => (
-            <MeetingRow key={meeting.id} meeting={meeting} />
-          ))}
-        </ul>
-      )}
+      render={(items: Meeting[]) => {
+        const next = nextWithOthers(items, Date.now());
+        return (
+          <ul className="divide-y">
+            {items.map((meeting) => (
+              <MeetingRow key={meeting.id} meeting={meeting} next={meeting.id === next} />
+            ))}
+          </ul>
+        );
+      }}
     />
   );
 }

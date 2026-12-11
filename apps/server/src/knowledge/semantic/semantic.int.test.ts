@@ -9,7 +9,8 @@ import { knowledgeDocuments, teams, userTeams } from "../../db/schema";
 import { startFakeApp, type FakeApp } from "../../test/fake-app";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 import { indexKnowledge, processQueue } from "../indexer";
-import { readableBy } from "../readers";
+import { personViewer, readableBy } from "../readers";
+import { strongMatches } from "../search";
 import { noteChanged, type KnowledgeSource, type SourceDocument } from "../source";
 import { semanticMatches } from "./search";
 
@@ -129,6 +130,7 @@ function useSemantic(model = MODEL) {
 function off() {
   delete process.env.EMBEDDINGS_URL;
   delete process.env.EMBEDDINGS_MODEL;
+  delete process.env.EMBEDDINGS_MIN_SCORE;
   resetConfigForTests();
 }
 
@@ -424,5 +426,30 @@ describe("search by meaning", () => {
     await run();
     expect(embedded()).toBe(before);
     expect(idsOf(await search(QUESTION))).toContain("pages:book-meeting-room");
+  });
+
+  it("takes for meeting prep only what both words and meaning find", async () => {
+    process.env.EMBEDDINGS_MIN_SCORE = "0.6";
+    resetConfigForTests();
+    await store(BOOKING);
+    // Near in meaning, but shares no word with the meeting.
+    await store({
+      id: "reserve",
+      title: "Besprechungsraum reservieren",
+      text: "Reserve a besprechungsraum at the desk.",
+    });
+    // Shares a word, but is about something else.
+    await store({ id: "vpn", title: "VPN tunnel", text: "Connect through the VPN tunnel from home." });
+    await run();
+    const meeting = { title: "Weekly sync", body: "Book the meeting room for the VPN workshop." };
+    const found = await strongMatches(
+      db,
+      await personViewer(db, member),
+      meeting,
+      { pages: { sources: ["pages"], types: null } },
+      3,
+      never,
+    );
+    expect(found.pages.map((hit) => hit.title)).toEqual(["Book a meeting room"]);
   });
 });

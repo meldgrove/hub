@@ -27,7 +27,8 @@ import {
   removeExpiredRequests,
   saveConnection,
 } from "./store";
-import { emailsOf, meetingsOf, tasksOf } from "./sources";
+import { prepFor } from "./prep";
+import { emailsOf, meetingOf, meetingsOf, tasksOf } from "./sources";
 
 const router = new Hono<AppEnv>();
 
@@ -158,6 +159,19 @@ router.delete("/connections/:provider", async (c) => {
 router.get("/overview/meetings", async (c) => {
   const principal = requireUser(c);
   return c.json(await meetingsOf(principal));
+});
+
+/** Google's event IDs: letters, digits and `_` (an instance of a series). */
+const EVENT_ID = /^[A-Za-z0-9_-]{1,1024}$/;
+
+/** What the Hub has ready for one of the person's meetings ("Prepared for you"). */
+router.get("/overview/meetings/:id/prep", async (c) => {
+  const principal = requireUser(c);
+  const id = c.req.param("id");
+  if (!EVENT_ID.test(id)) throw notFound("This meeting does not exist");
+  const found = await meetingOf(principal, id);
+  if (found.state !== "ok" || !found.value) throw notFound("This meeting cannot be read");
+  return c.json(await prepFor(principal.id, found.value.meeting, found.value.description, c.req.raw.signal));
 });
 
 router.get("/overview/emails", async (c) => {

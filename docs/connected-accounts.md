@@ -2,15 +2,16 @@
 
 Each person connects their own Google and Notion accounts in **My settings →
 Connected accounts** (or from the overview). The overview then shows their
-meetings, under **Needs you today** their important emails and the
-Notion tasks that are due today or overdue, and under **Coming up** the
-Notion tasks due in the next 7 days and the invitations they have not
-answered. **My tasks** lists all their open Notion tasks.
+meetings, each meeting with others [prepared](#meeting-prep), under **Needs
+you today** their important emails and the Notion tasks that are due today
+or overdue, and under **Coming up** the Notion tasks due in the next 7 days
+and the meetings that need them. **My tasks** lists all their open Notion
+tasks.
 
 - The Hub only reads, and only for the person who connected the account.
   Nobody else, admins included, sees what it reads.
 - It reads when the person opens the overview and stores none of it: no
-  meetings, emails or tasks. It stores the tokens, encrypted with
+  meetings, guests, descriptions, emails or tasks. It stores the tokens, encrypted with
   `ENCRYPTION_KEY`, and the account's name. The
   [morning brief](morning-brief.md) keeps what the AI model wrote, 30 days.
   [Meetings](meetings.md) keeps a meeting's title, times and people (names
@@ -29,8 +30,31 @@ answered. **My tasks** lists all their open Notion tasks.
 | Today's meetings | The person's main Google calendar, today in their time zone; without events they declined, working locations, out of office, focus time and birthdays.                                                                                                                                                                                                                                               |
 | Meetings to log  | The same calendar, the last two working days: meetings that ended, with at least one other person; without all-day, private and confidential events and those they declined ([Meetings](meetings.md)).                                                                                                                                                                                               |
 | Important emails | Gmail: unread, from the last day, not in Promotions, Social, Updates or Forums; without mailing lists, newsletters and automatic messages. For people who use the [morning brief](morning-brief.md#important-emails), the AI model picks the important ones and says why; for everyone else, Gmail's own "important" marker decides. Sender, subject and Gmail's short preview only, never the text. |
-| Invitations      | The same calendar, the next 7 days from tomorrow: the events the person has not answered yet (Coming up).                                                                                                                                                                                                                                                                                            |
+| Coming meetings  | The same calendar, the next 7 days from tomorrow: the events the person has not answered yet, and those with open Projects tasks between them and someone invited (Coming up).                                                                                                                                                                                                                       |
+| Meeting prep     | The same calendar, one event when its prep is shown: its title, description and the addresses of the people invited (below).                                                                                                                                                                                                                                                                         |
 | Notion tasks     | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group. The overview shows those due in the next 7 days and overdue; My tasks shows all of them.                                                                                                                                                           |
+
+## Meeting prep
+
+Every meeting with others shows **Prepared for you**: in today's Meetings
+the next one is open and the others say in one line what is there; in
+Coming up it opens on a click.
+
+- **Who is coming**: Hub people with their teams; everyone else only by the
+  domain of their address ("2 people from example.org").
+- **Open between you**: open [Projects](projects.md) tasks that one of you
+  gave the other.
+- **Decisions** and **Handbook pages**: at most 3 of each that clearly belong
+  to the meeting: the description names them (`LB-12`), they contain every
+  word of the title, or the search finds them both by words and by meaning
+  in the title and description. Only what the person may read.
+
+The Hub reads the event from Google when the prep is shown and keeps
+nothing of it: the addresses and the description are not stored or logged,
+and nothing goes to the AI model. With
+[search by meaning](configuration.md), the title and the start of the
+description go to the embedding service, like any search. The calendar
+permission people already gave covers it.
 
 ## Set up Google (once, by an admin)
 

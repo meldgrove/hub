@@ -15,5 +15,5 @@ export const projectsModule: ServerModule = {
 
 // For other modules.
 export { createInboxTask } from "./commands";
-export { taskStates } from "./queries";
+export { openTasksBetween, taskStates } from "./queries";
 export type { Changer } from "./rules";

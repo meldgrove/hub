@@ -51,7 +51,9 @@ Logbook's proposals that need your feedback, Go or decision. Tasks due today
 or overdue also show on the overview, under **Needs you today**, and those
 due in the next 7 days under **Coming up**. There, tasks you created for
 someone else show as **Waiting for** them on their due day, overdue ones
-first, until they are done.
+first, until they are done. Open tasks between you and someone you meet
+show in the meeting's [prep](connected-accounts.md#meeting-prep), and make
+the meeting show under Coming up.
 
 ## Inbox
 

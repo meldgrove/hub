@@ -296,9 +296,19 @@ describe("ComingUpCard", () => {
               id: "e1",
               source: "calendar",
               kind: "meeting",
+              action: "answer",
               title: "Team retro",
               due: plusDays(today, 2),
               at: `${plusDays(today, 2)}T10:00:00Z`,
+            }),
+            item({
+              id: "e2",
+              source: "calendar",
+              kind: "meeting",
+              count: 2,
+              title: "Budget review",
+              due: plusDays(today, 5),
+              at: `${plusDays(today, 5)}T09:00:00Z`,
             }),
           ],
         }),
@@ -326,7 +336,10 @@ describe("ComingUpCard", () => {
       expect.stringMatching(/Team retro.*Not answered/),
       expect.stringContaining("Plan the party"),
     ]);
-    expect(rows(3)).toEqual([expect.stringContaining("Feedback requested: Remote work")]);
+    expect(rows(3)).toEqual([
+      expect.stringMatching(/^Budget review.*2 open tasks between you$/),
+      expect.stringContaining("Feedback requested: Remote work"),
+    ]);
     expect(screen.queryByText("Book movers")).not.toBeInTheDocument();
   });
 

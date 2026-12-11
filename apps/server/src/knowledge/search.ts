@@ -285,6 +285,69 @@ export async function findKnowledge(
   return { items, semantic };
 }
 
+/** References in a text, as documents have them (`LB-12`, `T-4`). */
+const REFS = /\b[A-Z][A-Z0-9]{0,9}-\d{1,9}\b/g;
+
+/**
+ * The documents that clearly belong to a text with a title, such as a
+ * meeting's title and description (meeting prep), best first: those whose
+ * reference it names (`LB-12`), those with every word of the title when the
+ * title has at least two words that narrow a search, and those found both
+ * by words and by meaning for the whole text. Nothing merely near in
+ * meaning or sharing a word or two. Up to `limit` of each kind (`types` of
+ * `sources`), and only what `viewer` may read. One search for all kinds.
+ */
+export async function strongMatches<K extends string>(
+  db: DbOrTx,
+  viewer: Viewer,
+  text: { title: string; body: string },
+  kinds: Record<K, { sources: string[]; types: string[] | null }>,
+  limit: number,
+  signal: AbortSignal,
+): Promise<Record<K, SearchHit[]>> {
+  const wanted = Object.entries(kinds) as [K, { sources: string[]; types: string[] | null }][];
+  const scope: Scope = {
+    hidden: await hiddenSources(db),
+    only: [...new Set(wanted.flatMap(([, kind]) => kind.sources))],
+    readers: viewer.keys,
+  };
+  const whole = `${text.title}\n${text.body}`;
+  const refs = [...new Set(whole.toUpperCase().match(REFS) ?? [])].slice(0, 20);
+  const [named, titled, words, meaning] = await Promise.all([
+    refs.length > 0
+      ? db
+          .select()
+          .from(knowledgeDocuments)
+          .where(and(inArray(sql`upper(${knowledgeDocuments.ref})`, refs), visible(scope)))
+      : Promise.resolve([]),
+    // Only the title's words, so that none of it reads as search syntax ("or", quotes).
+    searchWords(db, text.title).then((titleWords) =>
+      titleWords.length >= 2 ? byWords(db, titleWords.join(" "), limit * 4 * wanted.length, scope) : [],
+    ),
+    config().semantic ? byWords(db, whole, 20, scope) : Promise.resolve([]),
+    semanticMatches(db, whole, 20, visible(scope), signal),
+  ]);
+  const near = new Set(meaning.map((match) => match.documentId));
+  const rows = [
+    ...named,
+    ...titled.filter((found) => found.precise).map((found) => found.row),
+    ...words.filter((found) => near.has(found.row.id)).map((found) => found.row),
+  ];
+  const unique = rows.filter((row, index) => rows.findIndex((other) => other.id === row.id) === index);
+  return Object.fromEntries(
+    wanted.map(([key, kind]) => [
+      key,
+      unique
+        .filter(
+          (row) =>
+            kind.sources.includes(row.source) && (kind.types === null || kind.types.includes(row.type)),
+        )
+        .slice(0, limit)
+        .map((row) => hitOf(row, null)),
+    ]),
+  ) as Record<K, SearchHit[]>;
+}
+
 /** `findKnowledge` as the search page and AI apps get it. */
 export async function searchKnowledge(
   db: DbOrTx,

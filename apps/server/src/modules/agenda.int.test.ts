@@ -269,7 +269,27 @@ describe("the agenda", () => {
     ]);
   });
 
-  it("lists the invitations the person has not answered, from tomorrow on", async () => {
+  it("lists the meetings that need the person from tomorrow on: unanswered invitations, open tasks between them", async () => {
+    // Ada gave Dan a task: their meetings need Dan's look.
+    const [team] = await db.insert(teams).values({ directoryId: "/ops", name: "Operations" }).returning();
+    const project = await request("POST", "/api/v1/projects", {
+      userId: ada,
+      body: {
+        name: "New office",
+        goal: "Move.",
+        status: "active",
+        ownerId: ada,
+        teamId: team!.id,
+        memberIds: [dan],
+      },
+    });
+    expect(project.status, JSON.stringify(project.body)).toBe(201);
+    const task = await request("POST", "/api/v1/projects/P-1/tasks", {
+      userId: ada,
+      body: { title: "Order desks", assigneeId: dan, dueDate: null },
+    });
+    expect(task.status, JSON.stringify(task.body)).toBe(201);
+
     accounts.meetings = {
       state: "ok",
       items: [
@@ -284,6 +304,7 @@ describe("the agenda", () => {
           url: "https://calendar.example.org/e1",
           attendees: 4,
           response: "needsAction",
+          guests: ["lena@partner.example.org"],
         },
         {
           id: "e2",
@@ -296,6 +317,7 @@ describe("the agenda", () => {
           url: "https://calendar.example.org/e2",
           attendees: 6,
           response: "accepted",
+          guests: ["ada@example.org", "lena@partner.example.org"],
         },
         {
           id: "e3",
@@ -308,6 +330,21 @@ describe("the agenda", () => {
           url: "https://calendar.example.org/e3",
           attendees: 9,
           response: "needsAction",
+          guests: [],
+        },
+        // Accepted, nothing open between them: nothing to do.
+        {
+          id: "e5",
+          title: "Coffee",
+          start: `${plusDays(today(), 3)}T08:00:00Z`,
+          end: `${plusDays(today(), 3)}T08:30:00Z`,
+          allDay: false,
+          location: null,
+          joinUrl: null,
+          url: "https://calendar.example.org/e5",
+          attendees: 2,
+          response: "accepted",
+          guests: ["lena@partner.example.org"],
         },
         // Began today and runs on: in today's Meetings card.
         {
@@ -321,9 +358,10 @@ describe("the agenda", () => {
           url: "https://calendar.example.org/e4",
           attendees: 9,
           response: "needsAction",
+          guests: [],
         },
       ],
-    } satisfies MeetingList;
+    };
 
     // Today's invitations are in the Meetings card: the calendar is not even asked.
     expect((await agenda(dan, "calendar")).body).toMatchObject({ state: "ok", items: [] });
@@ -342,12 +380,21 @@ describe("the agenda", () => {
         id: "e1",
         kind: "meeting",
         title: "Team retro",
-        count: 4,
+        action: "answer",
+        count: null,
         due: plusDays(today(), 2),
         at: `${plusDays(today(), 2)}T09:00:00.000Z`,
         url: "https://calendar.example.org/e1",
       },
-      { id: "e3", kind: "meeting", title: "Team day", due: plusDays(today(), 4), at: null },
+      {
+        id: "e2",
+        kind: "meeting",
+        title: "Board meeting",
+        action: null,
+        count: 1,
+        due: plusDays(today(), 3),
+      },
+      { id: "e3", kind: "meeting", title: "Team day", action: "answer", due: plusDays(today(), 4), at: null },
     ]);
   });
 

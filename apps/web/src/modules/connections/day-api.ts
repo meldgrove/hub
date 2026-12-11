@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { MeetingList, TaskList } from "@hub/shared/api/overview";
+import type { MeetingList, MeetingPrep, TaskList } from "@hub/shared/api/overview";
 import { api } from "@/lib/api";
 
 /** Read from the person's accounts each time; a short cache keeps page changes quick. */
@@ -17,6 +17,20 @@ export function useTasks() {
   return useQuery({
     queryKey: ["overview", "tasks"] as const,
     queryFn: ({ signal }) => api.get<TaskList>("/overview/tasks", undefined, signal),
+    ...fresh,
+  });
+}
+
+/**
+ * What the Hub prepared for a meeting with others; read only while `enabled`.
+ * Google's event is read each time, so the prep keeps like the meetings.
+ */
+export function useMeetingPrep(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["overview", "prep", id] as const,
+    queryFn: ({ signal }) =>
+      api.get<MeetingPrep>(`/overview/meetings/${encodeURIComponent(id)}/prep`, undefined, signal),
+    enabled,
     ...fresh,
   });
 }

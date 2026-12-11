@@ -30,7 +30,9 @@ export const AGENDA_SOURCE_MODULES: Record<AgendaSourceId, ModuleId> = {
  * - task: a task assigned to the person
  * - email: an important unread email
  * - waiting: a task the person gave someone else ("Waiting for …")
- * - meeting: an invitation the person has not answered
+ * - meeting: a meeting with others that needs the person: an invitation they have
+ *   not answered (`action` "answer"), or open Projects tasks between them and
+ *   someone invited (`count`)
  */
 export const agendaKindSchema = z.enum(["step", "review", "task", "email", "waiting", "meeting"]);
 export type AgendaKind = z.infer<typeof agendaKindSchema>;
@@ -42,7 +44,7 @@ export const agendaItemSchema = z.object({
   kind: agendaKindSchema,
   /** The source's own kind of step, e.g. `feedback` in the Logbook; its web module names it. */
   action: z.string().nullable(),
-  /** A number the action needs, e.g. how many questions are open, or a meeting's people. */
+  /** A number the action needs, e.g. how many questions are open, or a meeting's open tasks between you. */
   count: z.number().int().nullable(),
   title: z.string(),
   /** A short reference people use, e.g. `LB-12` or `T-4`. */

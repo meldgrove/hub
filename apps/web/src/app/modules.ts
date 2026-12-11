@@ -31,8 +31,8 @@ export type OverviewPart = { id: string; place: "header" | "top" | "today"; Comp
 /**
  * How the overview shows a source of the agenda the module offers (its
  * server part): the source's name and icon on each item, the item's first
- * line (default: its title), and what to show when the source cannot be
- * read (default: nothing), e.g. a Connect button.
+ * line (default: its title), more below it, and what to show when the
+ * source cannot be read (default: nothing), e.g. a Connect button.
  */
 export type AgendaPart = {
   source: AgendaSourceId;
@@ -40,6 +40,8 @@ export type AgendaPart = {
   icon: ComponentType<{ className?: string }>;
   Title?: ComponentType<{ item: AgendaItem }>;
   State?: ComponentType<{ state: Exclude<SourceState, "ok"> }>;
+  /** More about an item, below it (default: nothing), e.g. a meeting's prep. */
+  Details?: ComponentType<{ item: AgendaItem }>;
   /** How long a read stays fresh, for sources outside the Hub (default 0: read on every visit). */
   staleTime?: number;
 };

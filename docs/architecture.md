@@ -193,7 +193,15 @@ with its state (`@hub/shared/api/overview`). For important emails it asks
 the brief module for a picker while the brief is active: with one, it reads
 all unread emails and lets the model pick; without one, or when the picker
 gives up, Gmail's marker decides. `agenda.ts` offers the Notion tasks with
-a due date and the important emails to the [agenda](#agenda). The overview
+a due date, the important emails and the meetings that need the person to
+the [agenda](#agenda). `prep.ts` prepares a meeting with others
+(`GET /api/v1/overview/meetings/<id>/prep`): it reads the one event with
+its guests and description, names the Hub people among the guests (with
+their teams) and sums up the rest by domain, asks Projects for the open
+tasks between the person and them (`openTasksBetween`), and the
+[index](#search) for strong matches among decisions and Handbook pages
+(`strongMatches` in `knowledge/search.ts`: named by reference, every word
+of the title, or found both by words and by meaning). The overview
 reads when the person looks and stores nothing it read; Notion's task
 databases found so far are kept, because its search is not complete.
 Provider errors never carry response bodies.
@@ -205,8 +213,10 @@ Provider errors never carry response bodies.
 of My tasks, the Handbook the change sets to review in the person's
 spaces, Projects and Connections (Notion) the tasks with a due date,
 Projects also the tasks the person gave others (kind `waiting`), and
-Connections the important emails and the invitations the person has not
-answered from tomorrow on (`calendar`, kind `meeting`). A source returns
+Connections the important emails and, from tomorrow on, the meetings that
+need the person (`calendar`, kind `meeting`): invitations not answered
+(`action` `answer`) and meetings with open tasks between the person and
+someone invited (`count`). A source returns
 what is due until the last day asked for (overdue too), what waits without
 a date, and how many open tasks it left out (`rest`, they are on My tasks). Code outside
 `modules/` does not import modules, so the module list hands the sources
@@ -219,8 +229,9 @@ only holds up its own items, and puts them in one order (`orderAgenda` in
 `@hub/shared/api/agenda`: overdue, due today, waiting, emails, later).
 **Needs you today** shows the person's own items up to today; **Coming up**
 the rest by day. Each web module says how its sources look (`agenda` in its
-`WebModule`: name, icon, first line, and what to show when the source
-cannot be read, such as a Connect button). The morning brief reads today
+`WebModule`: name, icon, first line, more below it such as a meeting's
+prep, and what to show when the source cannot be read, such as a Connect
+button). The morning brief reads today
 from every source but Gmail and the calendar at once (`readAgenda`), and
 leaves out what others owe the person.
 

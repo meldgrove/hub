@@ -14,7 +14,7 @@ import { putProcessSettings } from "../modules/logbook/settings";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { indexKnowledge } from "./indexer";
 import { EVERYONE, personViewer, serviceViewer, type Viewer } from "./readers";
-import { findKnowledge, getDocument, searchKnowledge } from "./search";
+import { findKnowledge, getDocument, searchKnowledge, strongMatches } from "./search";
 import { noteChanged, type KnowledgeSource, type SourceDocument } from "./source";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
@@ -327,5 +327,78 @@ describe("access per document", () => {
     expect((await request("GET", "/api/v1/search/documents/pages:team", { userId: member })).status).toBe(
       404,
     );
+  });
+});
+
+describe("strong matches (meeting prep)", () => {
+  const docs = new Map<string, SourceDocument>();
+  const doc = (
+    type: string,
+    ref: string | null,
+    title: string,
+    readers: SourceDocument["readers"] = "everyone",
+  ): SourceDocument => ({
+    type,
+    ref,
+    title,
+    path: `/pages/${title.toLowerCase().replaceAll(" ", "-")}`,
+    summary: "",
+    body: `${title}.`,
+    status: null,
+    date: null,
+    metadata: {},
+    readers,
+  });
+  const pages: KnowledgeSource = {
+    version: 1,
+    document: async (_db, key) => docs.get(key) ?? null,
+    keys: async () => [...docs.keys()],
+  };
+  const titles = async (
+    text: { title: string; body: string },
+    types: string[] | null = ["decision"],
+    limit = 3,
+  ) =>
+    (await strongMatches(db, anyone, text, { found: { sources: ["pages"], types } }, limit, never)).found.map(
+      (hit) => hit.title,
+    );
+
+  beforeEach(async () => {
+    docs.clear();
+    docs.set("budget", doc("decision", "XB-1", "Budget review for 2027"));
+    docs.set("code", doc("decision", "XB-2", "Code review rules"));
+    docs.set("coffee", doc("decision", "XB-3", "Coffee machine"));
+    docs.set("checklist", doc("page", null, "Budget review checklist"));
+    docs.set("secret", doc("decision", "XB-4", "Budget review notes", { teams: [], people: [] }));
+    await index({ pages });
+  });
+
+  it("finds what the text names and what has every word of its title, only of the kind asked for", async () => {
+    const meeting = { title: "Budget review", body: "Agenda: see xb-3 and last year's numbers." };
+    // Named first; one shared word ("review") is not enough; nothing others may not read.
+    expect(await titles(meeting)).toEqual(["Coffee machine", "Budget review for 2027"]);
+    expect(await titles(meeting, ["page"])).toEqual(["Budget review checklist"]);
+    expect(await titles(meeting, ["decision"], 1)).toEqual(["Coffee machine"]);
+    // Several kinds at once, each up to the limit.
+    const both = await strongMatches(
+      db,
+      anyone,
+      meeting,
+      {
+        decisions: { sources: ["pages"], types: ["decision"] },
+        pages: { sources: ["pages"], types: ["page"] },
+      },
+      1,
+      never,
+    );
+    expect(both.decisions.map((hit) => hit.title)).toEqual(["Coffee machine"]);
+    expect(both.pages.map((hit) => hit.title)).toEqual(["Budget review checklist"]);
+  });
+
+  it("finds nothing for a title of one word without a reference", async () => {
+    expect(await titles({ title: "Budget", body: "" })).toEqual([]);
+    // "or" is a word of the title, not search syntax: no document has both words.
+    expect(await titles({ title: "Budget or coffee", body: "" })).toEqual([]);
+    expect(await titles({ title: "Weekly", body: "Budget and review." })).toEqual([]);
   });
 });

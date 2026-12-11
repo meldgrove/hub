@@ -10,6 +10,7 @@ import {
   NotionState,
   NotionTasks,
 } from "./day";
+import { MeetingDetails } from "./prep";
 
 /** Like the meetings: the overview reads the person's accounts at most every two minutes. */
 const FRESH = 2 * 60_000;
@@ -48,6 +49,7 @@ export const connectionsModule: WebModule = {
       name: { en: "Calendar", de: "Kalender" },
       icon: CalendarDays,
       Title: MeetingTitle,
+      Details: MeetingDetails,
       staleTime: FRESH,
     },
   ],
