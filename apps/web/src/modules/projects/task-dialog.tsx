@@ -23,6 +23,7 @@ import {
   DialogTrigger,
 } from "@/ui/components/dialog";
 import { Spinner } from "@/ui/components/spinner";
+import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useSchemaResolver } from "@/lib/validation";
@@ -39,14 +40,15 @@ type Values = {
   dueDate: string;
 };
 
-const EMPTY: Values = {
+/** A new task: assigned to the person who adds it, until they choose someone else or nobody. */
+const newTask = (assigneeId: string): Values => ({
   title: "",
   description: "",
   status: "todo",
   priority: "normal",
-  assigneeId: "",
+  assigneeId,
   dueDate: "",
-};
+});
 
 function TaskForm(props: {
   initial: Values;
@@ -128,6 +130,7 @@ function TaskForm(props: {
 /** "New task" in a project, or "Edit" on a task: a dialog with the task's fields. */
 export function TaskDialog(props: { trigger: ReactNode; projectRef?: string; task?: TaskDetail }) {
   const t = useT(messages);
+  const me = useMe();
   const [open, setOpen] = useState(false);
   const task = props.task;
   const initial: Values = task
@@ -139,7 +142,7 @@ export function TaskDialog(props: { trigger: ReactNode; projectRef?: string; tas
         assigneeId: task.assignee?.id ?? "",
         dueDate: task.dueDate ?? "",
       }
-    : EMPTY;
+    : newTask(me.id);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{props.trigger}</DialogTrigger>
