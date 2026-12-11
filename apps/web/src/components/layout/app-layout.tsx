@@ -1,9 +1,11 @@
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { LayoutDashboard } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LayoutDashboard, ShieldCheck, X } from "lucide-react";
+import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@/ui/components/app-frame";
+import { Button } from "@/ui/components/button";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
@@ -12,7 +14,7 @@ import { useAuthConfig } from "@/lib/auth-config";
 import { queryClient } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
 import { useModules } from "@/app/modules";
-import { breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
+import { adminNavigationFor, breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
 import { PageCrumbsContext, type PageCrumbs } from "@/app/page-crumbs";
 import { useRoleLabel } from "@/lib/labels";
 import { useUpdateMe } from "@/hooks/use-update-me";
@@ -43,27 +45,47 @@ function useFirstVisitDefaults() {
   }, [me.timeZone, update]);
 }
 
-/** The signed-in application frame with the Hub's navigation. */
+/** The Hub's page someone last saw, for the way back from the administration. */
+let lastHubPage: { pathname: string; search: Record<string, unknown> } = { pathname: "/", search: {} };
+
+/** The signed-in Hub: its sidebar, and for admins the way into the administration at the right of the header. */
 export function AppLayout() {
+  return <HubFrame area="hub" />;
+}
+
+/** The administration: its own sidebar, and the way back to the Hub at the right of the header. */
+export function AdminLayout() {
+  return <HubFrame area="admin" />;
+}
+
+/** The frame of both areas; they share the search, the user menu and the breadcrumbs. */
+function HubFrame({ area }: { area: "hub" | "admin" }) {
   const me = useMe();
   const t = useT(navMessages);
   const locale = useLocale();
   const modules = useModules();
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // The page on screen: `location` is already the next one while it loads, e.g. `/admin`.
+  const shown = useRouterState({ select: (state) => state.resolvedLocation });
   const roleLabel = useRoleLabel();
   const { theme, setTheme } = useTheme();
   const appName = useAuthConfig()?.appName || DEFAULT_APP_NAME;
   useFirstVisitDefaults();
+  const title = area === "admin" ? `${t("admin")} · ${appName}` : appName;
   useEffect(() => {
-    document.title = appName;
-  }, [appName]);
+    document.title = title;
+  }, [title]);
+  useEffect(() => {
+    if (area === "hub" && shown) lastHubPage = { pathname: shown.pathname, search: shown.search };
+  }, [area, shown]);
 
-  const nav: NavGroup[] = navigationFor(modules, me.role, locale);
+  const nav: NavGroup[] =
+    area === "admin" ? adminNavigationFor(modules, me.role, locale) : navigationFor(modules, me.role, locale);
   // Steps a page names below its sidebar item (`usePageCrumbs`), e.g. a Handbook page's space.
   const [pageCrumbs, setPageCrumbs] = useState<PageCrumbs | null>(null);
   const breadcrumbs =
-    pathname === "/settings"
+    area === "hub" && pathname === "/settings"
       ? [{ label: t("settings") }]
       : breadcrumbsFor(
           pathname,
@@ -107,9 +129,24 @@ export function AppLayout() {
     window.location.assign("/sign-in");
   };
 
+  const headerEnd =
+    area === "admin" ? (
+      <HeaderLink label={t("closeAdmin")} to={lastHubPage.pathname} search={lastHubPage.search}>
+        <X />
+      </HeaderLink>
+    ) : hasRole(me.role, "admin") ? (
+      <HeaderLink label={t("openAdmin")} to="/admin">
+        <ShieldCheck />
+      </HeaderLink>
+    ) : undefined;
+
   return (
     <AppFrame
-      app={{ name: appName, icon: <LayoutDashboard /> }}
+      app={
+        area === "admin"
+          ? { name: t("admin"), description: appName, icon: <ShieldCheck />, href: "/admin" }
+          : { name: appName, icon: <LayoutDashboard /> }
+      }
       nav={nav}
       pathname={pathname}
       link={AppLink}
@@ -125,6 +162,7 @@ export function AppLayout() {
       settingsHref="/settings"
       onSignOut={() => void signOut()}
       breadcrumbs={breadcrumbs}
+      headerEnd={headerEnd}
       search={{
         find,
         allResultsHref: (q) => `/search?${new URLSearchParams({ q })}`,
@@ -134,5 +172,21 @@ export function AppLayout() {
         <Outlet />
       </PageCrumbsContext.Provider>
     </AppFrame>
+  );
+}
+
+/** An icon button at the right of the header that opens a page. */
+function HeaderLink(props: {
+  label: string;
+  to: string;
+  search?: Record<string, unknown>;
+  children: ReactNode;
+}) {
+  return (
+    <Button variant="ghost" size="icon" className="size-8" asChild>
+      <Link to={props.to} search={props.search} aria-label={props.label} title={props.label}>
+        {props.children}
+      </Link>
+    </Button>
   );
 }

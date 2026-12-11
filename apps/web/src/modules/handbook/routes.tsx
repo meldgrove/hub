@@ -12,7 +12,8 @@ import { z } from "zod";
 import { meQuery } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
 import { useAuthConfig } from "@/lib/auth-config";
-import { moduleRoute, requireModule, requireRole } from "@/routes/app";
+import { adminModuleRoute } from "@/routes/admin";
+import { moduleRoute, requireModule } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
@@ -251,11 +252,13 @@ const oldPageRoute = createRoute({
   },
 });
 
+/** The Handbook's pages in the administration: "not found" while the module is turned off. */
+const handbookAdminRoute = adminModuleRoute("handbook");
+
 /** Administration → Handbook spaces: every space, for admins, also those they do not read. */
-const adminRoute = createRoute({
-  getParentRoute: () => handbookRoute,
+const spacesAdminRoute = createRoute({
+  getParentRoute: () => handbookAdminRoute,
   path: "/admin/handbook",
-  beforeLoad: requireRole("admin"),
   loader: code(AdminSpacesPage),
   component: AdminSpacesPage,
 });
@@ -351,9 +354,11 @@ export const routes: AnyRoute[] = [
       revisionRoute,
     ]),
     oldPageRoute,
-    adminRoute,
   ]),
 ];
+
+/** Pages in the administration (children of `adminRoute`). */
+export const adminRoutes: AnyRoute[] = [handbookAdminRoute.addChildren([spacesAdminRoute])];
 
 /** The editors, outside the frame (children of `rootRoute`). */
 export const rootRoutes: AnyRoute[] = [focusRoute.addChildren([editRoute, newPageRoute])];

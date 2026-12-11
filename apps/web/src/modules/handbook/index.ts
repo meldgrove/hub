@@ -1,6 +1,6 @@
 import { createElement, lazy, Suspense } from "react";
 import type { WebModule } from "@/app/modules";
-import { rootRoutes, routes } from "./routes";
+import { adminRoutes, rootRoutes, routes } from "./routes";
 
 const LazyTasks = lazy(() => import("./tasks").then((module) => ({ default: module.HandbookTasks })));
 
@@ -23,6 +23,7 @@ export const handbookModule: WebModule = {
   },
   routes,
   rootRoutes,
+  adminRoutes,
   nav: [{ to: "/handbook", label: { en: "Handbook", de: "Handbuch" }, order: 25, shortcut: "h" }],
   admin: [{ to: "/admin/handbook", label: { en: "Handbook spaces", de: "Handbuch-Bereiche" }, order: 45 }],
   tasks: [{ id: "handbook", Component: HandbookTasks }],

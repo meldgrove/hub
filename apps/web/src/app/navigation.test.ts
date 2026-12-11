@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MODULES } from "@/modules";
-import { breadcrumbsFor, navigationFor } from "./navigation";
+import { adminNavigationFor, breadcrumbsFor, navigationFor } from "./navigation";
 
 const items = [
   { label: "Overview", href: "/" },
@@ -38,22 +38,9 @@ describe("navigationFor", () => {
   const labels = (groups: ReturnType<typeof navigationFor>) =>
     groups.map((group) => [group.label, group.items.map((item) => item.label)]);
 
-  it("orders the entries of every module, and shows Administration to admins only", () => {
+  it("orders the entries of every module, without the administration", () => {
     expect(labels(navigationFor(MODULES, "admin", "en"))).toEqual([
       ["Hub", ["Overview", "My tasks", "Projects", "Logbook", "Handbook"]],
-      [
-        "Administration",
-        [
-          "Access",
-          "AI model",
-          "Modules",
-          "Service tokens",
-          "Logbook settings",
-          "Handbook spaces",
-          "AI activity",
-          "Audit log",
-        ],
-      ],
     ]);
     expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
       ["Hub", ["Übersicht", "Meine Aufgaben", "Projekte", "Logbuch", "Handbuch"]],
@@ -64,10 +51,7 @@ describe("navigationFor", () => {
     const active = MODULES.filter(
       (module) => module.id !== "logbook" && module.id !== "projects" && module.id !== "handbook",
     );
-    expect(labels(navigationFor(active, "admin", "en"))).toEqual([
-      ["Hub", ["Overview", "My tasks"]],
-      ["Administration", ["Access", "AI model", "Modules", "Service tokens", "AI activity", "Audit log"]],
-    ]);
+    expect(labels(navigationFor(active, "admin", "en"))).toEqual([["Hub", ["Overview", "My tasks"]]]);
   });
 
   it("uses each shortcut once", () => {
@@ -75,5 +59,42 @@ describe("navigationFor", () => {
       group.items.flatMap((item) => item.shortcut ?? []),
     );
     expect(shortcuts).toEqual(["o", "t", "j", "l", "h"]);
+  });
+});
+
+describe("adminNavigationFor", () => {
+  const labels = (groups: ReturnType<typeof adminNavigationFor>) =>
+    groups.flatMap((group) => group.items.map((item) => item.label));
+
+  it("orders the administration's entries of every module, for admins only", () => {
+    expect(labels(adminNavigationFor(MODULES, "admin", "en"))).toEqual([
+      "Access",
+      "AI model",
+      "Modules",
+      "Service tokens",
+      "Logbook settings",
+      "Handbook spaces",
+      "AI activity",
+      "Audit log",
+    ]);
+    expect(adminNavigationFor(MODULES, "member", "en")).toEqual([]);
+    expect(adminNavigationFor(MODULES, null, "en")).toEqual([]);
+  });
+
+  it("leaves out the entries of modules that are off", () => {
+    const active = MODULES.filter((module) => module.id !== "logbook" && module.id !== "handbook");
+    expect(labels(adminNavigationFor(active, "admin", "de"))).toEqual([
+      "Zugriff",
+      "KI-Modell",
+      "Module",
+      "Service-Tokens",
+      "KI-Aktivität",
+      "Protokoll",
+    ]);
+  });
+
+  it("has no shortcuts", () => {
+    const items = adminNavigationFor(MODULES, "admin", "en").flatMap((group) => group.items);
+    expect(items.filter((item) => item.shortcut)).toEqual([]);
   });
 });

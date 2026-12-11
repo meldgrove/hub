@@ -7,24 +7,33 @@ import { meQuery } from "@/hooks/use-me";
 import { AppLayout } from "@/components/layout/app-layout";
 import { rootRoute } from "./root";
 
+/** `beforeLoad` of the signed-in areas: loads the signed-in person and sends everyone else to the sign-in page. */
+export async function requireSignIn({
+  context,
+  location,
+}: {
+  context: { queryClient: QueryClient };
+  location: { href: string };
+}) {
+  try {
+    await context.queryClient.ensureQueryData(meQuery);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+    }
+    throw error;
+  }
+}
+
 /**
  * The signed-in application. Every module's routes are children of this
- * route (`getParentRoute: () => appRoute`); it loads the signed-in person
- * first and sends everyone else to the sign-in page.
+ * route (`getParentRoute: () => appRoute`); the administration is its own
+ * area beside it (`routes/admin.tsx`).
  */
 export const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "app",
-  beforeLoad: async ({ context, location }) => {
-    try {
-      await context.queryClient.ensureQueryData(meQuery);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        throw redirect({ to: "/sign-in", search: { redirect: location.href } });
-      }
-      throw error;
-    }
-  },
+  beforeLoad: requireSignIn,
   component: AppLayout,
 });
 

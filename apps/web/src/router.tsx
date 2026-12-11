@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query";
 import { ModulesContext } from "@/app/modules";
 import { rootRoute } from "@/routes/root";
+import { adminRoute } from "@/routes/admin";
 import { appRoute } from "@/routes/app";
 import { signInRoute } from "@/routes/sign-in";
 import { MODULES } from "@/modules";
@@ -12,6 +13,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   ...MODULES.flatMap((module) => module.rootRoutes ?? []),
   appRoute.addChildren(MODULES.flatMap((module) => module.routes ?? [])),
+  adminRoute.addChildren(MODULES.flatMap((module) => module.adminRoutes ?? [])),
 ]);
 
 /** The app's router; tests pass a memory history and their own query client. */

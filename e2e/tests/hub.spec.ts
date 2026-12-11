@@ -29,6 +29,7 @@ test("members find people and their teams in search; the admin pages stay closed
   const page = await signIn(browser, "oscar");
   await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
   await expect(sidebar(page).getByRole("link", { name: "Access" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open the administration" })).toHaveCount(0);
 
   // Ada is in the admins group, Fiona in a subgroup of Engineering and in Finance. The directory
   // sync at start adds them before their first sign-in; the search asks only once per query.
@@ -78,7 +79,12 @@ test("a member switches the language and the time zone", async ({ browser }) => 
 
 test("an admin sees everyone's access, syncs the directory and reads the audit log", async ({ browser }) => {
   const page = await signIn(browser, "ada");
-  await sidebar(page).getByRole("link", { name: "Access" }).click();
+  // The administration is its own area with its own sidebar; the icon at the right of the header opens it.
+  await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "Access" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Open the administration" }).click();
+  await expect(page).toHaveURL(/\/admin\/access$/);
+  await expect(sidebar(page).getByRole("link", { name: "Overview" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Directory" })).toBeVisible();
   await expect(page.getByText("/hub-admins")).toBeVisible();
 
@@ -93,6 +99,10 @@ test("an admin sees everyone's access, syncs the directory and reads the audit l
 
   await sidebar(page).getByRole("link", { name: "Audit log" }).click();
   await expect(page.getByText("directory.synced").first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Close the administration" }).click();
+  await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
   await page.context().close();
 });
 

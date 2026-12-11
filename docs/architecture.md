@@ -60,7 +60,8 @@ Each module lives in one folder on each side and declares what it adds:
   tables are in `schema.ts` next to it. `modules/index.ts` lists every
   module; only `http/app.ts`, the worker and `cli.ts` read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
-  its pages (`routes`, or `rootRoutes` outside the frame), sidebar entries (`nav`, `admin`), overview cards
+  its pages (`routes`; `adminRoutes` in the administration; `rootRoutes` outside the frame), sidebar
+  entries (`nav` in the Hub's sidebar, `admin` in the administration's), overview cards
   (`overview`), cards on My settings (`settings`) and sections on My tasks
   (`tasks`). `modules/index.ts`
   lists them; `router.tsx` hands the list to the app (`ModulesContext`), and
@@ -88,14 +89,15 @@ module is active when it is on and every module it needs is active
 not active, the API answers 404 (`module_off`) for its paths and hooks, its jobs skip
 their runs, `/me` leaves it out of `modules`, and the web app hides its
 pages, sidebar entries and cards (`moduleRoute`/`requireModule` in
-`routes/app.tsx`). Its data stays; turned on again, everything is back.
+`routes/app.tsx`, `adminModuleRoute` in `routes/admin.tsx`). Its data stays; turned on again, everything is back.
 Administration → Modules (`PUT /api/v1/modules/<id>`) switches them; the audit
 log records each change.
 
 Adding a module: add its id to `MODULES` (and `MODULE_REQUIRES` if it needs
 another), create both folders with an `index.ts`, its tables in
 `schema.ts`, and add it to both `modules/index.ts` lists. Its pages are
-children of `moduleRoute("<id>")`.
+children of `moduleRoute("<id>")`, its administration pages of
+`adminModuleRoute("<id>")`.
 
 ## Data
 
@@ -441,7 +443,12 @@ The Handbook's pages (`/handbook/<space>/<path>`, `/admin/handbook`) load
 lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
 of the main bundle; its editors take the whole window (the module's
 `rootRoutes`, outside the frame), and old `/s/<space>/<path>` links
-redirect. A page adds steps below its sidebar entry to the breadcrumbs
+redirect. The administration is an area of its own beside the Hub
+(`routes/admin.tsx`): its pages at `/admin/…` sit in their own frame with
+a sidebar of the modules' `admin` entries, and its route lets only admins
+in. Admins open it from the right of the Hub's header; the cross there
+leads back to the Hub page they came from (`components/layout/app-layout.tsx`).
+A page adds steps below its sidebar entry to the breadcrumbs
 with `usePageCrumbs` (`app/page-crumbs.ts`). Every action that changes
 pages follows the space's `abilities`, so a space from GitHub offers none;
 its repository, sync and filters are in `modules/handbook/git/`.

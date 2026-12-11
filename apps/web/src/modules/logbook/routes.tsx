@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { createRoute, redirect, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { timelineQuerySchema, type TimelineQuery } from "@hub/shared/api/logbook";
+import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireRole } from "@/routes/app";
 import { LogbookAdminPage } from "./admin-page";
 import { DecidePage } from "./decide-page";
@@ -116,10 +117,12 @@ const decideRoute = createRoute({
   },
 });
 
-const adminRoute = createRoute({
-  getParentRoute: () => logbookRoute,
+/** Administration → Logbook settings: "not found" while the Logbook is turned off. */
+const logbookAdminRoute = adminModuleRoute("logbook");
+
+const settingsRoute = createRoute({
+  getParentRoute: () => logbookAdminRoute,
   path: "/admin/logbook",
-  beforeLoad: requireRole("admin"),
   component: LogbookAdminPage,
 });
 
@@ -133,6 +136,7 @@ export const routes: AnyRoute[] = [
     editRoute,
     historyRoute,
     decideRoute,
-    adminRoute,
   ]),
 ];
+
+export const adminRoutes: AnyRoute[] = [logbookAdminRoute.addChildren([settingsRoute])];
