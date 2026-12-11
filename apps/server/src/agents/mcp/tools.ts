@@ -3,11 +3,16 @@ import { and, asc, ilike, isNotNull, or } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { documentIdSchema } from "@hub/shared/api/search";
-import { config } from "../../config";
 import { getDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { teamsOf } from "../../directory/teams";
-import { documentText, getDocument, searchKnowledge, withoutHighlights } from "../../knowledge/search";
+import {
+  documentText,
+  documentUrl,
+  getDocument,
+  searchKnowledge,
+  withoutHighlights,
+} from "../../knowledge/search";
 import { withActivity } from "../activity";
 import type { AgentPrincipal } from "../principal";
 
@@ -37,7 +42,6 @@ function failure(message: string): CallToolResult {
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 
-const urlOf = (path: string) => `${config().APP_URL}${path}`;
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
 
 export function registerTools(server: McpServer, context: ToolContext) {
@@ -48,7 +52,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "Search",
       description:
-        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook so far. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
+        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, and pages of the IT knowledge base. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
       inputSchema: {
         query: z
           .string()
@@ -71,7 +75,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
         results: found.items.map((hit) => ({
           id: hit.id,
           title: hit.title,
-          url: urlOf(hit.path),
+          url: documentUrl(hit.path),
           text: withoutHighlights(hit.snippet),
           source: hit.source,
           type: hit.type,
@@ -89,7 +93,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "Fetch",
       description:
-        "Reads one document in full by its id from search (e.g. logbook:…). Returns id, title, text, url and metadata (source, type, ref, status, date and facts such as the team).",
+        "Reads one document in full by its id from search (e.g. logbook:… or itkb:…). Returns id, title, text, url and metadata (source, type, ref, status, date and facts such as the team).",
       inputSchema: { id: z.string().min(1).max(300).describe("The document's id") },
       annotations: READ,
     },
@@ -105,7 +109,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
         id: document.id,
         title: document.title,
         text: documentText(document),
-        url: urlOf(document.path),
+        url: documentUrl(document.path),
         metadata: {
           source: document.source,
           type: document.type,

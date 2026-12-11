@@ -52,6 +52,7 @@ apps/server/src/
     connections/   each person's Google and Notion: OAuth, tokens (store.ts), reading their day (sources.ts)
     brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
     logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
+    itkb/          the IT knowledge base: its site's pages (hooks.ts: the signed webhook, pages.ts, knowledge.ts)
 apps/web/src/      web app; modules/<id>/index.ts declares each module's pages, sidebar entries and cards
                    (app/modules.ts: WebModule); modules/index.ts lists them; ui/ the components
 packages/shared/src/  contracts, roles, locale
@@ -68,8 +69,10 @@ packages/shared/src/  contracts, roles, locale
 - **Contracts first.** Change a request or response in
   `packages/shared/src/api/` and use it on both sides; routes validate input
   with it (`jsonBody`, `queryOf`).
-- **Access:** every route calls `requireUser` or `requireAdmin` first. Roles
-  and teams come from groups only; the app never edits them.
+- **Access:** every route calls `requireUser` or `requireAdmin` first; a
+  module's `hooks` for other apps check the caller's signature or token
+  first instead. Roles and teams come from groups only; the app never
+  edits them.
 - **Per-person accounts:** each person connects their own Google and Notion
   accounts. Their tokens are stored with `encryptSecret`, never returned or
   logged, and only ever used for that person.

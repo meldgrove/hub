@@ -9,6 +9,7 @@ longer sees them.
 | Connected accounts | Each person connects their own Google and Notion accounts: today's meetings, important emails and open tasks on the overview ([Connected accounts](connected-accounts.md)). |                    |
 | Morning brief      | A short summary of each person's day at the top of the overview, written by the AI model ([Morning brief](morning-brief.md)).                                               | Connected accounts |
 | Logbook            | Updates, decisions and learnings, and proposals decided by consent; important decisions on the overview ([Logbook](logbook.md)).                                            |                    |
+| IT knowledge base  | The pages its site sends, in search and for AI apps and bots ([IT knowledge base](it-knowledge-base.md)).                                                                   |                    |
 
 The overview, people and teams, search, AI apps ([AI apps](agents.md)), My
 settings and the administration are always on.
@@ -18,7 +19,9 @@ settings and the administration are always on.
 - It disappears for everyone: its pages answer "not found", its sidebar
   entries, overview cards and settings go, and its API answers 404.
 - Its scheduled work stops (the briefs, the Logbook's deadlines).
-- Search leaves out its documents (Logbook entries), also for AI apps.
+- Search leaves out its documents (Logbook entries, IT knowledge base
+  pages), also for AI apps and bots. Other apps' deliveries to it (the IT
+  knowledge base's webhook) answer 404.
 - Its data stays: entries, briefs, connected accounts and their access
   stay in the database. Turned on again, everything is back; Logbook
   deadlines that passed in between are caught up on the next run.

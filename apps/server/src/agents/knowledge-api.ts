@@ -6,7 +6,6 @@ import {
   type KnowledgeResponse,
   type KnowledgeResult,
 } from "@hub/shared/api/agents";
-import { config } from "../config";
 import { getDb, type DbOrTx } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { jsonBody } from "../http/middleware";
@@ -14,6 +13,7 @@ import { excerptFor } from "../knowledge/excerpt";
 import {
   bodyMatches,
   documentText,
+  documentUrl,
   findKnowledge,
   getDocument,
   withoutHighlights,
@@ -61,7 +61,7 @@ async function knowledgeResults(
     return {
       id: hit.id,
       title: hit.title,
-      url: `${config().APP_URL}${hit.path}`,
+      url: documentUrl(hit.path),
       // The whole text when it fits; else its start and the parts the search matched.
       text: excerptFor(
         texts[index] || snippet || hit.title,

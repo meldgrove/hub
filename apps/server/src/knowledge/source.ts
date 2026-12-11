@@ -17,7 +17,10 @@ export type SourceDocument = {
   /** A short reference people use, e.g. `LB-12`. */
   ref: string | null;
   title: string;
-  /** Where it is in the Hub, e.g. `/logbook/LB-12`. */
+  /**
+   * Where to open it: a path in the Hub (`/logbook/LB-12`), or the https
+   * address of its original for a document from outside the Hub.
+   */
   path: string;
   summary: string;
   /** The rest of its text: searched, embedded, and what `fetch` returns. */

@@ -17,6 +17,7 @@ import { getDb } from "../db/client";
 import { endSessions, LogoutTokenError, verifyLogoutToken } from "../auth/backchannel";
 import { errorReportingSources, tracingMiddleware } from "../error-reporting";
 import { moduleGate } from "./module-gate";
+import { hookRoutes } from "./hooks";
 import { oauthRoutes } from "../agents/oauth/routes";
 import { mcpRoutes } from "../agents/mcp/routes";
 import { knowledgeApiRoutes } from "../agents/knowledge-api";
@@ -140,6 +141,9 @@ export function createApp() {
   // Bots search with a service token: server to server, no cookies, so
   // before the same-origin API (its routes end the request here).
   app.route("/api/v1/knowledge", knowledgeApiRoutes());
+  // Other apps deliver to modules server to server (signed, no cookies), so
+  // before the same-origin API too.
+  app.route("/api/v1/hooks", hookRoutes(MODULES));
 
   const api = new Hono<AppEnv>();
   api.use("*", sameOrigin, jsonLimit, authenticate, moduleGate(MODULES, "/api/v1"));

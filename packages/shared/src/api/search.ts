@@ -2,7 +2,8 @@ import { z } from "zod";
 
 /*
  * Search across the Hub: the documents modules put in the shared index
- * (Logbook entries so far), by words and, with Qdrant, by meaning.
+ * (Logbook entries, IT knowledge base pages), by words and, with Qdrant, by
+ * meaning.
  */
 
 /** Around the words a result matched, in `snippet`. Shown highlighted; never in a document's own text. */
@@ -24,6 +25,9 @@ export const documentIdSchema = z
   .max(300)
   .regex(/^[a-z][a-z0-9-]{0,39}:[^\s:][^\s]{0,255}$/, "Not a document ID");
 
+/** Whether a document's `path` is the address of its original outside the Hub. */
+export const isExternalPath = (path: string) => /^https?:\/\//i.test(path);
+
 const documentBase = z.object({
   id: z.string(),
   /** The module the document comes from. */
@@ -33,7 +37,10 @@ const documentBase = z.object({
   /** Its short reference, e.g. `LB-12`; null when it has none. */
   ref: z.string().nullable(),
   title: z.string(),
-  /** Where it is in the Hub, e.g. `/logbook/LB-12`. */
+  /**
+   * Where to open it: a path in the Hub (`/logbook/LB-12`), or the address
+   * of its original outside the Hub (a page of the IT knowledge base).
+   */
   path: z.string(),
   status: z.string().nullable(),
   /** When it happened or last changed (ISO 8601). */

@@ -46,7 +46,7 @@ export const knowledgeDocuments = pgTable(
     type: text("type").notNull(),
     ref: text("ref"),
     title: text("title").notNull(),
-    /** Where it is in the Hub (`/logbook/LB-12`). */
+    /** Where to open it: a path in the Hub (`/logbook/LB-12`) or the original's https address. */
     path: text("path").notNull(),
     summary: text("summary").notNull().default(""),
     body: text("body").notNull().default(""),
