@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plusDays, type AgendaItem, type AgendaPart } from "@hub/shared/api/agenda";
 import type { Me } from "@hub/shared/api/users";
 import { ModulesContext, type WebModule } from "@/app/modules";
+import { createFormatter } from "@/lib/format";
+import { ComingUpCard } from "./coming-up";
 import { NeedsYouCard } from "./needs-you";
 
 const today = "2026-12-08";
@@ -56,6 +58,7 @@ const modules: WebModule[] = [
         State: ({ state }) => <p>Notion is {state}</p>,
         staleTime: 2 * 60_000,
       },
+      { source: "calendar", name: labels("Calendar"), icon: Icon, staleTime: 2 * 60_000 },
     ],
   },
   // Off: its source is never asked.
@@ -75,6 +78,7 @@ const item = (fields: Partial<AgendaItem> & Pick<AgendaItem, "id" | "source" | "
   context: null,
   due: null,
   at: null,
+  waitingFor: null,
   url: `/somewhere/${fields.id}`,
   note: null,
   ...fields,
@@ -88,11 +92,14 @@ const part = (fields: Partial<AgendaPart> & Pick<AgendaPart, "source">): AgendaP
   ...fields,
 });
 
-/** Answers each API path with its reply; anything else fails the test. */
+/** Answers each API path with its reply (sources not named: nothing); anything else fails the test. */
 function stubApi(replies: Record<string, { status?: number; body: unknown }>) {
   const fetch = vi.fn(async (url: string) => {
     const path = new URL(url, "http://localhost").pathname.replace("/api/v1", "");
-    const reply = path === "/me" ? { body: me } : replies[path];
+    const source = path.startsWith("/agenda/") ? path.slice("/agenda/".length) : null;
+    const empty = source ? { body: part({ source: source as AgendaPart["source"] }) } : undefined;
+    const reply: { status?: number; body: unknown } | undefined =
+      path === "/me" ? { body: me } : (replies[path] ?? empty);
     if (!reply) throw new Error(`Unexpected request: ${url}`);
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
@@ -147,6 +154,16 @@ describe("NeedsYouCard", () => {
           items: [
             item({ id: "t1", source: "projects", title: "Book movers", due: today, context: "New office" }),
             item({ id: "t2", source: "projects", title: "Order desks", due: plusDays(today, -2) }),
+            // Coming up: due later, and what others owe the person.
+            item({ id: "t3", source: "projects", title: "Plan the party", due: plusDays(today, 2) }),
+            item({
+              id: "t4",
+              source: "projects",
+              kind: "waiting",
+              title: "Update the cost plan",
+              due: plusDays(today, -1),
+              waitingFor: "Sam",
+            }),
           ],
         }),
       },
@@ -171,12 +188,13 @@ describe("NeedsYouCard", () => {
       "href",
       "/tasks",
     );
-    // Today only, and never the Handbook (its module is off).
+    // Today and the next 7 days, read once for both cards; never the Handbook (its module is off).
     const asked = fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/agenda/"));
     expect(asked.sort()).toEqual([
-      "/api/v1/agenda/logbook?days=0",
-      "/api/v1/agenda/notion?days=0",
-      "/api/v1/agenda/projects?days=0",
+      "/api/v1/agenda/calendar?days=7",
+      "/api/v1/agenda/logbook?days=7",
+      "/api/v1/agenda/notion?days=7",
+      "/api/v1/agenda/projects?days=7",
     ]);
   });
 
@@ -224,5 +242,97 @@ describe("NeedsYouCard", () => {
     });
     renderCard();
     expect(await screen.findByText("Nothing waits for you today")).toBeInTheDocument();
+  });
+});
+
+describe("ComingUpCard", () => {
+  it("groups the next days' items by day: what others owe the person and is overdue first", async () => {
+    stubApi({
+      "/agenda/logbook": {
+        body: part({
+          source: "logbook",
+          items: [
+            item({
+              id: "s1",
+              source: "logbook",
+              kind: "step",
+              title: "Remote work",
+              due: plusDays(today, 5),
+            }),
+          ],
+        }),
+      },
+      "/agenda/projects": {
+        body: part({
+          source: "projects",
+          items: [
+            // Today's own task is in "Needs you today".
+            item({ id: "t1", source: "projects", title: "Book movers", due: today }),
+            item({ id: "t2", source: "projects", title: "Plan the party", due: plusDays(today, 2) }),
+            item({
+              id: "t3",
+              source: "projects",
+              kind: "waiting",
+              title: "Update the cost plan",
+              due: plusDays(today, -1),
+              waitingFor: "Sam",
+            }),
+            item({
+              id: "t4",
+              source: "projects",
+              kind: "waiting",
+              title: "Send the slides",
+              due: today,
+              waitingFor: "Sam",
+            }),
+          ],
+        }),
+      },
+      "/agenda/calendar": {
+        body: part({
+          source: "calendar",
+          items: [
+            item({
+              id: "e1",
+              source: "calendar",
+              kind: "meeting",
+              title: "Team retro",
+              due: plusDays(today, 2),
+              at: `${plusDays(today, 2)}T10:00:00Z`,
+            }),
+          ],
+        }),
+      },
+    });
+    renderCard(<ComingUpCard />);
+
+    const format = createFormatter("en");
+    // Each source loads on its own: wait for all of them.
+    await waitFor(() => expect(screen.getAllByRole("region")).toHaveLength(4));
+    const groups = screen.getAllByRole("region");
+    expect(groups.map((group) => within(group).getByRole("heading").textContent)).toEqual([
+      "Overdue",
+      "Today",
+      format.dateDay(plusDays(today, 2)),
+      format.dateDay(plusDays(today, 5)),
+    ]);
+    const rows = (index: number) =>
+      within(groups[index]!)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    expect(rows(0)).toEqual([expect.stringMatching(/Update the cost plan.*Waiting for Sam.*1 day overdue/)]);
+    expect(rows(1)).toEqual([expect.stringMatching(/Send the slides.*Waiting for Sam.*Today/)]);
+    expect(rows(2)).toEqual([
+      expect.stringMatching(/Team retro.*Not answered/),
+      expect.stringContaining("Plan the party"),
+    ]);
+    expect(rows(3)).toEqual([expect.stringContaining("Feedback requested: Remote work")]);
+    expect(screen.queryByText("Book movers")).not.toBeInTheDocument();
+  });
+
+  it("says when nothing is coming up", async () => {
+    stubApi({});
+    renderCard(<ComingUpCard />);
+    expect(await screen.findByText("Nothing in the next 7 days")).toBeInTheDocument();
   });
 });

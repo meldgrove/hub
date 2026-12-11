@@ -1,5 +1,5 @@
 import type { ServerModule } from "../../core/modules";
-import { gmailAgenda, notionAgenda } from "./agenda";
+import { calendarAgenda, gmailAgenda, notionAgenda } from "./agenda";
 import routes from "./routes";
 
 /**
@@ -9,7 +9,7 @@ import routes from "./routes";
 export const connectionsModule: ServerModule = {
   id: "connections",
   api: routes,
-  agenda: [notionAgenda, gmailAgenda],
+  agenda: [notionAgenda, gmailAgenda, calendarAgenda],
 };
 
 // For other modules.

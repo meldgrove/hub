@@ -59,9 +59,15 @@ async function read<T>(
 export async function meetingsOf(person: Person, now = new Date()): Promise<MeetingList> {
   const timeZone = zoneOrUtc(person.timeZone);
   const { start, end } = dayBounds(now, timeZone);
-  const result = await read(person, "google", "calendar", (_, token) =>
-    googleMeetings(token, { start, end, timeZone }),
-  );
+  return meetingsBetween(person, { start, end, timeZone });
+}
+
+/** The meetings in the person's main calendar from `start` until `end`. */
+export async function meetingsBetween(
+  person: Person,
+  range: { start: Date; end: Date; timeZone: string },
+): Promise<MeetingList> {
+  const result = await read(person, "google", "calendar", (_, token) => googleMeetings(token, range));
   return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
 }
 

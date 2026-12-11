@@ -159,13 +159,22 @@ from their connections when they look; nothing of it is stored.
 
 **Agenda**: what waits for a person across the Hub, each with its day:
 steps of the Logbook's consent process, Handbook change sets to review,
-tasks with a due date (Projects, Notion) and important emails. Each module
-offers its part, an **agenda source** (`agenda` in its `ServerModule` and
+tasks with a due date (Projects, Notion), important emails, invitations
+the person has not answered, and what others owe them. Each module offers
+its part, an **agenda source** (`agenda` in its `ServerModule` and
 `WebModule`). _Avoid_: to-dos, inbox, notifications.
 
 **Needs you today**: the overview's list of the agenda for today: what is
 overdue or due today, and what waits without a date. A person's other open
 tasks are on My tasks.
+
+**Coming up**: the overview's agenda for the next 7 days, by day: the
+person's tasks and steps on the day they are due, invitations they have
+not answered, and what they wait for.
+
+**Waiting for**: a Projects task the person created for someone else,
+open and with a due date; it shows under Coming up on its day, overdue
+ones first. _Avoid_: delegated.
 
 **Important email**: an unread email of the last day that matters to the
 person: picked by the AI model, with a reason, for people who use the

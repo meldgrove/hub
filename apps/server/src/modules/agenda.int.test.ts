@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { plusDays, type AgendaItem } from "@hub/shared/api/agenda";
-import type { EmailList, TaskList } from "@hub/shared/api/overview";
+import type { EmailList, MeetingList, TaskList } from "@hub/shared/api/overview";
 import { enableModule } from "../core/modules";
-import { dateIn } from "../core/time";
+import { dateIn, startOfDate } from "../core/time";
 import { getDb } from "../db/client";
 import { teams } from "../db/schema";
 import { createPage, createSpace } from "../test/handbook";
@@ -11,11 +11,20 @@ import { createUser, request, resetDatabase } from "../test/helpers";
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
 
 // The person's accounts; here they are made up.
-const accounts = vi.hoisted(() => ({ tasks: null as unknown, emails: null as unknown }));
+const accounts = vi.hoisted(() => ({
+  tasks: null as unknown,
+  emails: null as unknown,
+  meetings: null as unknown,
+  ranges: [] as { start: Date; end: Date; timeZone: string }[],
+}));
 vi.mock("./connections/sources", () => ({
   tasksOf: async () => accounts.tasks,
   emailsOf: async () => accounts.emails,
   meetingsOf: async () => ({ state: "ok", items: [] }),
+  meetingsBetween: async (_person: unknown, range: { start: Date; end: Date; timeZone: string }) => {
+    accounts.ranges.push(range);
+    return accounts.meetings;
+  },
 }));
 
 const db = getDb();
@@ -31,6 +40,8 @@ beforeEach(async () => {
   dan = (await createUser("member", { name: "Dan", email: "dan@example.org" })).id;
   accounts.tasks = { state: "not_connected", items: [], sources: 0 } satisfies TaskList;
   accounts.emails = { state: "not_connected", items: [], pickedBy: "gmail" } satisfies EmailList;
+  accounts.meetings = { state: "not_connected", items: [] } satisfies MeetingList;
+  accounts.ranges = [];
 });
 
 const agenda = (userId: string, source: string, days?: number) =>
@@ -81,6 +92,24 @@ describe("the agenda", () => {
     const week = await agenda(dan, "projects", 7);
     expect(titles(week.body.items).sort()).toEqual(["Book movers", "Order desks", "Plan the party"]);
     expect(week.body.rest).toBe(1);
+
+    // Ada gave Dan these tasks: she waits for them; her own task is hers to do.
+    const given = (items: AgendaItem[]) => items.filter((item) => item.kind === "waiting");
+    const adaToday = await agenda(ada, "projects");
+    expect(titles(given(adaToday.body.items)).sort()).toEqual(["Book movers", "Order desks"]);
+    expect(adaToday.body.items.find((item: AgendaItem) => item.title === "Ada's own task")).toMatchObject({
+      kind: "task",
+      waitingFor: null,
+    });
+    expect(adaToday.body.rest).toBe(0);
+    const adaWeek = await agenda(ada, "projects", 7);
+    expect(given(adaWeek.body.items).find((item) => item.title === "Plan the party")).toMatchObject({
+      kind: "waiting",
+      waitingFor: "Dan",
+      ref: "T-3",
+      context: "New office",
+      due: plusDays(today(), 3),
+    });
   });
 
   it("lists Logbook steps on their deadline day and steps without one at once", async () => {
@@ -214,21 +243,105 @@ describe("the agenda", () => {
         context: "Lena Park",
         due: null,
         at: "2026-12-08T07:00:00Z",
+        waitingFor: null,
         url: "https://mail.example.org/m1",
         note: "Asks for a date",
       },
     ]);
   });
 
+  it("lists the invitations the person has not answered, from tomorrow on", async () => {
+    accounts.meetings = {
+      state: "ok",
+      items: [
+        {
+          id: "e1",
+          title: "Team retro",
+          start: `${plusDays(today(), 2)}T09:00:00Z`,
+          end: `${plusDays(today(), 2)}T10:00:00Z`,
+          allDay: false,
+          location: null,
+          joinUrl: null,
+          url: "https://calendar.example.org/e1",
+          attendees: 4,
+          response: "needsAction",
+        },
+        {
+          id: "e2",
+          title: "Board meeting",
+          start: `${plusDays(today(), 3)}T13:00:00Z`,
+          end: `${plusDays(today(), 3)}T15:00:00Z`,
+          allDay: false,
+          location: null,
+          joinUrl: null,
+          url: "https://calendar.example.org/e2",
+          attendees: 6,
+          response: "accepted",
+        },
+        {
+          id: "e3",
+          title: "Team day",
+          start: plusDays(today(), 4),
+          end: plusDays(today(), 5),
+          allDay: true,
+          location: null,
+          joinUrl: null,
+          url: "https://calendar.example.org/e3",
+          attendees: 9,
+          response: "needsAction",
+        },
+        // Began today and runs on: in today's Meetings card.
+        {
+          id: "e4",
+          title: "Offsite",
+          start: today(),
+          end: plusDays(today(), 3),
+          allDay: true,
+          location: null,
+          joinUrl: null,
+          url: "https://calendar.example.org/e4",
+          attendees: 9,
+          response: "needsAction",
+        },
+      ],
+    } satisfies MeetingList;
+
+    // Today's invitations are in the Meetings card: the calendar is not even asked.
+    expect((await agenda(dan, "calendar")).body).toMatchObject({ state: "ok", items: [] });
+    expect(accounts.ranges).toEqual([]);
+
+    const week = await agenda(dan, "calendar", 7);
+    expect(accounts.ranges).toEqual([
+      {
+        start: startOfDate(plusDays(today(), 1), "UTC"),
+        end: startOfDate(plusDays(today(), 8), "UTC"),
+        timeZone: "UTC",
+      },
+    ]);
+    expect(week.body.items).toMatchObject([
+      {
+        id: "e1",
+        kind: "meeting",
+        title: "Team retro",
+        count: 4,
+        due: plusDays(today(), 2),
+        at: `${plusDays(today(), 2)}T09:00:00.000Z`,
+        url: "https://calendar.example.org/e1",
+      },
+      { id: "e3", kind: "meeting", title: "Team day", due: plusDays(today(), 4), at: null },
+    ]);
+  });
+
   it("passes on why an account cannot be read", async () => {
     expect((await agenda(dan, "notion")).body).toMatchObject({ state: "not_connected", items: [], rest: 0 });
     expect((await agenda(dan, "gmail")).body).toMatchObject({ state: "not_connected", items: [] });
+    expect((await agenda(dan, "calendar", 7)).body).toMatchObject({ state: "not_connected", items: [] });
   });
 
   it("has no source while its module is off, and refuses a range too long", async () => {
     await enableModule(db, "projects", false);
     expect((await agenda(dan, "projects")).status).toBe(404);
-    expect((await agenda(dan, "calendar")).status).toBe(404);
+    expect((await agenda(dan, "slack")).status).toBe(404);
     expect((await agenda(dan, "logbook", 99)).status).toBe(422);
     expect((await request("GET", "/api/v1/agenda/logbook", {})).status).toBe(401);
   });

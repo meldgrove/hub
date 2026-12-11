@@ -1,6 +1,7 @@
+import { plusDays } from "@hub/shared/api/agenda";
 import type { AgendaSource } from "../../agenda/source";
-import { dateIn } from "../../core/time";
-import { emailsOf, tasksOf } from "./sources";
+import { dateIn, startOfDate } from "../../core/time";
+import { emailsOf, meetingsBetween, tasksOf } from "./sources";
 
 /** A Notion due date (a date, or a date and time) as the person's calendar day. */
 function dayOf(due: string, timeZone: string): string {
@@ -28,6 +29,7 @@ export const notionAgenda: AgendaSource = {
           context: task.source,
           due,
           at: null,
+          waitingFor: null,
           url: task.url,
           note: null,
         },
@@ -53,9 +55,51 @@ export const gmailAgenda: AgendaSource = {
       context: email.from.name ?? email.from.email,
       due: null,
       at: email.receivedAt,
+      waitingFor: null,
       url: email.url,
       note: email.reason,
     }));
     return { state: emails.state, items, rest: 0 };
+  },
+};
+
+/**
+ * The invitations the person has not answered, from tomorrow until the last
+ * day asked for. Today's have their mark in the Meetings card.
+ */
+export const calendarAgenda: AgendaSource = {
+  id: "calendar",
+  async read(person, window) {
+    if (window.until <= window.today) return { state: "ok", items: [], rest: 0 };
+    const meetings = await meetingsBetween(person, {
+      start: startOfDate(plusDays(window.today, 1), window.timeZone),
+      end: startOfDate(plusDays(window.until, 1), window.timeZone),
+      timeZone: window.timeZone,
+    });
+    const items = meetings.items.flatMap((meeting) => {
+      const due = meeting.allDay
+        ? meeting.start.slice(0, 10)
+        : dateIn(new Date(meeting.start), window.timeZone);
+      // Google also lists events that began earlier and still run (multi-day ones).
+      if (meeting.response !== "needsAction" || !meeting.url || due <= window.today) return [];
+      return [
+        {
+          id: meeting.id,
+          source: "calendar" as const,
+          kind: "meeting" as const,
+          action: null,
+          count: meeting.attendees,
+          title: meeting.title ?? "",
+          ref: null,
+          context: null,
+          due,
+          at: meeting.allDay ? null : new Date(meeting.start).toISOString(),
+          waitingFor: null,
+          url: meeting.url,
+          note: null,
+        },
+      ];
+    });
+    return { state: meetings.state, items, rest: 0 };
   },
 };

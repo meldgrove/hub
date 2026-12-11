@@ -48,7 +48,10 @@ shown as `T-<number>`, e.g. `T-12`.
 **My tasks** in the sidebar shows what waits for you across the Hub: your
 open tasks in projects that are not done, and the Logbook's proposals that
 need your feedback, Go or decision. Tasks due today or overdue also show
-on the overview, under **Needs you today**.
+on the overview, under **Needs you today**, and those due in the next 7
+days under **Coming up**. There, tasks you created for someone else show
+as **Waiting for** them on their due day, overdue ones first, until they
+are done.
 
 ## Who may do what
 

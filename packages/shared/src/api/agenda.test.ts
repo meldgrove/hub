@@ -12,6 +12,7 @@ const item = (id: string, fields: Partial<AgendaItem> = {}): AgendaItem => ({
   context: null,
   due: null,
   at: null,
+  waitingFor: null,
   url: `/projects/tasks/${id}`,
   note: null,
   ...fields,
@@ -60,5 +61,20 @@ describe("orderAgenda", () => {
       "sooner",
       "later",
     ]);
+  });
+
+  it("puts meetings first on their day, by their start", () => {
+    const meeting = (id: string, at: string) =>
+      item(id, { kind: "meeting", source: "calendar", due: "2026-12-10", at });
+    const ordered = orderAgenda(
+      [
+        item("N", { due: "2026-12-10" }),
+        item("B", { due: "2026-12-10" }),
+        meeting("Z", "2026-12-10T08:00:00Z"),
+        meeting("A", "2026-12-10T14:00:00Z"),
+      ],
+      "2026-12-08",
+    );
+    expect(ordered.map((entry) => entry.id)).toEqual(["Z", "A", "B", "N"]);
   });
 });

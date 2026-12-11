@@ -198,21 +198,26 @@ Provider errors never carry response bodies.
 `agenda/` (core) gathers what waits for a person. Each module names its
 `AgendaSource`s in its `ServerModule` (`agenda`): the Logbook the steps
 of My tasks, the Handbook the change sets to review in the person's
-spaces, Projects and Connections (Notion) the tasks with a due date, and
-Connections the important emails. A source returns what is due until the
-last day asked for (overdue too), what waits without a date, and how many
-open tasks it left out (`rest`, they are on My tasks). Code outside
+spaces, Projects and Connections (Notion) the tasks with a due date,
+Projects also the tasks the person gave others (kind `waiting`), and
+Connections the important emails and the invitations the person has not
+answered from tomorrow on (`calendar`, kind `meeting`). A source returns
+what is due until the last day asked for (overdue too), what waits without
+a date, and how many open tasks it left out (`rest`, they are on My tasks). Code outside
 `modules/` does not import modules, so the module list hands the sources
 to `agenda/read.ts` when it loads (`setAgendaSources`).
 
 `GET /api/v1/agenda/<source>?days=` reads one source for the signed-in
 person (404 while its module is off). The overview asks each source of the
-active modules on its own, so a slow provider only holds up its own items,
-and puts them in one order (`orderAgenda` in `@hub/shared/api/agenda`:
-overdue, due today, waiting, emails). Each web module says how its sources
-look (`agenda` in its `WebModule`: name, icon, first line, and what to show
-when the source cannot be read, such as a Connect button). The morning
-brief reads every source but Gmail at once (`readAgenda`).
+active modules on its own for today and the next 7 days, so a slow provider
+only holds up its own items, and puts them in one order (`orderAgenda` in
+`@hub/shared/api/agenda`: overdue, due today, waiting, emails, later).
+**Needs you today** shows the person's own items up to today; **Coming up**
+the rest by day. Each web module says how its sources look (`agenda` in its
+`WebModule`: name, icon, first line, and what to show when the source
+cannot be read, such as a Connect button). The morning brief reads today
+from every source but Gmail and the calendar at once (`readAgenda`), and
+leaves out what others owe the person.
 
 ## Morning brief
 
