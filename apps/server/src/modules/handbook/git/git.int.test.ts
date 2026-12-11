@@ -54,6 +54,8 @@ class FakeGitHub {
   down = false;
   /** GitHub breaks off while it sends a file of the contents API. */
   breakOff = false;
+  /** GitHub sends files of the contents API without their size. */
+  withoutLength = false;
   commit = "";
   /** Repository paths whose blobs the Hub downloaded, in order. */
   downloads: string[] = [];
@@ -147,7 +149,7 @@ class FakeGitHub {
     if (contents) {
       const file = this.commits.get(url.searchParams.get("ref") ?? "")?.[decodeURIComponent(contents[1]!)];
       if (file === undefined) return json({ message: "Not Found" }, 404);
-      const headers = { "content-length": String(Buffer.byteLength(file)) };
+      const headers = this.withoutLength ? {} : { "content-length": String(Buffer.byteLength(file)) };
       if (!this.breakOff) return new Response(file, { headers });
       let sent = false;
       const broken = new ReadableStream<Uint8Array>({
@@ -466,8 +468,15 @@ describe("spaces from GitHub", () => {
   });
 
   it("exports the images its pages show into the zip, so the Markdown shows them outside the Hub", async () => {
-    github.push({ ...FIRST, "docs/images/secret.png": "a secret" });
-    const { space, reader } = await createGitSpace();
+    const files = { ...FIRST };
+    // A draft shows the secret; the laptop page names it only with the Hub's address.
+    files["docs/devices/tablet.md"] =
+      frontmatter("title: Tablet\naudience: staff\nstatus: draft\n") + "![Secret](../images/secret.png)\n";
+    files["docs/devices/laptop.md"] +=
+      "\n![Secret](/api/v1/handbook/spaces/it/git/raw/docs/images/secret.png)\n";
+    files["docs/images/secret.png"] = "a secret";
+    github.push(files);
+    const { owner, reader } = await createGitSpace();
     await syncGitSpaces();
     const exported = async () => {
       const response = await testApp().request("/api/v1/handbook/spaces/it/export", {
@@ -476,41 +485,45 @@ describe("spaces from GitHub", () => {
       expect(response.status).toBe(200);
       return unzipSync(new Uint8Array(await response.arrayBuffer()));
     };
+    const images = (zip: Record<string, Uint8Array>) =>
+      Object.keys(zip).filter((name) => name.startsWith("files/"));
 
+    // Only the images of the pages the reader sees: not the draft's.
     const zip = await exported();
     expect(strFromU8(zip["devices/laptop.md"]!)).toContain("![The dock](/files/github/docs/images/dock.png)");
     expect(strFromU8(zip["files/github/docs/images/dock.png"]!)).toBe("not really a picture");
-    expect(Object.keys(zip).filter((name) => name.startsWith("files/"))).toEqual([
-      "files/github/docs/images/dock.png",
-    ]);
-
-    // Only images the exported texts show: not one a sync noted for the page in between.
-    const source = await sourceOf(space.id);
-    const laptop = source.files["docs/devices/laptop.md"]!;
-    await getDb()
-      .update(gitSources)
-      .set({
-        files: {
-          ...source.files,
-          "docs/devices/laptop.md": { ...laptop, images: [...laptop.images!, "docs/images/secret.png"] },
-        },
-      })
-      .where(eq(gitSources.spaceId, space.id));
-    expect(Object.keys(await exported()).filter((name) => name.startsWith("files/"))).toEqual([
-      "files/github/docs/images/dock.png",
-    ]);
+    expect(images(zip)).toEqual(["files/github/docs/images/dock.png"]);
 
     // GitHub breaks off while it sends the image: the image is left out, the zip stays whole.
     github.breakOff = true;
     const whole = await exported();
     expect(Object.keys(whole)).toContain("devices/laptop.md");
-    expect(Object.keys(whole).filter((name) => name.startsWith("files/"))).toEqual([]);
+    expect(images(whole)).toEqual([]);
+    github.breakOff = false;
 
     // GitHub cannot be reached: the image is left out, the pages still export.
     github.down = true;
     const partial = await exported();
     expect(Object.keys(partial)).toContain("devices/laptop.md");
-    expect(Object.keys(partial).filter((name) => name.startsWith("files/"))).toEqual([]);
+    expect(images(partial)).toEqual([]);
+    github.down = false;
+
+    // An image larger than MAX_UPLOAD_MB is left out, also when GitHub does not say its size.
+    github.push({ ...files, "docs/images/dock.png": "x".repeat(1024 * 1024 + 1) });
+    expect((await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id })).status).toBe(
+      202,
+    );
+    expect(await syncGitSpaces()).toEqual({ synced: 1 });
+    process.env.MAX_UPLOAD_MB = "1";
+    resetConfigForTests();
+    try {
+      expect(images(await exported())).toEqual([]);
+      github.withoutLength = true;
+      expect(images(await exported())).toEqual([]);
+    } finally {
+      delete process.env.MAX_UPLOAD_MB;
+      resetConfigForTests();
+    }
   });
 
   it("links each page to its file on GitHub, on the default branch, for every reader", async () => {

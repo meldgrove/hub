@@ -6,7 +6,7 @@ import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 import { stringify as stringifyYaml } from "yaml";
 import { FILES_URL } from "@hub/shared/handbook/paths";
 import { config } from "../../config";
-import type { DbOrTx } from "../../db/client";
+import type { Db } from "../../db/client";
 import { files, gitSources, pages } from "./schema";
 import { mentionedFileIds, storedFilePath } from "./files";
 import { logger } from "../../logger";
@@ -27,35 +27,35 @@ type Entry =
  * `files/<id>/<name>`. Links to uploads become `/files/<id>/<name>`, which
  * points there when the zip's folder is the root. Drafts only for editors.
  * A space from GitHub has images from its repository instead, which the Hub
- * reads from GitHub (git/images.ts): those the exported texts show go into
+ * reads from GitHub (git/images.ts): those the exported pages show go into
  * `files/github/<path>`, and their links point there.
  *
  * Reads the database before it answers; the zip itself streams, one file
  * after another, as the client takes it.
  */
-export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<ReadableStream<Uint8Array>> {
+export async function exportSpace(db: Db, context: SpaceContext): Promise<ReadableStream<Uint8Array>> {
   const { space } = context;
-  const rows = await db
-    .select({ path: pages.path, title: pages.title, position: pages.position, markdown: pages.markdown })
-    .from(pages)
-    .where(and(eq(pages.spaceId, space.id), spaceVisibility(context).livePages()))
-    .orderBy(asc(pages.path));
-  const [source] = isGitSpace(space)
-    ? await db.select().from(gitSources).where(eq(gitSources.spaceId, space.id))
-    : [];
-  const imageUrl = repositoryImageUrl(space.slug, "");
-  const shownImages = new Set<string>();
+  // The pages and their repository's state in one snapshot: the images are those of these pages.
+  const { rows, source } = await db.transaction(
+    async (tx) => ({
+      rows: await tx
+        .select({ path: pages.path, title: pages.title, position: pages.position, markdown: pages.markdown })
+        .from(pages)
+        .where(and(eq(pages.spaceId, space.id), spaceVisibility(context).livePages()))
+        .orderBy(asc(pages.path)),
+      source: isGitSpace(space)
+        ? (await tx.select().from(gitSources).where(eq(gitSources.spaceId, space.id)))[0]
+        : undefined,
+    }),
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
   const entries: Entry[] = rows.map((row) => {
-    let text = row.markdown.replaceAll(`${FILES_URL}/`, "/files/");
-    if (source) {
-      const parts = text.split(imageUrl);
-      for (const part of parts.slice(1)) {
-        const path = /^[\w.~!*'%/-]+/.exec(part)?.[0];
-        if (path) shownImages.add(decode(path));
-      }
-      text = parts.join("/files/github/");
-    }
-    return { kind: "text", name: `${row.path}.md`, text };
+    const text = row.markdown.replaceAll(`${FILES_URL}/`, "/files/");
+    return {
+      kind: "text",
+      name: `${row.path}.md`,
+      text: source ? text.replaceAll(repositoryImageUrl(space.slug, ""), "/files/github/") : text,
+    };
   });
   const order = [...rows]
     .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title))
@@ -94,9 +94,12 @@ export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<Re
     });
   }
   if (source?.commit) {
-    // Only images the texts show that a page shows (git/images.ts): never other files of the repository.
-    const noted = new Set(Object.values(source.files).flatMap((file) => file.images ?? []));
-    for (const path of [...shownImages].filter((image) => noted.has(image)).sort()) {
+    // The images the exported pages show: those the Hub serves this person (git/images.ts), no other files.
+    const exported = new Set(rows.map((row) => row.path));
+    const shown = Object.values(source.files).flatMap((file) =>
+      file.path !== null && exported.has(file.path) ? (file.images ?? []) : [],
+    );
+    for (const path of [...new Set(shown)].sort()) {
       entries.push({
         kind: "image",
         name: `files/github/${path}`,
@@ -120,14 +123,6 @@ async function uploadBytes(entry: Extract<Entry, { kind: "file" }>, spaceId: str
   return null;
 }
 
-function decode(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-}
-
 /**
  * An image's bytes from the repository, at the synced commit, read whole
  * (at most `MAX_UPLOAD_MB`) before they go into the zip: when GitHub does
@@ -149,17 +144,27 @@ async function imageBytes(entry: Extract<Entry, { kind: "image" }>, spaceId: str
     logger.warn({ spaceId }, "export left out an image the repository does not have");
     return null;
   }
-  if ((file.size ?? 0) > config().MAX_UPLOAD_MB * 1024 * 1024) {
-    await file.body.cancel();
-    logger.warn({ spaceId, size: file.size }, "export left out an image larger than MAX_UPLOAD_MB");
-    return null;
-  }
+  const limit = config().MAX_UPLOAD_MB * 1024 * 1024;
+  const chunks: Uint8Array[] = [];
+  let size = file.size ?? 0;
   try {
-    return [new Uint8Array(await new Response(file.body).arrayBuffer())];
+    if (size <= limit) {
+      size = 0;
+      // Counted while it comes: GitHub need not say the size.
+      for await (const chunk of file.body) {
+        size += chunk.byteLength;
+        if (size > limit) break;
+        chunks.push(chunk);
+      }
+    }
+    if (size <= limit) return chunks;
+    await file.body.cancel();
   } catch (error) {
     logger.warn({ err: error, spaceId }, "export left out an image GitHub broke off");
     return null;
   }
+  logger.warn({ spaceId, size }, "export left out an image larger than MAX_UPLOAD_MB");
+  return null;
 }
 
 /**
