@@ -84,6 +84,10 @@ such as Crew. _Avoid_: AI app (that is a person's), agent.
 admin creates it, it acts for no one and reads what every member may read.
 _Avoid_: API key, admin token.
 
+**AI activity**: the log of what AI apps and bots asked (searches, opened
+documents, people looked up), never what they got. _Avoid_: audit log (that
+records admins' changes), usage, tracking.
+
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With

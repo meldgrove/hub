@@ -1,16 +1,20 @@
 import type { WebModule } from "@/app/modules";
 import { ConnectedAppsCard } from "./apps-card";
-import { consentRoute, serviceTokensRoute } from "./routes";
+import { activityRoute, consentRoute, serviceTokensRoute } from "./routes";
 
 /**
  * AI apps and bots (core): connecting Claude, Le Chat or ChatGPT (consent
- * screen, My settings), and service tokens for bots (Administration).
+ * screen, My settings), service tokens for bots and the log of what apps
+ * and bots asked (Administration).
  */
 export const agentsModule: WebModule = {
   id: "agents",
   core: true,
-  routes: [serviceTokensRoute],
+  routes: [serviceTokensRoute, activityRoute],
   rootRoutes: [consentRoute],
-  admin: [{ to: "/admin/service-tokens", label: { en: "Service tokens", de: "Service-Tokens" }, order: 35 }],
+  admin: [
+    { to: "/admin/service-tokens", label: { en: "Service tokens", de: "Service-Tokens" }, order: 35 },
+    { to: "/admin/ai-activity", label: { en: "AI activity", de: "KI-Aktivität" }, order: 80 },
+  ],
   settings: [{ id: "ai-apps", Component: ConnectedAppsCard }],
 };

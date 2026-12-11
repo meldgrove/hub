@@ -1,24 +1,27 @@
 import { Hono } from "hono";
 import {
+  activityListQuerySchema,
   oauthDecisionSchema,
   serviceTokenCreateSchema,
+  type ActivityList,
   type ConnectedAppList,
   type OauthDecisionResult,
   type ServiceTokenCreated,
   type ServiceTokenList,
 } from "@hub/shared/api/agents";
+import { listActivity } from "../agents/activity";
 import { connectedApps, disconnectApp } from "../agents/apps";
 import { decideRequest, describeRequest, mcpUrl } from "../agents/oauth/flow";
 import { createServiceToken, listServiceTokens, revokeServiceToken } from "../agents/service-tokens";
 import { config } from "../config";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
-import { idParam, jsonBody, requireAdmin, requireUser } from "../http/middleware";
+import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../http/middleware";
 
 /**
  * AI apps and bots (core): the consent screen of an app's sign-in, the apps
- * a person connected (My settings), and the service tokens of bots
- * (Administration). Signed-in people in the web app only; apps and bots
+ * a person connected (My settings), the service tokens of bots and the log
+ * of what apps and bots asked (Administration). Signed-in people in the web app only; apps and bots
  * themselves use /oauth, /mcp and /api/v1/knowledge (`agents/`).
  */
 const router = new Hono<AppEnv>();
@@ -70,6 +73,13 @@ router.delete("/agents/service-tokens/:id", async (c) => {
   const actor = requireAdmin(c);
   await revokeServiceToken(getDb(), actor, idParam(c));
   return c.body(null, 204);
+});
+
+/** What AI apps and bots asked, newest first (admins). */
+router.get("/agents/activity", async (c) => {
+  requireAdmin(c);
+  const body: ActivityList = await listActivity(getDb(), queryOf(c, activityListQuerySchema));
+  return c.json(body);
 });
 
 export default router;

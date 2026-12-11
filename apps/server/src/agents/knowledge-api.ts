@@ -18,6 +18,7 @@ import {
   getDocument,
   withoutHighlights,
 } from "../knowledge/search";
+import { withActivity } from "./activity";
 import { bearerToken } from "./credentials";
 import { resolveServiceToken } from "./service-tokens";
 
@@ -27,7 +28,8 @@ import { resolveServiceToken } from "./service-tokens";
  * server: no cookies, no browser, so it is mounted before the web app's
  * same-origin API. It searches like the Hub's search (words and meaning,
  * without the modules that are off) and gives each result the text a bot
- * answers from. Contract: `docs/agents.md`, Bots.
+ * answers from, and records the search in the activity log. Contract:
+ * `docs/agents.md`, Bots.
  */
 
 async function knowledgeResults(
@@ -95,7 +97,12 @@ export function knowledgeApiRoutes() {
     }
     const input = await jsonBody(c, knowledgeSearchSchema);
     const body: KnowledgeResponse = {
-      results: await knowledgeResults(getDb(), input.query, input.limit, c.req.raw.signal),
+      results: await withActivity(
+        service,
+        { action: "search", query: input.query },
+        () => knowledgeResults(getDb(), input.query, input.limit, c.req.raw.signal),
+        (results) => results.length,
+      ),
     };
     return c.json(body);
   });

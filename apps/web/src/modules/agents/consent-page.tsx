@@ -118,6 +118,7 @@ export function ConsentPage(props: { requestId: string; onRedirect?: (url: strin
             </ul>
           </div>
           <p className="text-muted-foreground">{t("disconnect")}</p>
+          {data.activityLogged ? <p className="text-muted-foreground">{t("logged")}</p> : null}
           {decide.isError ? (
             <Alert variant="destructive">
               <AlertDescription>{t("failed")}</AlertDescription>

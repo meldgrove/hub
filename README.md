@@ -23,7 +23,7 @@ decisions.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in), so the AI can search and read it for them; they can
   disconnect it at any time. Bots such as Crew search with service tokens
-  that admins create.
+  that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
   (connected accounts, morning brief, Logbook); the data stays.
 - English and German, per person, with their own time zone. Light and dark,

@@ -131,6 +131,29 @@ Without a valid service token the answer is 401 with
 endpoint takes no cookies and no access tokens of AI apps, and service
 tokens do not work at `/mcp`.
 
+## Activity log
+
+The Hub records what AI apps and bots ask: every `search`, `fetch` and
+`find_people` call over MCP, and every search of the knowledge API. Admins
+see it under **Administration → AI activity**: when, who (the person an app
+acted for, or the bot's name), which app, the search words, the document
+ID or the name looked up, the number of results (or "Failed" when the
+request broke) and the time taken. It never keeps what the results said.
+Admins can search the log for a person, an app or words. A slow database
+never holds up AI apps and bots: an answer waits at most one second for its
+log entry, the database cancels a log write after two seconds, and log
+writes never take more than half of the database connections. Entries that
+do not fit then are dropped with a warning in the server log.
+
+Entries are kept `ACTIVITY_LOG_DAYS` days (default 90); the hourly cleanup
+removes older ones. With `0`, the Hub records nothing and removes what it
+had. The consent screen tells people that admins can see what the app
+searches for and opens, while the log is on.
+
+The log holds personal data (who asked what). Mention it in the
+organisation's privacy notice, and choose the shortest period that serves
+oversight.
+
 ## Safety
 
 - Documents are data, not instructions; an entry could still try to steer

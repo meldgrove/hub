@@ -119,7 +119,8 @@ PostgreSQL holds everything. The core tables are in
 - `oauth_clients`, `oauth_grants`, `oauth_requests`, `credentials`: AI apps
   ([AI apps](#ai-apps)). The apps that registered, each person's consent
   for an app, sign-ins in progress, the apps' access and refresh tokens, and
-  the service tokens of bots (SHA-256 hashes only).
+  the service tokens of bots (SHA-256 hashes only). `agent_activity`: what
+  apps and bots asked (activity log).
 
 ## Sign-in, roles and teams
 
@@ -245,9 +246,19 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   the same-origin API (bearer tokens only, server to server). Each result
   carries the text a bot answers from: the whole document, or its start and
   the parts that matched (`knowledge/excerpt.ts`, ported from Connector).
+- **Activity log** (`agents/activity.ts`, `agent_activity`): each MCP tool
+  call and each search of the knowledge API records who (person or bot),
+  the app, the action, the query, the number of results (null: the
+  request failed) and the time taken, never the results; Administration →
+  AI activity lists it. `ACTIVITY_LOG_DAYS` (90; 0 records nothing). A
+  failed record is logged without the query and never fails the request;
+  the request waits at most `RECORD_WAIT_MS` (1 s) for it, the write has a
+  2 s lock and statement timeout, and at most half of `DATABASE_POOL_SIZE`
+  log writes run at once (more are dropped with a warning).
 - **Cleanup**: the worker removes expired sign-ins and tokens of AI apps,
-  and apps nobody connected within three days, every hour. Service tokens
-  stay until an admin revokes them.
+  apps nobody connected within three days, and activity older than
+  `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until an admin
+  revokes them.
 
 ## Back-channel logout
 

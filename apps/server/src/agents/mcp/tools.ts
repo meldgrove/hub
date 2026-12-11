@@ -8,11 +8,13 @@ import { getDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { teamsOf } from "../../directory/teams";
 import { documentText, getDocument, searchKnowledge, withoutHighlights } from "../../knowledge/search";
+import { withActivity } from "../activity";
 import type { AgentPrincipal } from "../principal";
 
 /**
  * The tools of the MCP server. They read what every member of the Hub may
- * read: the shared index (search, fetch) and the people list. `search` and
+ * read: the shared index (search, fetch) and the people list. Each call is
+ * recorded in the activity log (`../activity.ts`). `search` and
  * `fetch` follow the shape ChatGPT expects for company knowledge and deep
  * research (id, title, url; id, title, text, url, metadata). Results are
  * JSON, as text and as `structuredContent`.
@@ -59,7 +61,12 @@ export function registerTools(server: McpServer, context: ToolContext) {
       annotations: READ,
     },
     async ({ query, limit }) => {
-      const found = await searchKnowledge(db, query, limit ?? 10, context.signal);
+      const found = await withActivity(
+        context.agent,
+        { action: "search", query },
+        () => searchKnowledge(db, query, limit ?? 10, context.signal),
+        (value) => value.items.length,
+      );
       return ok({
         results: found.items.map((hit) => ({
           id: hit.id,
@@ -87,7 +94,12 @@ export function registerTools(server: McpServer, context: ToolContext) {
       annotations: READ,
     },
     async ({ id }) => {
-      const document = documentIdSchema.safeParse(id).success ? await getDocument(db, id) : null;
+      const document = await withActivity(
+        context.agent,
+        { action: "fetch", query: id },
+        async () => (documentIdSchema.safeParse(id).success ? await getDocument(db, id) : null),
+        (value) => (value ? 1 : 0),
+      );
       if (!document) return failure("This document does not exist, or its module is turned off.");
       return ok({
         id: document.id,
@@ -117,15 +129,23 @@ export function registerTools(server: McpServer, context: ToolContext) {
     },
     async ({ query }) => {
       const pattern = `%${escapeLike(query)}%`;
-      const rows = await db
-        .select({ id: users.id, name: users.name, email: users.email })
-        .from(users)
-        .where(and(isNotNull(users.role), or(ilike(users.name, pattern), ilike(users.email, pattern))))
-        .orderBy(asc(users.name), asc(users.email))
-        .limit(25);
-      const memberships = await teamsOf(
-        db,
-        rows.map((row) => row.id),
+      const { rows, memberships } = await withActivity(
+        context.agent,
+        { action: "find_people", query },
+        async () => {
+          const rows = await db
+            .select({ id: users.id, name: users.name, email: users.email })
+            .from(users)
+            .where(and(isNotNull(users.role), or(ilike(users.name, pattern), ilike(users.email, pattern))))
+            .orderBy(asc(users.name), asc(users.email))
+            .limit(25);
+          const memberships = await teamsOf(
+            db,
+            rows.map((row) => row.id),
+          );
+          return { rows, memberships };
+        },
+        (value) => value.rows.length,
       );
       return ok({
         people: rows.map((row) => ({

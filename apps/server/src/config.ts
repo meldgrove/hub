@@ -127,6 +127,11 @@ const schema = z
      * metadata documents on private addresses (e.g. localhost).
      */
     OAUTH_ALLOW_PRIVATE_CLIENT_URLS: flag(false),
+    /**
+     * Days the Hub keeps the activity log: what AI apps and bots asked
+     * (Administration → AI activity). 0 records nothing.
+     */
+    ACTIVITY_LOG_DAYS: withDefault(z.coerce.number().int().min(0).max(3650), 90),
     /** Error reports and performance data to Sentry or a compatible service; off when unset. */
     SENTRY_DSN: optional(z.url()),
     SENTRY_ENVIRONMENT: optional(z.string().max(64)),

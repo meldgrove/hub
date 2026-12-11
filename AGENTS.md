@@ -43,7 +43,8 @@ apps/server/src/
                    excerpt.ts (what a bot reads of a long document)
   agents/          AI apps: oauth/ (authorization server: clients, flow, routes, rate limits), mcp/ (the
                    /mcp endpoint and its tools), credentials.ts (hashed tokens, agent access), apps.ts;
-                   bots: service-tokens.ts, knowledge-api.ts (POST /api/v1/knowledge/search)
+                   bots: service-tokens.ts, knowledge-api.ts (POST /api/v1/knowledge/search);
+                   activity.ts (the log of what apps and bots asked)
   worker/          scheduled jobs: the directory sync, the index for search and the jobs of the modules
   http/            app factory, middleware (requireUser/requireAdmin), errors, module-gate.ts (404 while a module is off)
   modules/         index.ts lists every module. Core: meta.ts, people.ts, ai.ts, search.ts, agents.ts.

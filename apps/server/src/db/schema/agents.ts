@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 
 /**
@@ -89,3 +89,34 @@ export const oauthRequests = pgTable("oauth_requests", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * What AI apps and bots asked (Administration → AI activity): who, through
+ * which app, which tool, the search words or document, and how many results
+ * (or that it failed). Never what the results said. Kept ACTIVITY_LOG_DAYS days.
+ */
+export const agentActivity = pgTable(
+  "agent_activity",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The person an AI app acted for; null for bots. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** The access or service token used (not a reference: tokens are removed after they expire). */
+    credentialId: uuid("credential_id"),
+    /** The person's name, or the bot's (service token's) name, at the time. */
+    actor: text("actor").notNull(),
+    /** app (a person's AI app, MCP) or bot (a service token, knowledge API). */
+    channel: text("channel").notNull(),
+    /** The AI app's name, e.g. "Claude"; null for bots. */
+    client: text("client"),
+    /** search, fetch or find_people. */
+    action: text("action").notNull(),
+    /** The search words, the document ID or the name looked up (at most 500 characters). */
+    query: text("query"),
+    /** How many results; null when the request failed. */
+    results: integer("results"),
+    ms: integer("ms").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_agent_activity_created").on(table.createdAt)],
+);

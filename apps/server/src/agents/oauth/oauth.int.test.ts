@@ -175,6 +175,7 @@ describe("OAuth for connected apps", () => {
       redirectHost: "client.example.org",
       registration: "dynamic",
       expiresAt: expect.any(String),
+      activityLogged: true,
     });
 
     // Another person cannot use the same consent screen.

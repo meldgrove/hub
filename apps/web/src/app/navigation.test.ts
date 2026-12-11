@@ -33,7 +33,7 @@ describe("navigationFor", () => {
       ["Hub", ["Overview", "Logbook", "People"]],
       [
         "Administration",
-        ["Access", "AI model", "Modules", "Service tokens", "Logbook settings", "Audit log"],
+        ["Access", "AI model", "Modules", "Service tokens", "Logbook settings", "AI activity", "Audit log"],
       ],
     ]);
     expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
@@ -45,7 +45,7 @@ describe("navigationFor", () => {
     const active = MODULES.filter((module) => module.id !== "logbook");
     expect(labels(navigationFor(active, "admin", "en"))).toEqual([
       ["Hub", ["Overview", "People"]],
-      ["Administration", ["Access", "AI model", "Modules", "Service tokens", "Audit log"]],
+      ["Administration", ["Access", "AI model", "Modules", "Service tokens", "AI activity", "Audit log"]],
     ]);
   });
 
