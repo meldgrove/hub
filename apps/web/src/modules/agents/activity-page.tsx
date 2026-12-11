@@ -16,7 +16,18 @@ import { useActivity } from "./api";
 import { activityMessages as messages } from "./messages";
 
 const PAGE_SIZE = 50;
-const ACTIONS = ["search", "fetch", "find_people"] as const;
+const ACTIONS = [
+  "search",
+  "fetch",
+  "find_people",
+  "list_projects",
+  "get_project",
+  "list_tasks",
+  "get_task",
+  "create_task",
+  "update_task",
+  "add_comment",
+] as const;
 
 function EntryRow({ entry }: { entry: ActivityEntry }) {
   const t = useT(messages);

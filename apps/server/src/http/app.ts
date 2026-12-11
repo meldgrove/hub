@@ -154,7 +154,7 @@ export function createApp() {
   // AI apps (Claude, Le Chat, ChatGPT): their sign-in (OAuth) and the MCP
   // endpoint. Bearer tokens, no cookies, so outside the same-origin API.
   app.route("/", oauthRoutes());
-  app.route("/mcp", mcpRoutes());
+  app.route("/mcp", mcpRoutes(MODULES));
 
   app.route("/", webApp());
   return app;

@@ -252,7 +252,7 @@ export function TimelinePage(props: { query: TimelineQuery; onQuery: (query: Tim
         actions={
           <>
             <Button asChild variant="outline">
-              <Link to="/logbook/tasks">
+              <Link to="/tasks">
                 <ListChecks />
                 {t("myTasks")}
               </Link>

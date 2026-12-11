@@ -8,7 +8,7 @@ import type { TaskList } from "@hub/shared/api/proposals";
 import { stubFetch } from "@/test-utils";
 import { withLinkList } from "./form-fields";
 import { ImportantDecisions } from "./important-decisions";
-import { TasksPage } from "./tasks-page";
+import { LogbookTasks } from "./tasks-page";
 
 /** Renders inside a memory router, for components with links. */
 function renderWithRouter(ui: ReactNode) {
@@ -62,7 +62,7 @@ describe("ImportantDecisions", () => {
   });
 });
 
-describe("TasksPage", () => {
+describe("LogbookTasks", () => {
   it("names each task, with counts and due dates", async () => {
     const body: TaskList = {
       items: [
@@ -71,7 +71,7 @@ describe("TasksPage", () => {
       ],
     };
     stubFetch({ body });
-    renderWithRouter(<TasksPage />);
+    renderWithRouter(<LogbookTasks />);
 
     expect(await screen.findByText("1 open question")).toBeInTheDocument();
     expect(screen.getByText("Go needed on version 2")).toBeInTheDocument();

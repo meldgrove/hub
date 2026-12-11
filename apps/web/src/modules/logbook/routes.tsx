@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { createRoute, type AnyRoute } from "@tanstack/react-router";
+import { createRoute, redirect, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { timelineQuerySchema, type TimelineQuery } from "@hub/shared/api/logbook";
 import { moduleRoute, requireRole } from "@/routes/app";
@@ -9,7 +9,6 @@ import { EntryPage } from "./entry-page";
 import { HistoryPage } from "./history-page";
 import { EditEntryPage, NewEntryPage } from "./log-form";
 import { NewProposalPage } from "./proposal-form";
-import { TasksPage } from "./tasks-page";
 import { TimelinePage } from "./timeline-page";
 
 const shape = timelineQuerySchema.shape;
@@ -68,11 +67,13 @@ const proposeRoute = createRoute({
   component: NewProposalPage,
 });
 
+/** The Logbook's tasks are on My tasks now. */
 const tasksRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/tasks",
-  beforeLoad: requireRole("member"),
-  component: TasksPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/tasks", replace: true });
+  },
 });
 
 const entryRoute = createRoute({

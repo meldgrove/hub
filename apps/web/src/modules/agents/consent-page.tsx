@@ -112,6 +112,10 @@ export function ConsentPage(props: { requestId: string; onRedirect?: (url: strin
                 {t("mayRead")}
               </li>
               <li className="flex gap-2">
+                <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+                {t("mayChange")}
+              </li>
+              <li className="flex gap-2">
                 <X className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
                 {t("mayNot")}
               </li>

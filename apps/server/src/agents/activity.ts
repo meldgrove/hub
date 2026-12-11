@@ -15,7 +15,8 @@ import type { AgentPrincipal, ServicePrincipal } from "./principal";
  */
 
 export type ActivityInput = {
-  action: "search" | "fetch" | "find_people";
+  /** The MCP tool (search, fetch, find_people and the tools of modules) or the knowledge API's search. */
+  action: string;
   query: string | null;
   /** How many results; null when the request failed. */
   results: number | null;

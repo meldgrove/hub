@@ -30,21 +30,21 @@ describe("navigationFor", () => {
 
   it("orders the entries of every module, and shows Administration to admins only", () => {
     expect(labels(navigationFor(MODULES, "admin", "en"))).toEqual([
-      ["Hub", ["Overview", "Logbook", "People"]],
+      ["Hub", ["Overview", "My tasks", "Projects", "Logbook", "People"]],
       [
         "Administration",
         ["Access", "AI model", "Modules", "Service tokens", "Logbook settings", "AI activity", "Audit log"],
       ],
     ]);
     expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
-      ["Hub", ["Übersicht", "Logbuch", "Personen"]],
+      ["Hub", ["Übersicht", "Meine Aufgaben", "Projekte", "Logbuch", "Personen"]],
     ]);
   });
 
   it("leaves out the entries of modules that are off", () => {
-    const active = MODULES.filter((module) => module.id !== "logbook");
+    const active = MODULES.filter((module) => module.id !== "logbook" && module.id !== "projects");
     expect(labels(navigationFor(active, "admin", "en"))).toEqual([
-      ["Hub", ["Overview", "People"]],
+      ["Hub", ["Overview", "My tasks", "People"]],
       ["Administration", ["Access", "AI model", "Modules", "Service tokens", "AI activity", "Audit log"]],
     ]);
   });
@@ -53,6 +53,6 @@ describe("navigationFor", () => {
     const shortcuts = navigationFor(MODULES, "admin", "en").flatMap((group) =>
       group.items.flatMap((item) => item.shortcut ?? []),
     );
-    expect(shortcuts).toEqual(["o", "l", "p"]);
+    expect(shortcuts).toEqual(["o", "t", "j", "l", "p"]);
   });
 });

@@ -109,7 +109,7 @@ export const agentActivity = pgTable(
     channel: text("channel").notNull(),
     /** The AI app's name, e.g. "Claude"; null for bots. */
     client: text("client"),
-    /** search, fetch or find_people. */
+    /** The MCP tool (search, fetch, find_people and the tools of modules, e.g. create_task) or search. */
     action: text("action").notNull(),
     /** The search words, the document ID or the name looked up (at most 500 characters). */
     query: text("query"),

@@ -37,21 +37,23 @@ into modules with clear walls between them.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
-  `MODULE_REQUIRES`), `logbook` and `itkb` (the IT knowledge base's pages,
-  [IT knowledge base](it-knowledge-base.md)).
+  `MODULE_REQUIRES`), `logbook`, `itkb` (the IT knowledge base's pages,
+  [IT knowledge base](it-knowledge-base.md)) and `projects`
+  ([Projects](#projects)).
 
 Each module lives in one folder on each side and declares what it adds:
 
 - `apps/server/src/modules/<id>/index.ts`: a `ServerModule` (`core/modules.ts`)
   with its API routes (`api`), routes for other apps (`hooks`, at
   `/api/v1/hooks/<id>`: server to server, outside the same-origin API, each
-  checking its caller itself, such as a signature), scheduled jobs (`jobs`)
-  and documents for search (`knowledge`); its tables are in `schema.ts`
-  next to it. `modules/index.ts` lists every module; only
-  `http/app.ts` and the worker read that list.
+  checking its caller itself, such as a signature), scheduled jobs (`jobs`),
+  documents for search (`knowledge`) and tools for AI apps (`mcp`); its
+  tables are in `schema.ts` next to it. `modules/index.ts` lists every
+  module; only `http/app.ts` and the worker read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
   its pages (`routes`, or `rootRoutes` outside the frame), sidebar entries (`nav`, `admin`), overview cards
-  (`overview`) and cards on My settings (`settings`). `modules/index.ts`
+  (`overview`), cards on My settings (`settings`) and sections on My tasks
+  (`tasks`). `modules/index.ts`
   lists them; `router.tsx` hands the list to the app (`ModulesContext`), and
   the frame, the overview and My settings show the parts of the active
   modules (`useModules`).
@@ -116,6 +118,12 @@ PostgreSQL holds everything. The core tables are in
   revisions, addenda and events), except for never-submitted drafts.
 - `itkb_pages`: the IT knowledge base's pages that every member may read,
   as its site last sent them ([IT knowledge base](it-knowledge-base.md)).
+- `projects`, `project_members`, `project_tasks`, `project_comments`,
+  `project_events`: Projects ([Projects](#projects)). `project_events`
+  records every change with its fields before and after and the AI app
+  that made it; `undoes` names the change an undo reverts (unique, so a
+  change is undone once). Tasks are archived (`archived_at`) and comments
+  hidden (`hidden_at`), never deleted.
 - `knowledge_*`: the shared index for search ([Search](#search)).
   `knowledge_documents` holds a copy of each document the modules offer
   (with a weighted full-text `search_vector` in simple, English and German,
@@ -259,7 +267,11 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   same-origin check). Without a valid token: 401 with
   `WWW-Authenticate: Bearer resource_metadata=…`, which starts the app's
   sign-in. Read-only tools on the shared index and the people list:
-  `search` and `fetch` (the shape ChatGPT expects), `find_people`.
+  `search` and `fetch` (the shape ChatGPT expects), `find_people`; and the
+  tools of the active modules (`mcp` in a `ServerModule`, a `ModuleTools`
+  of `agents/mcp/tools.ts`: its instructions and `register`). `http/app.ts`
+  hands the module list to `mcpRoutes`; each request offers the tools of
+  the modules active then.
 - **Knowledge API for bots** (`agents/knowledge-api.ts`,
   `POST /api/v1/knowledge/search`): admins create service tokens
   (`hub_svc_…`, `agents/service-tokens.ts`, Administration → Service tokens)
@@ -281,6 +293,21 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until an admin
   revokes them.
 
+## Projects
+
+`modules/projects/` ([Projects](projects.md)): `rules.ts` holds the pure
+rules (who changes a project or task, the limit for AI apps, what undo
+does: `undoPlan`); `commands.ts` checks them again under a row lock in the
+transaction of each change, and records an event in `project_events`, which
+also queues the project or task for search (`noteChanged`). A change
+carries a `Changer`: the person and, for AI apps, the app's name (`app`).
+`queries.ts` builds lists, pages and the history (names for people,
+`canUndo` for the viewer). `tools.ts` holds the MCP tools; they call the
+same commands, so AI apps get the same rights and rules, and refusals
+(`AppError`) become tool errors. `knowledge.ts` offers projects and tasks
+(with their comments) to the shared index (keys `project-<id>`,
+`task-<id>`); archived tasks leave it.
+
 ## Back-channel logout
 
 At sign-in, the session keeps the `sid` claim of the ID token
@@ -293,8 +320,8 @@ session of the person with that `sub` (`users.directory_id`).
 ## Web app
 
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
-(`overview`, `people`, `profile`, `admin`, `connections`, `brief`,
-`logbook`); see [Modules](#modules).
+(`overview` with My tasks, `people`, `profile`, `admin`, `connections`,
+`brief`, `logbook`, `projects`); see [Modules](#modules).
 The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
 allows: each entry and proposal comes with the viewer's permissions, and the
 forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the

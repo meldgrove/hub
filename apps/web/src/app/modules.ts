@@ -28,6 +28,9 @@ export type OverviewPart = { id: string; place: "header" | "top" | "grid"; Compo
 /** A card on My settings, below the person's own settings. */
 export type SettingsPart = { id: string; Component: ComponentType };
 
+/** A section on My tasks (`/tasks`): what the module asks of the signed-in person. */
+export type TasksPart = { id: string; Component: ComponentType };
+
 type Parts = {
   /** Pages: children of `appRoute`, or of `moduleRoute(id)` for a module that can be turned off. */
   routes?: AnyRoute[];
@@ -39,6 +42,8 @@ type Parts = {
   admin?: ModuleLink[];
   overview?: OverviewPart[];
   settings?: SettingsPart[];
+  /** Sections on My tasks, e.g. the Logbook's proposals waiting for the person. */
+  tasks?: TasksPart[];
 };
 
 /**

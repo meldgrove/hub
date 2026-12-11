@@ -7,6 +7,7 @@ import { itkbModule } from "./itkb";
 import { logbookModule } from "./logbook";
 import meta from "./meta";
 import people from "./people";
+import { projectsModule } from "./projects";
 import search from "./search";
 
 /**
@@ -23,4 +24,5 @@ export const MODULES: ServerModule[] = [
   briefModule,
   logbookModule,
   itkbModule,
+  projectsModule,
 ];

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "./common";
+import { idList, idSchema, linkList, optionalDate, optionalId, optionalText, requiredText } from "./common";
 import { timeZoneSchema } from "../locale";
 
 /*
@@ -69,39 +69,9 @@ export function parseEntryRef(value: string): number | undefined {
 // empty texts or null.
 // ---------------------------------------------------------------------------
 
-export const requiredText = (max: number) => z.string().trim().min(1).max(max);
+export { idList, optionalDate, optionalId, optionalText, requiredText };
 
-/** Optional text that is stored as "" when left empty. */
-export const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .optional()
-    .transform((value) => value ?? "");
-
-const blankToNull = (value: unknown) =>
-  value === undefined || (typeof value === "string" && value.trim() === "") ? null : value;
-
-export const optionalDate = z.preprocess(blankToNull, z.iso.date().nullable());
-export const optionalId = z.preprocess(blankToNull, idSchema.nullable());
-
-export const idList = (max: number) =>
-  z
-    .array(idSchema)
-    .max(max)
-    .optional()
-    .transform((values) => [...new Set(values ?? [])]);
-
-export const linksSchema = z
-  .array(z.string())
-  .optional()
-  .transform((values) => [...new Set((values ?? []).map((value) => value.trim()).filter(Boolean))])
-  .pipe(
-    z
-      .array(z.url({ protocol: /^https?$/, error: "Enter full addresses, e.g. https://example.org" }))
-      .max(LINKS_MAX),
-  );
+export const linksSchema = linkList(LINKS_MAX);
 
 /** The required "no personal data" checkbox; the server checks it again. */
 export const personalDataConfirmed = z.literal(true, {

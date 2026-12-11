@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { config } from "../../config";
-import { registerTools, type ToolContext } from "./tools";
+import { registerTools, type ModuleTools, type ToolContext } from "./tools";
 
 export const INSTRUCTIONS = `This server connects you to an organization's Hub: its shared knowledge (the Logbook's decisions, updates and learnings so far) and its people. Everything here is visible to every member of the organization.
 
@@ -10,12 +10,17 @@ Decisions: a decision in force wins over older updates and learnings; the newest
 
 Cite: link every claim to its document's url. Say when something is missing; do not guess.`;
 
-/** A new MCP server with the Hub's tools for one request (stateless). */
-export function createMcpServer(context: ToolContext): McpServer {
+/**
+ * A new MCP server for one request (stateless): the core tools and those of
+ * the active modules (`modules`), with their instructions.
+ */
+export function createMcpServer(context: ToolContext, modules: readonly ModuleTools[] = []): McpServer {
+  const instructions = [INSTRUCTIONS, ...modules.map((tools) => tools.instructions)].join("\n\n");
   const server = new McpServer(
     { name: "hub", title: config().APP_NAME, version: "1.0.0" },
-    { instructions: INSTRUCTIONS, capabilities: { tools: {} } },
+    { instructions, capabilities: { tools: {} } },
   );
   registerTools(server, context);
+  for (const tools of modules) tools.register(server, context);
   return server;
 }

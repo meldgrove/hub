@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { HIGHLIGHT_END, HIGHLIGHT_START } from "@hub/shared/api/search";
 import { resetConfigForTests } from "../../config";
+import { enableModule } from "../../core/modules";
 import { getDb } from "../../db/client";
 import { credentials, oauthClients, oauthGrants, teams, users, userTeams } from "../../db/schema";
 import { indexKnowledge } from "../../knowledge/indexer";
@@ -131,6 +132,8 @@ describe("the MCP endpoint", () => {
   });
 
   it("lists read-only tools and answers search, fetch and find_people", async () => {
+    // The core tools only: modules add their own (projects.int.test.ts).
+    await enableModule(db, "projects", false);
     const { token, credentialId } = await connectApp(ada.id);
     const initialized = await rpc(token, "initialize", {
       protocolVersion: "2025-06-18",
