@@ -102,7 +102,9 @@ Content-Type: application/json
 ```
 
 `query`: 1–500 characters; `limit`: 1–20, default 6 (a number, or a
-number as text). The answer:
+number as text); `sources` (optional): only documents of these modules,
+e.g. `["itkb"]` for the IT knowledge base, as a Connector service token
+chose its sources. The answer:
 
 ```json
 {

@@ -15,7 +15,7 @@ import { iso } from "../core/iso";
 import type { DbOrTx } from "../db/client";
 import { knowledgeDocuments } from "../db/schema";
 import { passagesOf } from "./semantic/passages";
-import { fuse, semanticMatches } from "./semantic/search";
+import { fuse, semanticMatches, type Scope } from "./semantic/search";
 
 /*
  * Search of the shared index, by words (PostgreSQL full-text search in
@@ -37,8 +37,11 @@ export async function hiddenSources(db: DbOrTx): Promise<string[]> {
   return MODULES.filter((id) => !active.has(id));
 }
 
-const visible = (hidden: string[]): SQL | undefined =>
-  hidden.length > 0 ? notInArray(knowledgeDocuments.source, hidden) : undefined;
+const visible = ({ hidden, only }: Scope): SQL | undefined =>
+  and(
+    hidden.length > 0 ? notInArray(knowledgeDocuments.source, hidden) : undefined,
+    only ? inArray(knowledgeDocuments.source, only) : undefined,
+  );
 
 function tsQuery(text: string): SQL {
   return sql.join(
@@ -125,7 +128,7 @@ type Found = { row: Row; snippet: string | null; precise: boolean };
  * documents with every word (or the quoted phrase), then by how many of the
  * words they have, then `ts_rank`.
  */
-async function byWords(db: DbOrTx, query: string, limit: number, hidden: string[]): Promise<Found[]> {
+async function byWords(db: DbOrTx, query: string, limit: number, scope: Scope): Promise<Found[]> {
   const all = sql`(${tsQuery(query)})`;
   const words = await searchWords(db, query);
   const any = words.length > 0 ? sql`(${sql.join(words.map(wordQuery), sql` || `)})` : all;
@@ -154,7 +157,7 @@ async function byWords(db: DbOrTx, query: string, limit: number, hidden: string[
       precise: sql<boolean>`(${vector} @@ ${all} or ${isRef})`,
     })
     .from(knowledgeDocuments)
-    .where(and(sql`(${vector} @@ ${any} or ${vector} @@ ${all} or ${isRef})`, visible(hidden)))
+    .where(and(sql`(${vector} @@ ${any} or ${vector} @@ ${all} or ${isRef})`, visible(scope)))
     .orderBy(desc(score), desc(knowledgeDocuments.date))
     .limit(limit);
 }
@@ -168,10 +171,10 @@ async function byMeaning(
   db: DbOrTx,
   query: string,
   limit: number,
-  hidden: string[],
+  scope: Scope,
   signal: AbortSignal,
 ): Promise<Found[]> {
-  const matches = await semanticMatches(query, limit * 2, hidden, signal);
+  const matches = await semanticMatches(query, limit * 2, scope, signal);
   if (matches.length === 0) return [];
   const rows = await db
     .select()
@@ -183,7 +186,7 @@ async function byMeaning(
           matches.map((match) => match.documentId),
         ),
         sql`${knowledgeDocuments.vectorsUpdatedAt} = ${knowledgeDocuments.updatedAt}`,
-        visible(hidden),
+        visible(scope),
       ),
     );
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -230,19 +233,21 @@ export type FoundHit = { hit: SearchHit; passage: string | null };
 /**
  * Search by words and, with QDRANT_URL, by meaning, fused into one list
  * (`fuse`): an exact reference (`LB-12`) and documents with every word
- * first. A document found by meaning shows its passage.
+ * first. A document found by meaning shows its passage. With `only`, just
+ * the documents of these sources (module IDs).
  */
 export async function findKnowledge(
   db: DbOrTx,
   query: string,
   limit: number,
   signal: AbortSignal,
+  only: string[] | null = null,
 ): Promise<{ items: FoundHit[]; semantic: boolean }> {
-  const hidden = await hiddenSources(db);
+  const scope: Scope = { hidden: await hiddenSources(db), only };
   const semantic = config().semantic !== null && !(await asksForExactly(db, query));
   const [words, meaning] = await Promise.all([
-    byWords(db, query, limit, hidden),
-    semantic ? byMeaning(db, query, limit, hidden, signal) : Promise.resolve([]),
+    byWords(db, query, limit, scope),
+    semantic ? byMeaning(db, query, limit, scope, signal) : Promise.resolve([]),
   ]);
   const passages = new Map(meaning.map((found) => [found.row.id, found.snippet]));
   const items = fuse(

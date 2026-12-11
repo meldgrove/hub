@@ -3,6 +3,9 @@ import { embed } from "./embeddings";
 import { recovered, reportFailure, SemanticError } from "./errors";
 import { collectionName, nearestDocuments, type Filter } from "./qdrant";
 
+/** The sources a search leaves out (`hidden`: modules that are off) and, when set, the only ones it reads. */
+export type Scope = { hidden: string[]; only: string[] | null };
+
 /** A match by meaning: a document and the number of its nearest passage. */
 export type Match = { documentId: string; passage: number; score: number };
 
@@ -11,21 +14,23 @@ const SEMANTIC_MS = 5_000;
 
 /**
  * The documents nearest in meaning to `query`, best first, each once,
- * leaving out the sources in `hidden` (modules that are off). None when
- * search by meaning is off, and none (logged) when Qdrant or the embedding
- * service fails: search goes on by words alone. The caller still reads
- * every document from PostgreSQL.
+ * within `scope`. None when search by meaning is off, and none (logged)
+ * when Qdrant or the embedding service fails: search goes on by words
+ * alone. The caller still reads every document from PostgreSQL.
  */
 export async function semanticMatches(
   query: string,
   limit: number,
-  hidden: string[],
+  scope: Scope,
   signal: AbortSignal,
 ): Promise<Match[]> {
   const semantic = config().semantic;
   if (!semantic || query.trim() === "") return [];
   const within = AbortSignal.any([signal, AbortSignal.timeout(SEMANTIC_MS)]);
-  const filter: Filter = hidden.length > 0 ? { must_not: [{ key: "source", match: { any: hidden } }] } : {};
+  const filter: Filter = {
+    ...(scope.hidden.length > 0 ? { must_not: [{ key: "source", match: { any: scope.hidden } }] } : {}),
+    ...(scope.only ? { must: [{ key: "source", match: { any: scope.only } }] } : {}),
+  };
   try {
     const [vector] = await embed(semantic, [query], within, SEMANTIC_MS);
     const matches = await nearestDocuments(

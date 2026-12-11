@@ -241,6 +241,18 @@ describe("search by meaning", () => {
     expect(handbook!.text.length).toBeLessThanOrEqual(MAX_KNOWLEDGE_TEXT);
     expect(handbook!.text.startsWith(`${intro}This is part 0`)).toBe(true);
     expect(handbook!.text).toContain("Reserve a meeting room in the calendar: book the room as a guest.");
+
+    // A bot that asks for other sources gets nothing by meaning from this one.
+    const elsewhere = await request("POST", "/api/v1/knowledge/search", {
+      token: secret,
+      body: { query: QUESTION, sources: ["itkb"] },
+    });
+    expect(elsewhere.body.results).toEqual([]);
+    const here = await request("POST", "/api/v1/knowledge/search", {
+      token: secret,
+      body: { query: QUESTION, sources: ["itkb", "pages"] },
+    });
+    expect(here.body.results[0]?.id).toBe("pages:handbook");
   });
 
   it("keeps Qdrant in step: changed, unchanged and removed documents", async () => {
