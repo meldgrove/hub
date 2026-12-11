@@ -212,22 +212,6 @@ export const timelineSchema = z.object({
 });
 export type Timeline = z.infer<typeof timelineSchema>;
 
-/** Large decisions of the last MUST_READ_DAYS days, newest first: the overview card. */
-export const importantDecisionsSchema = z.object({
-  items: z.array(
-    z.object({
-      id: idSchema,
-      number: z.number().int(),
-      title: z.string(),
-      summary: z.string(),
-      team: z.string().nullable(),
-      /** When it was decided (a proposal) or logged. */
-      at: z.string(),
-    }),
-  ),
-});
-export type ImportantDecisions = z.infer<typeof importantDecisionsSchema>;
-
 /** Choices for the forms and the timeline's filters. */
 export const logbookOptionsSchema = z.object({
   /** Every team; inactive ones only for the filters. */

@@ -46,7 +46,6 @@ const decision = (overrides: Record<string, unknown> = {}) => ({
 describe("the Logbook API", () => {
   it("needs a signed-in person, and admins for the administration", async () => {
     expect((await request("GET", "/api/v1/logbook/timeline")).status).toBe(401);
-    expect((await request("GET", "/api/v1/logbook/important")).status).toBe(401);
     expect((await request("GET", "/api/v1/logbook/timeline", { userId: ada })).status).toBe(200);
     expect((await request("GET", "/api/v1/logbook/admin/tags", { userId: ada })).status).toBe(403);
     expect(
@@ -55,7 +54,7 @@ describe("the Logbook API", () => {
     expect((await request("GET", "/api/v1/logbook/admin/settings", { userId: amy })).status).toBe(200);
   });
 
-  it("logs a decision, shows it on the timeline, its page and the overview card", async () => {
+  it("logs a decision, shows it on the timeline and its page", async () => {
     const created = await request("POST", "/api/v1/logbook/entries", { userId: ada, body: decision() });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ number: 1 });
@@ -71,13 +70,6 @@ describe("the Logbook API", () => {
       outcome: { result: "recorded" },
       proposal: null,
       may: { edit: false, addAddendum: true, changeImpact: true },
-    });
-    const important = await request("GET", "/api/v1/logbook/important", { userId: dan });
-    expect(important.body.items).toHaveLength(1);
-    expect(important.body.items[0]).toMatchObject({
-      number: 1,
-      title: "Laptop budget per person",
-      team: "Engineering",
     });
   });
 
@@ -162,7 +154,6 @@ describe("the Logbook API", () => {
     expect(published.status).toBe(204);
     const decided = await request("GET", `/api/v1/logbook/entries/${number}`, { userId: ada });
     expect(decided.body).toMatchObject({ status: "decided", outcome: { result: "adopted" } });
-    expect((await request("GET", "/api/v1/logbook/important", { userId: ada })).body.items).toHaveLength(1);
     const history = await request("GET", `/api/v1/logbook/entries/${number}/history`, { userId: ada });
     expect(history.body.events.map((e: { action: string }) => e.action)).toEqual([
       "proposal.submitted",

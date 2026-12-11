@@ -47,8 +47,7 @@ shown as `T-<number>`, e.g. `T-12`.
 
 **My tasks** in the sidebar shows what waits for you across the Hub: your
 open tasks in projects that are not done, and the Logbook's proposals that
-need your feedback, Go or decision. The overview's **Tasks due soon** card
-shows your open tasks that are overdue or due within a week.
+need your feedback, Go or decision.
 
 ## Who may do what
 

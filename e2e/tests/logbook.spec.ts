@@ -4,8 +4,8 @@ import { apiCall, sidebar, signIn } from "./helpers";
 /*
  * A proposal through the consent process: Oscar proposes and asks Fiona for
  * feedback; Fiona gives feedback and her Go, Ada objects; Oscar decides with
- * an explanation of the objection. The decision shows on the timeline and,
- * being large, on the overview.
+ * an explanation of the objection. The decision shows on the timeline,
+ * pinned as Must read.
  */
 
 /*
@@ -101,10 +101,6 @@ test("a proposal is decided through the consent process", async ({ browser }) =>
   const card = oscar.getByRole("main").getByRole("listitem").filter({ hasText: TITLE });
   await expect(card).toContainText("Decided");
   await expect(card).toContainText("Must read");
-
-  await sidebar(oscar).getByRole("link", { name: "Overview" }).click();
-  const decisions = oscar.locator('[aria-labelledby="overview-decisions"]');
-  await expect(decisions.getByRole("link", { name: TITLE })).toBeVisible();
 
   for (const page of [ada, oscar, fiona]) await page.context().close();
 });

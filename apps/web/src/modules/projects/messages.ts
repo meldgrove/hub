@@ -142,14 +142,9 @@ export const messages = defineMessages({
     field_instructions: "Instructions for AI",
     field_links: "Links",
 
-    // My tasks and the overview
+    // My tasks
     noOwnTasks: "No open tasks for you",
     noOwnTasksHint: "Tasks assigned to you in active projects appear here.",
-    dueSoon: "Tasks due soon",
-    dueSoonHint: "Your open tasks that are overdue or due within a week.",
-    nothingDue: "Nothing due this week",
-    nothingDueHint: "Your other open tasks are on My tasks.",
-    openMyTasks: "Open My tasks",
   },
   de: {
     title: "Projekte",
@@ -293,13 +288,8 @@ export const messages = defineMessages({
     field_instructions: "Anweisungen für KI",
     field_links: "Links",
 
-    // My tasks and the overview
+    // My tasks
     noOwnTasks: "Keine offenen Aufgaben für dich",
     noOwnTasksHint: "Aufgaben, für die du in aktiven Projekten zuständig bist, erscheinen hier.",
-    dueSoon: "Bald fällige Aufgaben",
-    dueSoonHint: "Deine offenen Aufgaben, die überfällig oder innerhalb einer Woche fällig sind.",
-    nothingDue: "Diese Woche ist nichts fällig",
-    nothingDueHint: "Deine anderen offenen Aufgaben stehen unter Meine Aufgaben.",
-    openMyTasks: "Meine Aufgaben öffnen",
   },
 });

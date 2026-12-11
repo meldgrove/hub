@@ -16,14 +16,7 @@ import { AppError } from "../../http/errors";
 import { createUser, resetDatabase } from "../../test/helpers";
 import { addAddendum, changeImpact, createNote, editNote, logDecision } from "./entries";
 import { saveDraft } from "./process";
-import {
-  findEntry,
-  getEntryDetail,
-  getEntryHistory,
-  listImportantDecisions,
-  listTimeline,
-  searchEntriesForPicker,
-} from "./queries";
+import { findEntry, getEntryDetail, getEntryHistory, listTimeline, searchEntriesForPicker } from "./queries";
 import type { Actor } from "./rules";
 import { putProcessSettings } from "./settings";
 import { createTag, updateTag } from "./tags";
@@ -439,7 +432,6 @@ describe("timeline", () => {
       ["Replacement", false],
       ["Old and large", false],
     ]);
-    expect((await listImportantDecisions(db)).items.map((item) => item.title)).toEqual(["Decided late"]);
   });
 
   it("offers only decisions that are not replaced yet for Supersedes", async () => {

@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { apiCall, sidebar, signIn } from "./helpers";
 
 /*
- * An admin turns the Logbook off for everyone and on again: its pages, its
- * sidebar entries and its overview card go and come back.
+ * An admin turns the Logbook off for everyone and on again: its pages and
+ * its sidebar entries go and come back.
  */
 
 test("an admin turns a module off and on again", async ({ browser }) => {
@@ -22,7 +22,6 @@ test("an admin turns a module off and on again", async ({ browser }) => {
   const oscar = await signIn(browser, "oscar");
   await expect(sidebar(oscar).getByRole("link", { name: "Overview" })).toBeVisible();
   await expect(sidebar(oscar).getByRole("link", { name: "Logbook", exact: true })).toHaveCount(0);
-  await expect(oscar.getByRole("heading", { name: "Important decisions" })).toHaveCount(0);
   await oscar.goto("/logbook");
   await expect(oscar.getByText("Not found")).toBeVisible();
 
