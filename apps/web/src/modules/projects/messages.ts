@@ -122,6 +122,7 @@ export const messages = defineMessages({
     action_task_restored: "restored the task",
     action_comment_added: "commented",
     action_comment_hidden: "hid a comment",
+    action_task_moved: "moved the task into a project",
     anUndo: "Undo",
     wasUndone: "Undone",
     undo: "Undo",
@@ -141,10 +142,26 @@ export const messages = defineMessages({
     field_dueDate: "Due",
     field_instructions: "Instructions for AI",
     field_links: "Links",
+    field_project: "Project",
 
     // My tasks
     noOwnTasks: "No open tasks for you",
-    noOwnTasksHint: "Tasks assigned to you in active projects appear here.",
+    noOwnTasksHint: "Tasks assigned to you in active projects and in your inbox appear here.",
+
+    // Inbox
+    inbox: "Inbox",
+    inboxDescription:
+      "Tasks without a project. Only the person a task is for and the person who added it see it.",
+    newInboxTaskHint: "A task without a project: only you and its assignee see it.",
+    noInboxTasks: "Your inbox is empty",
+    noInboxTasksHint: "Add a task without a project with New task.",
+    inboxHint:
+      "This task has no project: only its assignee and the person who added it see it. Move it into a project to share it.",
+    moveToProject: "Move to project",
+    moveToProjectHint: "Everyone sees it there; the project's owner, members and admins change it.",
+    project: "Project",
+    move: "Move",
+    taskMoved: "{ref} moved to {project}",
   },
   de: {
     title: "Projekte",
@@ -268,6 +285,7 @@ export const messages = defineMessages({
     action_task_restored: "hat die Aufgabe wiederhergestellt",
     action_comment_added: "hat kommentiert",
     action_comment_hidden: "hat einen Kommentar ausgeblendet",
+    action_task_moved: "hat die Aufgabe in ein Projekt verschoben",
     anUndo: "Rückgängig",
     wasUndone: "Rückgängig gemacht",
     undo: "Rückgängig",
@@ -287,9 +305,26 @@ export const messages = defineMessages({
     field_dueDate: "Fällig",
     field_instructions: "Anweisungen für KI",
     field_links: "Links",
+    field_project: "Projekt",
 
     // My tasks
     noOwnTasks: "Keine offenen Aufgaben für dich",
-    noOwnTasksHint: "Aufgaben, für die du in aktiven Projekten zuständig bist, erscheinen hier.",
+    noOwnTasksHint:
+      "Aufgaben, für die du in aktiven Projekten und in deinem Eingang zuständig bist, erscheinen hier.",
+
+    // Inbox
+    inbox: "Eingang",
+    inboxDescription:
+      "Aufgaben ohne Projekt. Nur die Person, für die eine Aufgabe ist, und wer sie angelegt hat, sehen sie.",
+    newInboxTaskHint: "Eine Aufgabe ohne Projekt: nur du und die zuständige Person sehen sie.",
+    noInboxTasks: "Dein Eingang ist leer",
+    noInboxTasksHint: "Lege mit Neue Aufgabe eine Aufgabe ohne Projekt an.",
+    inboxHint:
+      "Diese Aufgabe hat kein Projekt: nur die zuständige Person und wer sie angelegt hat, sehen sie. Verschiebe sie in ein Projekt, um sie zu teilen.",
+    moveToProject: "In ein Projekt verschieben",
+    moveToProjectHint: "Dort sehen sie alle; Verantwortliche, Mitglieder und Admins des Projekts ändern sie.",
+    project: "Projekt",
+    move: "Verschieben",
+    taskMoved: "{ref} nach {project} verschoben",
   },
 });

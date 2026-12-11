@@ -28,7 +28,9 @@ import { teams } from "../../db/schema/app";
 
 /*
  * Projects and tasks (docs/projects.md). People are `users`, teams are
- * `teams`. Nothing is deleted: a task leaves its project by being archived,
+ * `teams`. A task without a project (`project_id` null) is in the inbox,
+ * seen only by its assignee and creator. Nothing is deleted: a task leaves
+ * its project by being archived,
  * a comment an AI app wrote is hidden when its change is undone, and
  * `project_events` records every change, with the AI app that made it.
  */
@@ -95,9 +97,8 @@ export const projectTasks = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** Shown as T-<number>. */
     number: integer("number").notNull().unique().generatedAlwaysAsIdentity(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id),
+    /** Null: in the inbox, until it moves into a project. */
+    projectId: uuid("project_id").references(() => projects.id),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     status: text("status").$type<TaskStatus>().notNull(),
@@ -114,6 +115,9 @@ export const projectTasks = pgTable(
   },
   (table) => [
     index("project_tasks_project_idx").on(table.projectId, table.status),
+    index("project_tasks_inbox_idx")
+      .on(table.createdBy)
+      .where(sql`${table.projectId} is null`),
     index("project_tasks_assignee_idx")
       .on(table.assigneeId)
       .where(sql`${table.archivedAt} is null`),
@@ -150,9 +154,8 @@ export const projectEvents = pgTable(
   "project_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id),
+    /** The task's project at the time; null for a task in the inbox. */
+    projectId: uuid("project_id").references(() => projects.id),
     taskId: uuid("task_id").references(() => projectTasks.id),
     commentId: uuid("comment_id").references(() => projectComments.id),
     /** The person who made the change, or for whom their AI app made it. */

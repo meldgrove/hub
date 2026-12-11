@@ -52,7 +52,7 @@ const newTask = (assigneeId: string): Values => ({
 
 function TaskForm(props: {
   initial: Values;
-  /** Creates a task in this project (P-3), or changes `task`. */
+  /** Creates a task in this project (P-3), in the inbox without one, or changes `task`. */
   projectRef?: string;
   task?: TaskDetail;
   onDone: () => void;
@@ -79,7 +79,8 @@ function TaskForm(props: {
         );
         toast.success(result.changed ? t("taskSaved") : t("noChanges"));
       } else {
-        const created = await act<TaskRef>("post", `/${props.projectRef}/tasks`, input);
+        const to = props.projectRef ? `/${props.projectRef}/tasks` : "/inbox";
+        const created = await act<TaskRef>("post", to, input);
         toast.success(t("taskCreated", { ref: formatTaskRef(created.number) }));
       }
       props.onDone();
@@ -127,7 +128,7 @@ function TaskForm(props: {
   );
 }
 
-/** "New task" in a project, or "Edit" on a task: a dialog with the task's fields. */
+/** "New task" in a project or the inbox, or "Edit" on a task: a dialog with the task's fields. */
 export function TaskDialog(props: { trigger: ReactNode; projectRef?: string; task?: TaskDetail }) {
   const t = useT(messages);
   const me = useMe();
@@ -149,7 +150,9 @@ export function TaskDialog(props: { trigger: ReactNode; projectRef?: string; tas
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{task ? t("editTask") : t("newTask")}</DialogTitle>
-          <DialogDescription>{task ? formatTaskRef(task.number) : t("newTaskHint")}</DialogDescription>
+          <DialogDescription>
+            {task ? formatTaskRef(task.number) : props.projectRef ? t("newTaskHint") : t("newInboxTaskHint")}
+          </DialogDescription>
         </DialogHeader>
         {open ? (
           <TaskForm

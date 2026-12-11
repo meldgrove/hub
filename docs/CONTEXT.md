@@ -119,6 +119,10 @@ Logbook "task" on My tasks is something a proposal asks of a person; a
 project task is work. **Archived**: taken out of its project, never
 deleted. _Avoid_: ticket, issue, to-do.
 
+**Inbox**: tasks without a project. Only a task's assignee and the person
+who created it see it, admins included; moved into a project, everyone
+does. _Avoid_: personal tasks, private tasks.
+
 **Board**: a project's tasks in a column per status; moving a card changes
 the task's status. A view of the tasks, like the list. _Avoid_: kanban (in
 texts for people), lane.
@@ -136,7 +140,8 @@ changed the same fields since. _Avoid_: rollback, revert (in texts for
 people).
 
 **My tasks**: one page with what the modules ask of the signed-in person
-(`tasks` in a `WebModule`): open project tasks and Logbook proposals.
+(`tasks` in a `WebModule`): open tasks (in projects and the inbox) and
+Logbook proposals.
 
 ### People and access
 

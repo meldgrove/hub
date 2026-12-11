@@ -331,6 +331,117 @@ describe("projects", () => {
   });
 });
 
+describe("the inbox", () => {
+  async function inboxTask(body: Record<string, unknown> = {}, userId = ada) {
+    const created = await request("POST", "/api/v1/projects/inbox", {
+      userId,
+      body: { title: "Send Anna the budget", ...body },
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    return created.body as { id: string; number: number };
+  }
+
+  it("keeps tasks without a project for their assignee and creator only, not even admins", async () => {
+    const created = await inboxTask({ assigneeId: dan });
+    expect(created.number).toBe(1);
+    // Assignee and creator see it, in their inbox and on its page.
+    for (const userId of [ada, dan]) {
+      const inbox = await request("GET", "/api/v1/projects/inbox", { userId });
+      expect(inbox.body.items).toMatchObject([{ number: 1, project: null, assignee: { name: "Dan" } }]);
+      const page = await request("GET", "/api/v1/projects/tasks/T-1", { userId });
+      expect(page.body).toMatchObject({ project: null, canEdit: true });
+    }
+    // The assignee has it in My tasks.
+    expect((await request("GET", "/api/v1/projects/my-tasks", { userId: dan })).body.items).toMatchObject([
+      { number: 1, project: null },
+    ]);
+    // Nobody else, admins included, finds it or may change it.
+    for (const userId of [eve, amy]) {
+      expect((await request("GET", "/api/v1/projects/inbox", { userId })).body.items).toEqual([]);
+      expect((await request("GET", "/api/v1/projects/tasks/T-1", { userId })).status).toBe(404);
+      const patch = await request("PATCH", "/api/v1/projects/tasks/T-1", {
+        userId,
+        body: { status: "done" },
+      });
+      expect(patch.status).toBe(404);
+      const comment = await request("POST", "/api/v1/projects/tasks/T-1/comments", {
+        userId,
+        body: { text: "Hello" },
+      });
+      expect(comment.status).toBe(404);
+    }
+    // Assignee and creator change it, and see its history.
+    expect(
+      (await request("PATCH", "/api/v1/projects/tasks/T-1", { userId: dan, body: { status: "in_progress" } }))
+        .body,
+    ).toEqual({ changed: true });
+    const page = await request("GET", "/api/v1/projects/tasks/T-1", { userId: ada });
+    expect(page.body.history.map((event: { action: string }) => event.action)).toEqual([
+      "task.updated",
+      "task.created",
+    ]);
+    expect(page.body.history[0].canUndo).toBe(true);
+  });
+
+  it("moves a task into a project for whoever may add tasks there, and then shows it to everyone", async () => {
+    await newProject(); // P-1: owner Ada, member Dan
+    const other = (
+      await request("POST", "/api/v1/projects", {
+        userId: eve,
+        body: projectInput({ name: "Website", ownerId: eve, memberIds: [] }),
+      })
+    ).body as { id: string };
+    const p1 = (await request("GET", "/api/v1/projects/P-1", { userId: ada })).body.id as string;
+    await inboxTask({ assigneeId: dan }, ada);
+
+    // Into a project Ada may not add tasks to: refused.
+    const refused = await request("POST", "/api/v1/projects/tasks/T-1/move", {
+      userId: ada,
+      body: { projectId: other.id },
+    });
+    expect(refused.status).toBe(403);
+    // Only its assignee and creator move it.
+    expect(
+      (await request("POST", "/api/v1/projects/tasks/T-1/move", { userId: eve, body: { projectId: p1 } }))
+        .status,
+    ).toBe(404);
+
+    expect(
+      (await request("POST", "/api/v1/projects/tasks/T-1/move", { userId: dan, body: { projectId: p1 } }))
+        .body,
+    ).toEqual({ changed: true });
+    const page = await request("GET", "/api/v1/projects/tasks/T-1", { userId: eve });
+    expect(page.status).toBe(200);
+    expect(page.body).toMatchObject({ project: { number: 1, name: "New office" }, canEdit: false });
+    expect(page.body.history[0]).toMatchObject({
+      action: "task.moved",
+      changes: [{ field: "project", from: null, to: "New office" }],
+      canUndo: false,
+    });
+    expect((await request("GET", "/api/v1/projects/inbox", { userId: ada })).body.items).toEqual([]);
+    expect((await request("GET", "/api/v1/projects/P-1/tasks", { userId: eve })).body.items).toMatchObject([
+      { number: 1 },
+    ]);
+    // Once in a project, it stays there.
+    const again = await request("POST", "/api/v1/projects/tasks/T-1/move", {
+      userId: dan,
+      body: { projectId: p1 },
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it("puts a task in the inbox in search only for its assignee and creator", async () => {
+    await inboxTask({ title: "Renew the Ergodesk contract", assigneeId: dan });
+    await indexKnowledge(db, new Map([["projects", projectsKnowledge]]), new AbortController().signal);
+    const search = async (userId: string) =>
+      (await request("GET", "/api/v1/search?q=Ergodesk", { userId })).body.items as { ref: string }[];
+    expect((await search(ada)).map((hit) => hit.ref)).toEqual(["T-1"]);
+    expect((await search(dan)).map((hit) => hit.ref)).toEqual(["T-1"]);
+    expect(await search(eve)).toEqual([]);
+    expect(await search(amy)).toEqual([]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // AI apps (MCP)
 // ---------------------------------------------------------------------------
@@ -516,6 +627,21 @@ describe("the projects' tools for AI apps", () => {
       "update_task",
     ]);
     expect(activity.find((row) => row.action === "create_task")).toMatchObject({ query: "P-1", results: 1 });
+  });
+
+  it("create tasks in the inbox, which other people's apps do not find", async () => {
+    const token = await connectApp(dan);
+    const created = await data(token, "create_task", { title: "Call the landlord", assignee: "me" });
+    expect(created).toEqual({ ref: "T-1", project: null, url: "http://localhost:3000/projects/tasks/T-1" });
+    expect(await data(token, "list_tasks")).toMatchObject({ tasks: [{ ref: "T-1", project: null }] });
+    expect(await data(token, "list_tasks", { status: "todo" })).toMatchObject({ tasks: [{ ref: "T-1" }] });
+    const eveToken = await connectApp(eve, "Le Chat");
+    expect((await call(eveToken, "get_task", { task: "T-1" })).content[0]!.text).toBe(
+      "There is no task T-1.",
+    );
+    expect(await data(eveToken, "list_tasks", { status: "todo", assignee: "dan@example.org" })).toEqual({
+      tasks: [],
+    });
   });
 
   it("refuse what the person may not do, and stop after the hourly limit", async () => {

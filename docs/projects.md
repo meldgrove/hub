@@ -46,21 +46,35 @@ shown as `T-<number>`, e.g. `T-12`.
   search, and **Restore** brings it back. Nothing is deleted.
 
 **My tasks** in the sidebar shows what waits for you across the Hub: your
-open tasks in projects that are not done, and the Logbook's proposals that
-need your feedback, Go or decision. Tasks due today or overdue also show
-on the overview, under **Needs you today**, and those due in the next 7
-days under **Coming up**. There, tasks you created for someone else show
-as **Waiting for** them on their due day, overdue ones first, until they
-are done.
+open tasks in projects that are not done and in the inbox, and the
+Logbook's proposals that need your feedback, Go or decision. Tasks due today
+or overdue also show on the overview, under **Needs you today**, and those
+due in the next 7 days under **Coming up**. There, tasks you created for
+someone else show as **Waiting for** them on their due day, overdue ones
+first, until they are done.
+
+## Inbox
+
+Not every task belongs to a project ("send Anna the budget"). **Projects →
+Inbox** holds the tasks without a project that you were given or created;
+**New task** there adds one. Other modules put tasks there too, such as the
+tasks from a meeting.
+
+- Only the task's **assignee** and the person who **created** it see it: in
+  lists, on its page, in search and through AI apps. Admins don't.
+- They change, comment on, archive and undo it.
+- **Move to project** (on the task's page) puts it into a project you may
+  add tasks to. From then on it is a task of that project: everyone sees
+  it, and the project's rules apply. It doesn't go back to the inbox.
 
 ## Who may do what
 
 - Everyone with access sees every project, task, comment and change, and
-  finds them in search.
+  finds them in search, except tasks in the [inbox](#inbox).
 - The project's **owner**, its **members** and **admins** change the
   project and its tasks, add tasks, archive and restore them.
 - A task's **assignee** changes that task too, even without being a member.
-- Everyone with access comments on tasks.
+- Everyone with access comments on tasks they see.
 - Anyone may create a project; they choose its owner.
 
 There are no private projects: put nothing in a project that not everyone
@@ -92,9 +106,9 @@ same rights ([AI apps](agents.md#tools)):
 | --------------- | ----------------------------------------------------------------------------------------- |
 | `list_projects` | Projects, optionally by words or status.                                                  |
 | `get_project`   | One project: its instructions for AI, goal, people, dates, links and open (or all) tasks. |
-| `list_tasks`    | Tasks of a project, or of a person across projects ("me" by default).                     |
+| `list_tasks`    | Tasks of a project, or of a person across projects and the inbox ("me" by default).       |
 | `get_task`      | One task with its comments and recent changes.                                            |
-| `create_task`   | Adds a task to a project.                                                                 |
+| `create_task`   | Adds a task to a project, or without one to the inbox.                                    |
 | `update_task`   | Changes a task's fields, also its status; an empty assignee or due date clears it.        |
 | `add_comment`   | Comments on a task.                                                                       |
 

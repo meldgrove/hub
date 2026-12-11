@@ -28,10 +28,13 @@ import type {
 } from "@hub/shared/api/projects";
 import type { DbOrTx } from "../../db/client";
 import { teams, users } from "../../db/schema";
-import { canEditProject, canEditTask, undoPlan, type ProjectAccess } from "./rules";
+import { canEditProject, canEditTask, canSeeTask, undoPlan, type ProjectAccess } from "./rules";
 import { projectComments, projectEvents, projectMembers, projects, projectTasks } from "./schema";
 
-/** What projects and tasks look like to a viewer: lists, details and history. */
+/**
+ * What projects and tasks look like to a viewer: lists, details and history.
+ * Tasks in the inbox (no project) only for their assignee and creator.
+ */
 
 export type Viewer = { personId: string; isAdmin: boolean };
 
@@ -213,7 +216,7 @@ function taskSummaries(db: DbOrTx) {
       updatedAt: projectTasks.updatedAt,
     })
     .from(projectTasks)
-    .innerJoin(projects, eq(projects.id, projectTasks.projectId))
+    .leftJoin(projects, eq(projects.id, projectTasks.projectId))
     .leftJoin(assignee, eq(assignee.id, projectTasks.assigneeId));
 }
 
@@ -227,7 +230,10 @@ const toTask = (row: TaskRow): TaskSummary => ({
   priority: row.priority,
   assignee: row.assigneeId ? { id: row.assigneeId, name: row.assigneeName } : null,
   dueDate: row.dueDate,
-  project: { number: row.projectNumber, name: row.projectName },
+  project:
+    row.projectNumber !== null && row.projectName !== null
+      ? { number: row.projectNumber, name: row.projectName }
+      : null,
   archived: Boolean(row.archivedAt),
   comments: row.comments,
   updatedAt: iso(row.updatedAt),
@@ -241,13 +247,17 @@ const taskOrder = [
   asc(projectTasks.number),
 ];
 
-/** Tasks of one project, or of every project with `projectId` null. */
-export async function listTasks(
-  db: DbOrTx,
-  projectId: string | null,
-  query: TaskListQuery,
-): Promise<TaskSummary[]> {
-  const conditions: SQL[] = projectId ? [eq(projectTasks.projectId, projectId)] : [];
+/** SQL: tasks the person sees: those of projects, and their own in the inbox. */
+const visibleTo = (personId: string) =>
+  or(
+    isNotNull(projectTasks.projectId),
+    eq(projectTasks.assigneeId, personId),
+    eq(projectTasks.createdBy, personId),
+  )!;
+
+/** The status and assignee filters of a task list. */
+function taskFilters(query: TaskListQuery): SQL[] {
+  const conditions: SQL[] = [];
   const status = query.status;
   if (status === "archived") conditions.push(isNotNull(projectTasks.archivedAt));
   else conditions.push(isNull(projectTasks.archivedAt));
@@ -255,13 +265,40 @@ export async function listTasks(
   else if (status && status !== "archived") conditions.push(eq(projectTasks.status, status));
   if (query.assignee === "none") conditions.push(isNull(projectTasks.assigneeId));
   else if (query.assignee) conditions.push(eq(projectTasks.assigneeId, query.assignee));
+  return conditions;
+}
+
+/** Tasks of one project. */
+export async function listTasks(db: DbOrTx, projectId: string, query: TaskListQuery): Promise<TaskSummary[]> {
   const rows = await taskSummaries(db)
-    .where(and(...conditions))
+    .where(and(eq(projectTasks.projectId, projectId), ...taskFilters(query)))
     .orderBy(...taskOrder);
   return rows.map(toTask);
 }
 
-/** A person's open tasks in projects that are not done, the next due first. */
+/** Tasks across projects and the inbox, as `viewerId` sees them. */
+export async function allTasks(db: DbOrTx, viewerId: string, query: TaskListQuery): Promise<TaskSummary[]> {
+  const rows = await taskSummaries(db)
+    .where(and(visibleTo(viewerId), ...taskFilters(query)))
+    .orderBy(...taskOrder);
+  return rows.map(toTask);
+}
+
+/** The inbox: tasks without a project the person was given or created. */
+export async function inboxTasks(db: DbOrTx, personId: string, query: TaskListQuery): Promise<TaskSummary[]> {
+  const rows = await taskSummaries(db)
+    .where(
+      and(
+        isNull(projectTasks.projectId),
+        or(eq(projectTasks.assigneeId, personId), eq(projectTasks.createdBy, personId)),
+        ...taskFilters(query),
+      ),
+    )
+    .orderBy(...taskOrder);
+  return rows.map(toTask);
+}
+
+/** A person's open tasks in projects that are not done and in the inbox, the next due first. */
 export async function myTasks(db: DbOrTx, personId: string): Promise<TaskSummary[]> {
   const rows = await taskSummaries(db)
     .where(
@@ -269,7 +306,7 @@ export async function myTasks(db: DbOrTx, personId: string): Promise<TaskSummary
         eq(projectTasks.assigneeId, personId),
         isNull(projectTasks.archivedAt),
         ne(projectTasks.status, "done"),
-        ne(projects.status, "done"),
+        or(isNull(projectTasks.projectId), ne(projects.status, "done")),
       ),
     )
     .orderBy(sql`${projectTasks.dueDate} asc nulls last`, ...taskOrder.slice(1));
@@ -290,19 +327,26 @@ export async function tasksWaitingFor(db: DbOrTx, personId: string): Promise<Tas
         isNotNull(projectTasks.dueDate),
         isNull(projectTasks.archivedAt),
         ne(projectTasks.status, "done"),
-        ne(projects.status, "done"),
+        or(isNull(projectTasks.projectId), ne(projects.status, "done")),
       ),
     )
     .orderBy(asc(projectTasks.dueDate), ...taskOrder.slice(1));
   return rows.map(toTask);
 }
 
-export async function findTask(db: DbOrTx, number: number) {
+/** The task T-<number>, if `viewerId` may see it. */
+export async function findTask(db: DbOrTx, number: number, viewerId: string) {
   const [row] = await db
-    .select({ id: projectTasks.id, number: projectTasks.number, projectId: projectTasks.projectId })
+    .select({
+      id: projectTasks.id,
+      number: projectTasks.number,
+      projectId: projectTasks.projectId,
+      assigneeId: projectTasks.assigneeId,
+      createdBy: projectTasks.createdBy,
+    })
     .from(projectTasks)
     .where(eq(projectTasks.number, number));
-  return row;
+  return row && canSeeTask({ personId: viewerId }, row) ? row : undefined;
 }
 
 /** The fields undo compares, as stored. */
@@ -324,8 +368,8 @@ const undoValues = (row: {
 
 export async function taskDetail(db: DbOrTx, viewer: Viewer, taskId: string): Promise<TaskDetail | null> {
   const [row] = await taskSummaries(db).where(eq(projectTasks.id, taskId));
-  if (!row) return null;
-  const access = (await projectAccess(db, row.projectId))!;
+  if (!row || !canSeeTask(viewer, row)) return null;
+  const access = row.projectId ? await projectAccess(db, row.projectId) : null;
   const [creator] = await db
     .select({ id: users.id, name: personName(users) })
     .from(users)
@@ -372,6 +416,8 @@ const PEOPLE_FIELDS: Record<string, string> = {
   ownerId: "owner",
   memberIds: "members",
 };
+/** Fields that hold a team's or a project's id, and their names. */
+const NAMED_FIELDS: Record<string, string> = { teamId: "team", projectId: "project" };
 /** The order changes are shown in (the database keeps no order). */
 const FIELD_ORDER = [
   "name",
@@ -384,6 +430,7 @@ const FIELD_ORDER = [
   "assigneeId",
   "memberIds",
   "teamId",
+  "projectId",
   "startDate",
   "deadline",
   "dueDate",
@@ -415,11 +462,13 @@ async function history(db: DbOrTx, viewer: Viewer, where: SQL, limit = 200): Pro
       commentId: projectEvents.commentId,
       task: {
         number: projectTasks.number,
+        projectId: projectTasks.projectId,
         title: projectTasks.title,
         description: projectTasks.description,
         status: projectTasks.status,
         priority: projectTasks.priority,
         assigneeId: projectTasks.assigneeId,
+        createdBy: projectTasks.createdBy,
         dueDate: projectTasks.dueDate,
         archivedAt: projectTasks.archivedAt,
       },
@@ -434,19 +483,21 @@ async function history(db: DbOrTx, viewer: Viewer, where: SQL, limit = 200): Pro
     .orderBy(desc(projectEvents.createdAt), desc(projectEvents.id))
     .limit(limit);
 
-  // Names of the people and teams the changes name.
+  // Names of the people, teams and projects the changes name.
   const personIds = new Set<string>();
   const teamIds = new Set<string>();
+  const projectIds = new Set<string>();
   for (const row of rows) {
     for (const [field, change] of Object.entries(row.changes)) {
       for (const value of [change.from, change.to].flat()) {
         if (typeof value !== "string") continue;
         if (field in PEOPLE_FIELDS) personIds.add(value);
         if (field === "teamId") teamIds.add(value);
+        if (field === "projectId") projectIds.add(value);
       }
     }
   }
-  const [people, teamRows] = await Promise.all([
+  const [people, teamRows, projectRows] = await Promise.all([
     personIds.size > 0
       ? db
           .select({ id: users.id, name: personName(users) })
@@ -459,8 +510,14 @@ async function history(db: DbOrTx, viewer: Viewer, where: SQL, limit = 200): Pro
           .from(teams)
           .where(inArray(teams.id, [...teamIds]))
       : [],
+    projectIds.size > 0
+      ? db
+          .select({ id: projects.id, name: projects.name })
+          .from(projects)
+          .where(inArray(projects.id, [...projectIds]))
+      : [],
   ]);
-  const names = new Map([...people, ...teamRows].map((row) => [row.id, row.name]));
+  const names = new Map([...people, ...teamRows, ...projectRows].map((row) => [row.id, row.name]));
   const shown = (field: string, value: unknown): string | null => {
     if (value === null || value === undefined || value === "") return null;
     if (Array.isArray(value)) {
@@ -471,7 +528,7 @@ async function history(db: DbOrTx, viewer: Viewer, where: SQL, limit = 200): Pro
           : value.map(String);
       return items.length > 0 ? items.join(", ") : null;
     }
-    if (field in PEOPLE_FIELDS || field === "teamId") return names.get(String(value)) ?? "?";
+    if (field in PEOPLE_FIELDS || field in NAMED_FIELDS) return names.get(String(value)) ?? "?";
     const text = String(value);
     return text.length > SHOWN_TEXT ? `${text.slice(0, SHOWN_TEXT - 1)}…` : text;
   };
@@ -486,13 +543,14 @@ async function history(db: DbOrTx, viewer: Viewer, where: SQL, limit = 200): Pro
   for (const row of rows) {
     const ordered = Object.entries(row.changes).sort(([a], [b]) => fieldRank(a) - fieldRank(b));
     const changes: FieldChange[] = ordered.map(([field, change]) => ({
-      field: PEOPLE_FIELDS[field] ?? (field === "teamId" ? "team" : field),
+      field: PEOPLE_FIELDS[field] ?? NAMED_FIELDS[field] ?? field,
       from: shown(field, change.from),
       to: shown(field, change.to),
     }));
     let canUndo = false;
     if (row.task?.number !== undefined && row.task.number !== null && row.taskId) {
-      const access = await accessOf(row.projectId);
+      // Who may undo follows the task's project now (it may have left the inbox since).
+      const access = row.task.projectId ? await accessOf(row.task.projectId) : null;
       const plan = undoPlan(
         { action: row.action, changes: row.changes, undone: Boolean(row.undoneBy) },
         {
@@ -500,7 +558,10 @@ async function history(db: DbOrTx, viewer: Viewer, where: SQL, limit = 200): Pro
           comment: row.commentId ? { hidden: Boolean(row.commentHiddenAt) } : null,
         },
       );
-      canUndo = Boolean(access) && canEditTask(viewer, access!, row.task) && !("refused" in plan);
+      canUndo =
+        (row.task.projectId === null || Boolean(access)) &&
+        canEditTask(viewer, access, row.task) &&
+        !("refused" in plan);
     }
     events.push({
       id: row.id,

@@ -7,6 +7,7 @@ import {
   projectListQuerySchema,
   taskInputSchema,
   taskListQuerySchema,
+  taskMoveSchema,
   taskUpdateSchema,
 } from "@hub/shared/api/projects";
 import type { UserPrincipal } from "../../auth/principal";
@@ -18,6 +19,7 @@ import {
   addComment,
   createProject,
   createTask,
+  moveTask,
   setArchived,
   undoEvent,
   updateProject,
@@ -26,6 +28,7 @@ import {
 import {
   findProject,
   findTask,
+  inboxTasks,
   listProjects,
   listTasks,
   myTasks,
@@ -38,7 +41,8 @@ import type { Changer } from "./rules";
 
 /*
  * The projects' API under /api/v1/projects (docs/projects.md). Every member
- * reads every project; the rules in rules.ts decide who changes what.
+ * reads every project; the rules in rules.ts decide who changes what. A
+ * task in the inbox (no project) exists only for its assignee and creator.
  * Projects are addressed as P-<number>, tasks as T-<number>.
  */
 
@@ -61,9 +65,9 @@ async function projectOf(c: Context<AppEnv>) {
   return project;
 }
 
-async function taskOf(c: Context<AppEnv>) {
+async function taskOf(c: Context<AppEnv>, principal: UserPrincipal) {
   const number = parseTaskRef(c.req.param("ref") ?? "");
-  const task = number ? await findTask(getDb(), number) : undefined;
+  const task = number ? await findTask(getDb(), number, principal.id) : undefined;
   if (!task) throw notFound("This task does not exist");
   return task;
 }
@@ -91,38 +95,59 @@ router.get("/projects/my-tasks", async (c) => {
   return c.json({ items: await myTasks(getDb(), principal.id) });
 });
 
+/** The signed-in person's inbox: tasks without a project they were given or created. */
+router.get("/projects/inbox", async (c) => {
+  const principal = requireUser(c);
+  return c.json({ items: await inboxTasks(getDb(), principal.id, queryOf(c, taskListQuerySchema)) });
+});
+
+/** A new task in the inbox, seen only by its creator and assignee. */
+router.post("/projects/inbox", async (c) => {
+  const principal = requireUser(c);
+  const input = await jsonBody(c, taskInputSchema);
+  return c.json(await createTask(getDb(), changerOf(principal), null, input), 201);
+});
+
 // ---------------------------------------------------------------------------
 // Tasks
 // ---------------------------------------------------------------------------
 
 router.get("/projects/tasks/:ref", async (c) => {
   const principal = requireUser(c);
-  const task = await taskOf(c);
+  const task = await taskOf(c, principal);
   return c.json(await taskDetail(getDb(), viewerOf(principal), task.id));
 });
 
 router.patch("/projects/tasks/:ref", async (c) => {
   const principal = requireUser(c);
-  const task = await taskOf(c);
+  const task = await taskOf(c, principal);
   const update = await jsonBody(c, taskUpdateSchema);
   return c.json(await updateTask(getDb(), changerOf(principal), task.id, update));
 });
 
 router.post("/projects/tasks/:ref/archive", async (c) => {
   const principal = requireUser(c);
-  const task = await taskOf(c);
+  const task = await taskOf(c, principal);
   return c.json(await setArchived(getDb(), changerOf(principal), task.id, true));
 });
 
 router.post("/projects/tasks/:ref/restore", async (c) => {
   const principal = requireUser(c);
-  const task = await taskOf(c);
+  const task = await taskOf(c, principal);
   return c.json(await setArchived(getDb(), changerOf(principal), task.id, false));
+});
+
+/** Moves a task from the inbox into a project. */
+router.post("/projects/tasks/:ref/move", async (c) => {
+  const principal = requireUser(c);
+  const task = await taskOf(c, principal);
+  const move = await jsonBody(c, taskMoveSchema);
+  return c.json(await moveTask(getDb(), changerOf(principal), task.id, move));
 });
 
 router.post("/projects/tasks/:ref/comments", async (c) => {
   const principal = requireUser(c);
-  const task = await taskOf(c);
+  const task = await taskOf(c, principal);
   const input = await jsonBody(c, commentInputSchema);
   return c.json(await addComment(getDb(), changerOf(principal), task.id, input), 201);
 });

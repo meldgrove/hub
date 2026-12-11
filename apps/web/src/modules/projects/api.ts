@@ -19,6 +19,7 @@ export const projectKeys = {
   history: (ref: string) => ["projects", "history", ref] as const,
   task: (ref: string) => ["projects", "task", ref] as const,
   mine: ["projects", "mine"] as const,
+  inbox: (query: TaskListQuery) => ["projects", "inbox", query] as const,
   options: ["projects", "options"] as const,
 };
 
@@ -68,6 +69,15 @@ export function useMyProjectTasks() {
   return useQuery({
     queryKey: projectKeys.mine,
     queryFn: ({ signal }) => api.get<TaskList>("/projects/my-tasks", undefined, signal),
+  });
+}
+
+/** The signed-in person's tasks without a project. */
+export function useInboxTasks(query: TaskListQuery) {
+  return useQuery({
+    queryKey: projectKeys.inbox(query),
+    queryFn: ({ signal }) => api.get<TaskList>("/projects/inbox", { ...query }, signal),
+    placeholderData: keepPreviousData,
   });
 }
 

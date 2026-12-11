@@ -20,12 +20,27 @@ export function canEditProject(who: Pick<Changer, "personId" | "isAdmin">, proje
   return who.isAdmin || project.ownerId === who.personId || project.memberIds.includes(who.personId);
 }
 
-/** A task: whoever may change its project, and its assignee. */
+/** Who a task concerns: its project (null in the inbox), assignee and creator. */
+export type TaskAccess = { projectId: string | null; assigneeId: string | null; createdBy: string };
+
+/**
+ * Everyone sees the tasks of projects. A task in the inbox (no project) only
+ * its assignee and the person who created it, admins included.
+ */
+export function canSeeTask(who: Pick<Changer, "personId">, task: TaskAccess): boolean {
+  return task.projectId !== null || task.assigneeId === who.personId || task.createdBy === who.personId;
+}
+
+/**
+ * A task: whoever may change its project, and its assignee. In the inbox
+ * (`project` null): its assignee and its creator.
+ */
 export function canEditTask(
   who: Pick<Changer, "personId" | "isAdmin">,
-  project: ProjectAccess,
-  task: { assigneeId: string | null },
+  project: ProjectAccess | null,
+  task: { assigneeId: string | null; createdBy: string },
 ): boolean {
+  if (!project) return task.assigneeId === who.personId || task.createdBy === who.personId;
   return canEditProject(who, project) || task.assigneeId === who.personId;
 }
 

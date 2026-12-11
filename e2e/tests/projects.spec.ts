@@ -166,6 +166,55 @@ class MemoryProvider implements OAuthClientProvider {
 
 type ToolResult = { isError?: boolean; structuredContent?: Record<string, unknown>; content: unknown };
 
+test("a task without a project stays in the inbox of its two people until it moves", async ({ browser }) => {
+  // Ada, an admin, syncs the directory so that Oscar can be chosen.
+  const ada = await signIn(browser, "ada");
+  await expect(sidebar(ada).getByRole("link", { name: "Projects" })).toBeVisible();
+  await apiCall(ada, "POST", "/directory/sync");
+  const erin = await signIn(browser, "erin");
+  await expect(sidebar(erin).getByRole("link", { name: "Projects" })).toBeVisible();
+  const me = await apiCall<{ id: string }>(erin, "GET", "/me");
+  const { number } = await apiCall<{ number: number }>(erin, "POST", "/projects", {
+    name: "Donor day",
+    status: "active",
+    ownerId: me.id,
+  });
+
+  // Erin adds a task without a project for Oscar.
+  await sidebar(erin).getByRole("link", { name: "Projects" }).click();
+  await erin.getByRole("link", { name: "Inbox" }).click();
+  await expect(erin.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await erin.getByRole("button", { name: "New task" }).click();
+  const dialog = erin.getByRole("dialog");
+  await dialog.getByLabel("Title").fill("Send Anna the budget");
+  await dialog.getByLabel("Assignee", { exact: true }).click();
+  await erin.getByRole("option", { name: "Oscar Operations" }).click();
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  const link = erin.getByRole("link", { name: /Send Anna the budget/ });
+  await expect(link).toBeVisible();
+  const ref = (await link.getAttribute("href"))!.split("/").pop()!;
+
+  // Oscar has it on My tasks; Ada, an admin, doesn't find it.
+  const oscar = await signIn(browser, "oscar");
+  await sidebar(oscar).getByRole("link", { name: "My tasks" }).click();
+  await expect(oscar.getByRole("link", { name: /Send Anna the budget/ })).toBeVisible();
+  await ada.goto(`/projects/tasks/${ref}`);
+  await expect(ada.getByText("This task does not exist")).toBeVisible();
+
+  // Erin moves it into her project; now everyone sees it there.
+  await link.click();
+  await expect(erin.getByText("This task has no project", { exact: false })).toBeVisible();
+  await erin.getByRole("button", { name: "Move to project" }).click();
+  await erin.getByRole("dialog").getByLabel("Project").selectOption({ label: "Donor day" });
+  await erin.getByRole("dialog").getByRole("button", { name: "Move" }).click();
+  await expect(erin.getByText(`${ref} moved to Donor day`)).toBeVisible();
+  await expect(erin.getByRole("link", { name: /Donor day/ })).toBeVisible();
+  await ada.goto(`/projects/P-${number}`);
+  await expect(ada.getByRole("link", { name: /Send Anna the budget/ })).toBeVisible();
+
+  for (const page of [erin, oscar, ada]) await page.context().close();
+});
+
 test("an AI app changes a task for its person, and the person undoes it", async ({ browser }) => {
   const oscar = await signIn(browser, "oscar");
   await expect(sidebar(oscar).getByRole("link", { name: "Projects" })).toBeVisible();
