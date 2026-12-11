@@ -1,0 +1,57 @@
+import { sql } from "drizzle-orm";
+import type { DbOrTx } from "../db/client";
+import { knowledgeQueue } from "../db/schema";
+
+/*
+ * How a module puts its documents in the shared index (`docs/architecture.md`,
+ * Search): it names a `KnowledgeSource` in its `ServerModule`, and calls
+ * `noteChanged` in the transaction of every change.
+ */
+
+export type DocumentFacts = Record<string, string | number | boolean | null | string[]>;
+
+/** A document as the index stores it. */
+export type SourceDocument = {
+  /** The source's kind of document, e.g. `decision`. */
+  type: string;
+  /** A short reference people use, e.g. `LB-12`. */
+  ref: string | null;
+  title: string;
+  /** Where it is in the Hub, e.g. `/logbook/LB-12`. */
+  path: string;
+  summary: string;
+  /** The rest of its text: searched, embedded, and what `fetch` returns. */
+  body: string;
+  status: string | null;
+  /** When it happened or last changed. */
+  date: Date | null;
+  /** Short facts, e.g. the team. */
+  metadata: DocumentFacts;
+};
+
+export type KnowledgeSource = {
+  /** Raise it when `document` returns something new: every document is read again. */
+  version: number;
+  /**
+   * The document as every member may see it; null when it is gone or not
+   * for everyone (a draft): then it leaves the index.
+   */
+  document(db: DbOrTx, key: string): Promise<SourceDocument | null>;
+  /** The keys of every document, for the first index and after a new `version`. */
+  keys(db: DbOrTx): Promise<string[]>;
+};
+
+/**
+ * Queues a document of `source` (the module's ID) for the index. Call it in
+ * the transaction of the change: the worker reads the document after the
+ * change commits, so the index never misses one.
+ */
+export async function noteChanged(db: DbOrTx, source: string, key: string) {
+  await db
+    .insert(knowledgeQueue)
+    .values({ source, key, queuedAt: sql`clock_timestamp()` })
+    .onConflictDoUpdate({
+      target: [knowledgeQueue.source, knowledgeQueue.key],
+      set: { queuedAt: sql`clock_timestamp()` },
+    });
+}

@@ -36,6 +36,13 @@
       "when": 1796919315556,
       "tag": "0004_logbook_no_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796963513873,
+      "tag": "0005_knowledge_index",
+      "breakpoints": true
     }
   ]
 }

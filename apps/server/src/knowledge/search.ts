@@ -1,0 +1,275 @@
+import { and, desc, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
+import { MODULES } from "@hub/shared/api/modules";
+import {
+  HIGHLIGHT_END,
+  HIGHLIGHT_START,
+  MAX_SNIPPET,
+  type KnowledgeDocument,
+  type SearchHit,
+  type SearchResults,
+} from "@hub/shared/api/search";
+import { config } from "../config";
+import { activeModules } from "../core/modules";
+import { iso } from "../core/iso";
+import type { DbOrTx } from "../db/client";
+import { knowledgeDocuments } from "../db/schema";
+import { passagesOf } from "./semantic/passages";
+import { fuse, semanticMatches } from "./semantic/search";
+
+/*
+ * Search of the shared index, by words (PostgreSQL full-text search in
+ * English and German, and word for word) and, with Qdrant, by meaning,
+ * fused into one list. Every indexed document is visible to every member;
+ * documents of modules that are off are left out.
+ */
+
+/** The text search configurations: the first one also marks the matching words. */
+const LANGUAGES = ["english", "german", "simple"] as const;
+/** Most words of a query that count one by one, after the common ones went. */
+const MAX_WORDS = 12;
+
+type Row = typeof knowledgeDocuments.$inferSelect;
+
+/** The sources of modules that are off. */
+export async function hiddenSources(db: DbOrTx): Promise<string[]> {
+  const active = await activeModules(db);
+  return MODULES.filter((id) => !active.has(id));
+}
+
+const visible = (hidden: string[]): SQL | undefined =>
+  hidden.length > 0 ? notInArray(knowledgeDocuments.source, hidden) : undefined;
+
+function tsQuery(text: string): SQL {
+  return sql.join(
+    LANGUAGES.map((language) => sql`websearch_to_tsquery(${language}::regconfig, ${text})`),
+    sql` || `,
+  );
+}
+
+/** A text in every search configuration, unweighted. */
+function textVector(text: SQL): SQL {
+  return sql.join(
+    LANGUAGES.map((language) => sql`to_tsvector(${language}::regconfig, ${text})`),
+    sql` || `,
+  );
+}
+
+/** The words of a query (at most 50), without the signs around them; a word with a minus before it does not count. */
+export function wordsOf(query: string): string[] {
+  const words: string[] = [];
+  for (const part of query.split(/\s+/)) {
+    if (part.startsWith("-")) continue;
+    const word = part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").slice(0, 100);
+    if (word && !words.some((other) => other.toLowerCase() === word.toLowerCase())) words.push(word);
+  }
+  return words.slice(0, 50);
+}
+
+const textArray = (values: string[]) =>
+  sql`array[${sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `,
+  )}]::text[]`;
+
+/**
+ * A quoted phrase or a word left out (`-wifi`) asks for exactly that: no
+ * words one by one, and nothing merely near in meaning.
+ */
+async function asksForExactly(db: DbOrTx, query: string): Promise<boolean> {
+  if (query.includes('"')) return true;
+  if (!query.includes("-")) return false;
+  // Left out as PostgreSQL reads it (`travel (-wifi)`, `travel - wifi`): a `!` outside the quoted words.
+  const parsed = await db.execute<{ query: string }>(
+    sql`select websearch_to_tsquery('simple', ${query})::text as query`,
+  );
+  return parsed.rows[0]?.query.replace(/'(?:[^']|'')*'/g, "").includes("!") ?? false;
+}
+
+/**
+ * The words that narrow a search: those no search language counts as too
+ * common ("wie", "the"). The `simple` configuration keeps every word, so
+ * without this a question's small words would match almost every document.
+ * None for a query with a quoted phrase or a word left out.
+ */
+async function searchWords(db: DbOrTx, query: string): Promise<string[]> {
+  if (await asksForExactly(db, query)) return [];
+  const words = wordsOf(query);
+  if (words.length === 0) return [];
+  const { rows } = await db.execute<{ word: string }>(sql`
+    select word from unnest(${textArray(words)}) with ordinality as w(word, n)
+    where numnode(plainto_tsquery('english', word)) > 0 and numnode(plainto_tsquery('german', word)) > 0
+    order by n`);
+  return rows.map((row) => row.word).slice(0, MAX_WORDS);
+}
+
+/** One word in every search configuration. */
+function wordQuery(word: string): SQL {
+  return sql`(${sql.join(
+    LANGUAGES.map((language) => sql`plainto_tsquery(${language}::regconfig, ${word})`),
+    sql` || `,
+  )})`;
+}
+
+export function snippetOf(text: string) {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > MAX_SNIPPET ? `${flat.slice(0, MAX_SNIPPET - 1)}…` : flat;
+}
+
+/** A result before it becomes a hit: the document, the text to show, and whether it matched precisely. */
+type Found = { row: Row; snippet: string | null; precise: boolean };
+
+/*
+ * Documents with some of the words count too, so that a question finds the
+ * documents that answer it: an exact reference (`LB-12`) first, then
+ * documents with every word (or the quoted phrase), then by how many of the
+ * words they have, then `ts_rank`.
+ */
+async function byWords(db: DbOrTx, query: string, limit: number, hidden: string[]): Promise<Found[]> {
+  const all = sql`(${tsQuery(query)})`;
+  const words = await searchWords(db, query);
+  const any = words.length > 0 ? sql`(${sql.join(words.map(wordQuery), sql` || `)})` : all;
+  const vector = knowledgeDocuments.searchVector;
+  const matched =
+    words.length > 0
+      ? sql`(${sql.join(
+          words.map((word) => sql`(${vector} @@ ${wordQuery(word)})::int`),
+          sql` + `,
+        )})`
+      : sql`0`;
+  const ref = query.trim().toUpperCase();
+  const isRef = sql`upper(coalesce(${knowledgeDocuments.ref}, '')) = ${ref}`;
+  const headline = `StartSel=${HIGHLIGHT_START}, StopSel=${HIGHLIGHT_END}, MaxWords=35, MinWords=12, ShortWord=2, MaxFragments=1, FragmentDelimiter=" … "`;
+  const score = sql<number>`(case when ${isRef} then 100 else 0 end)
+    + (case when ${vector} @@ ${all} then 1 else 0 end) + ${matched}
+    + ts_rank(${vector}, ${any})`;
+  // The summary, unless only the whole text has the words (an answer deep in a page).
+  const inSummary = sql`(${textVector(sql`${knowledgeDocuments.title} || ' ' || ${knowledgeDocuments.summary}`)}) @@ ${any}`;
+  const inBody = sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`;
+  const text = sql`case when ${knowledgeDocuments.summary} = '' or (not ${inSummary} and ${inBody}) then ${knowledgeDocuments.body} else ${knowledgeDocuments.summary} end`;
+  return db
+    .select({
+      row: knowledgeDocuments,
+      snippet: sql<string | null>`ts_headline(${LANGUAGES[0]}::regconfig, ${text}, ${any}, ${headline})`,
+      precise: sql<boolean>`(${vector} @@ ${all} or ${isRef})`,
+    })
+    .from(knowledgeDocuments)
+    .where(and(sql`(${vector} @@ ${any} or ${vector} @@ ${all} or ${isRef})`, visible(hidden)))
+    .orderBy(desc(score), desc(knowledgeDocuments.date))
+    .limit(limit);
+}
+
+/*
+ * The documents nearest in meaning, read again from PostgreSQL, and only as
+ * Qdrant has them now (their vectors are of this text); the text shown is
+ * the passage that matched.
+ */
+async function byMeaning(
+  db: DbOrTx,
+  query: string,
+  limit: number,
+  hidden: string[],
+  signal: AbortSignal,
+): Promise<Found[]> {
+  const matches = await semanticMatches(query, limit * 2, hidden, signal);
+  if (matches.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(knowledgeDocuments)
+    .where(
+      and(
+        inArray(
+          knowledgeDocuments.id,
+          matches.map((match) => match.documentId),
+        ),
+        sql`${knowledgeDocuments.vectorsUpdatedAt} = ${knowledgeDocuments.updatedAt}`,
+        visible(hidden),
+      ),
+    );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return matches
+    .flatMap((match) => {
+      const row = byId.get(match.documentId);
+      if (!row) return [];
+      const passage = passagesOf(row)[match.passage];
+      return [{ row, snippet: passage ? passage.replace(/^#{1,6}\s+/gm, "") : null, precise: false }];
+    })
+    .slice(0, limit);
+}
+
+export const documentIdOf = (row: Pick<Row, "source" | "key">) => `${row.source}:${row.key}`;
+
+function hitOf(row: Row, snippet: string | null): SearchHit {
+  return {
+    id: documentIdOf(row),
+    source: row.source,
+    type: row.type,
+    ref: row.ref,
+    title: row.title,
+    path: row.path,
+    status: row.status,
+    date: iso(row.date),
+    snippet: snippetOf(snippet ?? (row.summary || row.body)),
+  };
+}
+
+/**
+ * Search by words and, with QDRANT_URL, by meaning, fused into one list
+ * (`fuse`): an exact reference (`LB-12`) and documents with every word
+ * first. A document found by meaning shows its passage.
+ */
+export async function searchKnowledge(
+  db: DbOrTx,
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<SearchResults> {
+  const hidden = await hiddenSources(db);
+  const semantic = config().semantic !== null && !(await asksForExactly(db, query));
+  const [words, meaning] = await Promise.all([
+    byWords(db, query, limit, hidden),
+    semantic ? byMeaning(db, query, limit, hidden, signal) : Promise.resolve([]),
+  ]);
+  const passages = new Map(meaning.map((found) => [found.row.id, found.snippet]));
+  const items = fuse(
+    words,
+    meaning,
+    (found) => found.row.id,
+    (found) => found.precise,
+    limit,
+  ).map(({ row, snippet }) => hitOf(row, passages.get(row.id) ?? snippet));
+  return { items, semantic };
+}
+
+/** A document by its ID (`<source>:<key>`); null when the index has none or its module is off. */
+export async function getDocument(db: DbOrTx, id: string): Promise<KnowledgeDocument | null> {
+  const colon = id.indexOf(":");
+  if (colon < 1) return null;
+  const [source, key] = [id.slice(0, colon), id.slice(colon + 1)];
+  const hidden = await hiddenSources(db);
+  if (hidden.includes(source)) return null;
+  const [row] = await db
+    .select()
+    .from(knowledgeDocuments)
+    .where(and(eq(knowledgeDocuments.source, source), eq(knowledgeDocuments.key, key)));
+  if (!row) return null;
+  return {
+    id: documentIdOf(row),
+    source: row.source,
+    type: row.type,
+    ref: row.ref,
+    title: row.title,
+    path: row.path,
+    status: row.status,
+    date: iso(row.date),
+    summary: row.summary,
+    body: row.body,
+    metadata: Object.fromEntries(
+      Object.entries(row.metadata).filter(
+        (entry): entry is [string, string | number | boolean | null | string[]] =>
+          entry[1] === null ||
+          ["string", "number", "boolean"].includes(typeof entry[1]) ||
+          (Array.isArray(entry[1]) && entry[1].every((value) => typeof value === "string")),
+      ),
+    ),
+  };
+}

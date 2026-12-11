@@ -15,6 +15,8 @@ One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
   of the modules: writes the morning briefs that are due and deletes old
   ones, every five minutes; keeps the readiness of Logbook proposals current
   as deadlines pass, every five minutes. A module that is off skips its runs.
+  Every minute it brings the shared index for search up to date
+  ([Search](#search)).
 - **migrate**: applies the Drizzle migrations under an advisory lock.
 - **all**: web and worker in one process.
 
@@ -28,8 +30,9 @@ into modules with clear walls between them.
 
 - **Core** (always on): `meta` (the app's sign-in settings, the signed-in
   person, the module switches), `people` (people, teams, the directory and
-  the audit log), `ai` (the installation's AI model), and on the web
-  `overview`, `profile` (My settings) and `admin`.
+  the audit log), `ai` (the installation's AI model), `search` (the shared
+  index, [Search](#search)), and on the web `overview`, `profile` (My
+  settings) and `admin`.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
@@ -38,8 +41,8 @@ into modules with clear walls between them.
 Each module lives in one folder on each side and declares what it adds:
 
 - `apps/server/src/modules/<id>/index.ts`: a `ServerModule` (`core/modules.ts`)
-  with its API routes (`api`) and scheduled jobs (`jobs`); its tables are in
-  `schema.ts` next to it. `modules/index.ts` lists every module; only
+  with its API routes (`api`), scheduled jobs (`jobs`) and documents for
+  search (`knowledge`); its tables are in `schema.ts` next to it. `modules/index.ts` lists every module; only
   `http/app.ts` and the worker read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
   its pages (`routes`), sidebar entries (`nav`, `admin`), overview cards
@@ -106,6 +109,12 @@ PostgreSQL holds everything. The core tables are in
   `logbook_events` records every change. People are `users` with a role,
   teams are `teams`. Triggers refuse deletes (and changes to
   revisions, addenda and events), except for never-submitted drafts.
+- `knowledge_*`: the shared index for search ([Search](#search)).
+  `knowledge_documents` holds a copy of each document the modules offer
+  (with a weighted full-text `search_vector` in simple, English and German,
+  and when Qdrant last got its vectors); `knowledge_queue` the documents
+  that changed and wait for the worker; `knowledge_vector_removals` the
+  documents whose vectors Qdrant still has.
 
 ## Sign-in, roles and teams
 
@@ -148,6 +157,51 @@ insert on the unique (person, date) index, so the worker and the **Write it
 now** button never write it twice; a brief stuck in writing for ten minutes
 counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due. See
 [Morning brief](morning-brief.md).
+
+## Search
+
+One search across the Hub, for people in the web app and, later, for AI
+tools. Modules put their documents in a shared index; the core searches it.
+
+- **Sources.** A module offers its documents with `knowledge` in its
+  `ServerModule`: a `KnowledgeSource` (`knowledge/source.ts`) returns one
+  document by key (title, reference such as `LB-12`, path in the Hub,
+  summary, text, status, date, short facts), or null when it is gone or not
+  for everyone, and lists every key. Everything in the index is visible to
+  every member, so a source leaves out what only some may see (Logbook
+  drafts). In the transaction of every change the module calls
+  `noteChanged(tx, "<module id>", key)`; the Logbook does it in
+  `recordEvent`, which every change of an entry calls.
+- **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
+  document from its module and stores, updates or removes its copy in
+  `knowledge_documents`. A queue row is removed only when it was not queued
+  again meanwhile. A source that is new, or raises its `version`, gets every
+  document queued; the documents of a source that no longer exists leave
+  the index. An unchanged document keeps its `updated_at`.
+- **By words** (`knowledge/search.ts`, ported from Connector): PostgreSQL
+  full-text search in English, German and word for word. An exact reference
+  (`LB-12`) comes first, then documents with every word, then by how many of
+  the words they have. The words that matched are marked in the snippet.
+- **By meaning** (with `QDRANT_URL` and `EMBEDDINGS_URL`,
+  `knowledge/semantic/`): after the index job, the worker cuts each new or
+  changed document into passages of about 1,200 characters (each with the
+  title in front), has the embedding service turn them into vectors and
+  stores them in Qdrant (one collection per model, `hub_<model>_<hash>`;
+  a point holds only the document's ID, source and passage number). A search
+  embeds the query and asks Qdrant for the nearest documents (each once, by
+  its nearest passage), within five seconds. Results by words and by
+  meaning are fused (reciprocal rank fusion); precise results by words stay
+  on top, and a document found by meaning shows the passage that matched.
+  A quoted phrase or a word left out (`-wifi`) searches by words only.
+  PostgreSQL stays the record: Qdrant can be rebuilt from it at any time.
+  When Qdrant or the embedding service fails, search goes on by words and
+  the worker tries again on its next run.
+- **Modules that are off**: their documents stay in the index and current,
+  but search leaves them out.
+- **API**: `GET /api/v1/search?q=&limit=` (members) returns the results;
+  `GET /api/v1/search/documents/<source>:<key>` one document with its text.
+  The web app's search (⌘K) shows documents above people, and "Show all
+  results" opens `/search`.
 
 ## Back-channel logout
 

@@ -1,0 +1,51 @@
+# Adds search by meaning: Qdrant (the vectors) and Text Embeddings Inference
+# with the multilingual model BAAI/bge-m3 (the embedding service), on the
+# containers' own network only:
+#   COMPOSE_FILE=compose.yaml:compose.semantic.yaml in .env (with
+#   compose.postgres.yaml: compose.yaml:compose.postgres.yaml:compose.semantic.yaml)
+#   docker compose up -d --pull always
+# The embedding service downloads the model (about 2 GB) at its first start
+# and needs about 3 GB of memory. The worker then embeds every document;
+# search works by words meanwhile. Qdrant's volume can be rebuilt from the
+# database at any time: no backup needed (docs/deployment.md).
+
+x-semantic: &semantic
+  QDRANT_URL: http://qdrant:6333
+  EMBEDDINGS_URL: http://embeddings/v1
+  EMBEDDINGS_MODEL: BAAI/bge-m3
+  # With bge-m3, passages that answer a query score about 0.6 and more,
+  # unrelated ones below 0.45. EMBEDDINGS_MIN_SCORE in .env changes it.
+  EMBEDDINGS_MIN_SCORE: ${EMBEDDINGS_MIN_SCORE:-0.5}
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    restart: unless-stopped
+    volumes:
+      - qdrant:/qdrant/storage
+
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    restart: unless-stopped
+    # Four threads and batches of 2048 tokens (a passage has at most 1,200
+    # characters; --auto-truncate cuts longer input instead of refusing it):
+    # about 2.6 GB of memory and 3 passages a second.
+    command: ["--model-id", "BAAI/bge-m3", "--max-batch-tokens", "2048", "--auto-truncate"]
+    environment:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      RAYON_NUM_THREADS: "4"
+    volumes:
+      - embeddings:/data
+
+  web:
+    environment: *semantic
+    depends_on: [qdrant, embeddings]
+
+  worker:
+    environment: *semantic
+    depends_on: [qdrant, embeddings]
+
+volumes:
+  qdrant:
+  embeddings:

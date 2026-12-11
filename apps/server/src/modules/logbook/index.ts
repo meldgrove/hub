@@ -1,5 +1,6 @@
 import type { ServerModule } from "../../core/modules";
 import { getDb } from "../../db/client";
+import { logbookKnowledge } from "./knowledge";
 import { refreshReadiness } from "./process";
 import routes from "./routes";
 
@@ -7,6 +8,7 @@ import routes from "./routes";
 export const logbookModule: ServerModule = {
   id: "logbook",
   api: routes,
+  knowledge: logbookKnowledge,
   jobs: [
     // Proposals become ready to decide when their objection deadline passes.
     {

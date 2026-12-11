@@ -5,6 +5,7 @@ import { connectionsModule } from "./connections";
 import { logbookModule } from "./logbook";
 import meta from "./meta";
 import people from "./people";
+import search from "./search";
 
 /**
  * Every module of the Hub. Only `http/app.ts` and the worker read this list;
@@ -14,6 +15,7 @@ export const MODULES: ServerModule[] = [
   { id: "meta", core: true, api: meta },
   { id: "people", core: true, api: people },
   { id: "ai", core: true, api: ai },
+  { id: "search", core: true, api: search },
   connectionsModule,
   briefModule,
   logbookModule,

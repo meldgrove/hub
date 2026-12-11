@@ -1,6 +1,7 @@
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { LayoutDashboard } from "lucide-react";
+import type { SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@/ui/components/app-frame";
 import { useMe } from "@/hooks/use-me";
@@ -66,15 +67,34 @@ export function AppLayout() {
           nav.flatMap((group) => group.items),
         );
 
-  // Search finds people by name, email or team.
-  const findPeople = async (query: string, signal: AbortSignal): Promise<SearchResult[]> => {
-    const { items } = await api.get<PeopleList>("/people", { q: query }, signal);
-    return items.slice(0, 8).map((person) => ({
-      href: `/people?${new URLSearchParams({ q: person.email })}`,
-      title: person.name || person.email,
-      reference: person.email,
-      kind: person.teams.map((team) => team.name).join(", ") || t("people"),
-    }));
+  // Search finds documents of the index (Logbook entries; by words and by
+  // meaning), then people by name, email or team.
+  const find = async (query: string, signal: AbortSignal): Promise<SearchResult[]> => {
+    const [documents, people] = await Promise.all([
+      api
+        .get<SearchResults>("/search", { q: query, limit: 6 }, signal)
+        .then((results) => results.items)
+        // People still show when the index cannot answer.
+        .catch((error: unknown) => {
+          if (signal.aborted) throw error;
+          return [];
+        }),
+      api.get<PeopleList>("/people", { q: query }, signal).then((list) => list.items),
+    ]);
+    return [
+      ...documents.map((hit) => ({
+        href: hit.path,
+        title: hit.title,
+        reference: hit.ref ?? undefined,
+        kind: modules.find((module) => module.id === hit.source)?.name?.[locale] ?? hit.source,
+      })),
+      ...people.slice(0, documents.length > 0 ? 4 : 8).map((person) => ({
+        href: `/people?${new URLSearchParams({ q: person.email })}`,
+        title: person.name || person.email,
+        reference: person.email,
+        kind: person.teams.map((team) => team.name).join(", ") || t("people"),
+      })),
+    ];
   };
 
   const signOut = async () => {
@@ -97,8 +117,8 @@ export function AppLayout() {
       onSignOut={() => void signOut()}
       breadcrumbs={breadcrumbs}
       search={{
-        find: findPeople,
-        allResultsHref: (q) => `/people?${new URLSearchParams({ q })}`,
+        find,
+        allResultsHref: (q) => `/search?${new URLSearchParams({ q })}`,
       }}
     >
       <Outlet />

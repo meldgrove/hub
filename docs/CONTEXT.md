@@ -46,6 +46,24 @@ composition points read it: `http/app.ts` and the worker on the server,
 greeting (`header`), across the width (`top`) or in the two columns
 (`grid`). **Settings card**: what a module adds to My settings.
 
+### Search
+
+**Search**: one search across the Hub (core), by words and, when set up,
+by meaning. _Avoid_: semantic search (for the whole), lookup.
+
+**Shared index** (`knowledge_documents`): the copy of every document the
+modules offer for search. Everything in it is visible to every member.
+_Avoid_: index (that is a module's `index.ts`), knowledge base.
+
+**Document**: one thing in the shared index, e.g. a Logbook entry. Its ID
+is `<source>:<key>`. _Avoid_: item, record, hit (a hit is a search result).
+
+**Source**: a module that offers documents (`knowledge` in its
+`ServerModule`).
+
+**By meaning**: search with vectors (Qdrant and an embedding model) that
+finds documents without their words. _Avoid_: AI search.
+
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With
