@@ -19,6 +19,11 @@ pages.
 - **Projects**: projects with tasks, comments and the history of every
   change; My tasks gathers what waits for each person. AI apps read
   projects and change tasks for their person, and people undo any change.
+- **Meetings**: one shared log of what came out of each meeting: notes,
+  small decisions and tasks. After a meeting the overview asks its people;
+  the AI model suggests decisions and tasks from the notes, a person
+  confirms each, and tasks go to the owner's inbox in Projects. A meeting
+  of a series shows last time's open tasks.
 - **Handbook**: the organisation's pages in spaces for everyone or for
   chosen teams, written in rich text or Markdown. Owners and editors change
   pages; readers and AI apps suggest changes for them to review and merge.
@@ -36,7 +41,7 @@ pages.
   project tasks, for them; they can disconnect it at any time. Bots such as Crew search with service tokens
   that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
-  (connected accounts, morning brief, Logbook, Projects, Handbook); the data
+  (connected accounts, morning brief, Logbook, Projects, Meetings, Handbook); the data
   stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
@@ -79,6 +84,8 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   deadlines.
 - [Projects](docs/projects.md): projects and tasks, who may change what,
   history and undo, the tools for AI apps.
+- [Meetings](docs/meetings.md): meeting logs, who is asked and who writes,
+  what the AI model sees, the tools for AI apps.
 - [Handbook](docs/handbook.md): spaces and pages, who reads and edits them,
   change sets, uploads, the tools for AI apps, spaces from GitHub.
 - [IT knowledge base](docs/it-knowledge-base.md): moving it from the former

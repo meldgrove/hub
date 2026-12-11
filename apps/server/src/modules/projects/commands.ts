@@ -263,6 +263,15 @@ export async function createTask(
   });
 }
 
+/** A task in the inbox, for other modules (Meetings): seen by its assignee and `who`. */
+export function createInboxTask(
+  db: DbOrTx,
+  who: Changer,
+  input: { title: string; description: string; assigneeId: string | null; dueDate: string | null },
+): Promise<TaskRef> {
+  return createTask(db, who, null, { ...input, status: "todo", priority: "normal" });
+}
+
 /** The fields of a task that changes and undo set. */
 const taskFields = (task: typeof projectTasks.$inferSelect) => ({
   title: task.title,

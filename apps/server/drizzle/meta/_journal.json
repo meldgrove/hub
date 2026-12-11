@@ -148,6 +148,13 @@
       "when": 1797003321184,
       "tag": "0020_projects_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797004802186,
+      "tag": "0021_meetings",
+      "breakpoints": true
     }
   ]
 }

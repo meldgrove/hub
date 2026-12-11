@@ -353,15 +353,24 @@ function blank(type: LogType, teamId: string, meId: string, today: string): Valu
   };
 }
 
-export function NewEntryPage({ type }: { type?: LogType }) {
+/** What another module fills in (`/logbook/new?title=…&decision=…&link=…`). */
+export type Prefill = { title?: string; decision?: string; link?: string };
+
+export function NewEntryPage({ type, prefill = {} }: { type?: LogType; prefill?: Prefill }) {
   const t = useT(messages);
   const choices = useChoices();
+  const { title, decision, link } = prefill;
   const initial = useMemo(
     () =>
       choices.loaded
-        ? blank(type ?? "update", choices.ownerTeamIds[0] ?? "", choices.meId, choices.today)
+        ? {
+            ...blank(type ?? "update", choices.ownerTeamIds[0] ?? "", choices.meId, choices.today),
+            ...(title ? { title } : {}),
+            ...(decision ? { decisionText: decision } : {}),
+            ...(link ? { links: link } : {}),
+          }
         : null,
-    [choices.loaded, choices.ownerTeamIds, choices.meId, choices.today, type],
+    [choices.loaded, choices.ownerTeamIds, choices.meId, choices.today, type, title, decision, link],
   );
   return (
     <Page className="max-w-3xl">

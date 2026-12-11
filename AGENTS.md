@@ -5,7 +5,8 @@ person's day at a glance (meetings, important emails, open tasks, important
 decisions, a morning brief), people and teams from the identity provider,
 the Logbook (updates, decisions, learnings and the consent process;
 `docs/logbook.md`), Projects (tasks that people and their AI apps work
-on; `docs/projects.md`) and the Handbook (spaces of pages; `docs/handbook.md`). It is a modular monolith: admins can turn modules off
+on; `docs/projects.md`), Meetings (a shared log of what came out of each
+meeting; `docs/meetings.md`) and the Handbook (spaces of pages; `docs/handbook.md`). It is a modular monolith: admins can turn modules off
 (`docs/modules.md`). User documentation is in `docs/`; contributor setup is
 in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`; the
 domain language is in `docs/CONTEXT.md` (use its words).
@@ -54,6 +55,8 @@ apps/server/src/
     logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
     projects/      projects and tasks: rules.ts (who, undo), commands.ts (every change, its event),
                    queries.ts, tools.ts (MCP tools), knowledge.ts
+    meetings/      meeting logs: rules.ts (which meetings, who writes), commands.ts (every change, its event),
+                   calendar.ts (the person's calendar), queries.ts, suggest.ts (AI), tools.ts, knowledge.ts
     handbook/      spaces and pages: pages/core.ts (every live change), changes/ (change sets, merge),
                    spaces/ (access.ts: who reads, visibility.ts: drafts), routes/, tools.ts, knowledge.ts, files.ts,
                    notion/ (a Notion export as a change set) and commands.ts

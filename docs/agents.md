@@ -7,8 +7,9 @@ Protocol) with its own sign-in: each person connects their app once and can
 disconnect it at any time. Apps act as their person: they read what their
 person may read, never more. They change only projects' tasks and comments,
 as their person and with the same rights ([Projects](projects.md#ai-apps)),
-and suggest changes to Handbook pages that people review
-([Handbook](handbook.md#ai-apps)); people see and undo each change.
+suggest changes to Handbook pages that people review
+([Handbook](handbook.md#ai-apps)), and draft the notes of meeting logs
+([Meetings](meetings.md#ai-apps)); people see and undo each change.
 
 The address to add in an app is `<APP_URL>/mcp` (Streamable HTTP), shown on
 **My settings → AI apps**.
@@ -54,8 +55,9 @@ Modules add their own tools while they are on: Projects adds
 `list_projects`, `get_project`, `list_tasks`, `get_task`, `create_task`,
 `update_task` and `add_comment` ([Projects](projects.md#ai-apps)); the
 Handbook adds tools that read its spaces and pages and suggest changes in
-change sets, which people review ([Handbook](handbook.md#ai-apps)). No tool
-deletes anything.
+change sets, which people review ([Handbook](handbook.md#ai-apps)); Meetings
+adds tools that read meeting logs and draft their notes
+([Meetings](meetings.md#ai-apps)). No tool deletes anything.
 
 ## Who may use an app
 
@@ -118,7 +120,7 @@ Content-Type: application/json
 
 `query`: 1–500 characters; `limit`: 1–20, default 6 (a number, or a
 number as text); `sources` (optional): only documents of these modules
-(`logbook`, `projects`, `handbook`) or of these collections, the names for
+(`logbook`, `projects`, `meetings`, `handbook`) or of these collections, the names for
 bots of Handbook spaces ([Handbook](handbook.md#search)): `["itkb"]` for the
 IT knowledge base ([IT knowledge base](it-knowledge-base.md)), as a
 Connector service token chose its sources. The answer:

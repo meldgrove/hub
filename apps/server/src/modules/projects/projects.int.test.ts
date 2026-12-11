@@ -504,8 +504,9 @@ async function data(token: string, name: string, args: Record<string, unknown> =
 
 describe("the projects' tools for AI apps", () => {
   it("are offered while the module is on, and never delete", async () => {
-    // The core tools and these only (the Handbook adds its own).
+    // The core tools and these only (the Handbook and Meetings add their own).
     await enableModule(db, "handbook", false);
+    await enableModule(db, "meetings", false);
     const token = await connectApp(dan);
     const names = async () =>
       ((await rpc(token, "tools/list")).result.tools as { name: string }[]).map((tool) => tool.name).sort();

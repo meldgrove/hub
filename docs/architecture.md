@@ -46,8 +46,8 @@ into modules with clear walls between them.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
-  `MODULE_REQUIRES`), `logbook`, `projects` ([Projects](#projects)) and
-  `handbook` ([Handbook](#handbook)).
+  `MODULE_REQUIRES`), `logbook`, `projects` ([Projects](#projects)),
+  `meetings` ([Meetings](#meetings)) and `handbook` ([Handbook](#handbook)).
 
 Each module lives in one folder on each side and declares what it adds:
 
@@ -137,6 +137,11 @@ PostgreSQL holds everything. The core tables are in
   that made it; `undoes` names the change an undo reverts (unique, so a
   change is undone once). Tasks are archived (`archived_at`) and comments
   hidden (`hidden_at`), never deleted.
+- `meetings`, `meeting_attendees`, `meeting_decisions`, `meeting_tasks`,
+  `meeting_drafts`, `meeting_events`, `meeting_skips`: Meetings
+  ([Meetings](#meetings)). A log of the calendar has a unique `calendar_key`;
+  `meeting_tasks.project_task_id` names the task in Projects (no foreign
+  key: the modules' tables stay apart). Deleting a log deletes its rows.
 - `handbook_*`: the Handbook ([Handbook](#handbook)). `handbook_spaces`
   (with `access`: everyone or teams; `source`: pages, or git for a space
   from GitHub; `collection`: its name for bots), `handbook_git_sources` (a space's repository, directory and
@@ -270,7 +275,8 @@ core searches it.
   teams of its service token. Admins hold no more than others. Every
   search and every read of a document (`findKnowledge`, `getDocument`)
   takes the reader's keys and keeps only documents that share one; the
-  Logbook and Projects offer their documents to everyone; the Handbook
+  Logbook, Projects and Meetings offer their documents to everyone (tasks
+  of the inbox only to their assignee and creator); the Handbook
   offers each page to the readers of its space, and
   drafts to the space's owners and editors.
 - **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
@@ -383,6 +389,28 @@ same commands, so AI apps get the same rights and rules, and refusals
 (with their comments) to the shared index (keys `project-<id>`,
 `task-<id>`); archived tasks leave it.
 
+## Meetings
+
+`modules/meetings/` ([Meetings](meetings.md)) reads each person's calendar
+through the connections module (`calendarEntriesOf`, `calendarEntryOf`)
+when they look, like the overview, and stores a meeting only when someone
+starts its log. A meeting's identity is its calendar key: Google's
+`iCalUID` and the start of that occurrence (`originalStartTime` for a moved
+one), the same in every attendee's calendar, so the first person who logs
+it starts the one log (`onConflictDoNothing` on `calendar_key`); a series
+is the `iCalUID` of a recurring event. `rules.ts` holds the pure rules
+(which meetings are asked about, two working days, who writes and
+deletes). `commands.ts` makes every change in a transaction under a row
+lock, records it in `meeting_events` (notes before and after) and queues
+the log for search; a stale save of the notes (`updatedAt`) answers 409.
+A task becomes a task of the inbox through the projects module's
+`createInboxTask`, done and its owner come from `taskStates`; without
+Projects a task stays in the log. `suggest.ts` asks the AI model for
+decisions and tasks, with the names of the internal people only.
+`tools.ts` lets AI apps read logs and add drafts. The job
+`meetings-retention` deletes logs older than the admin's months every
+hour.
+
 ## Handbook
 
 `modules/handbook/` ([Handbook](handbook.md)), moved from the Handbook app.
@@ -469,7 +497,7 @@ session of the person with that `sub` (`users.directory_id`).
 
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
 (`overview` with My tasks, `profile`, `admin`, `connections`, `brief`,
-`logbook`, `projects`, `handbook`); see [Modules](#modules).
+`logbook`, `projects`, `meetings`, `handbook`); see [Modules](#modules).
 The Handbook's pages (`/handbook/<space>/<path>`, `/admin/handbook`) load
 lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
 of the main bundle; its editors take the whole window (the module's
