@@ -83,4 +83,20 @@ describe("PeoplePicker", () => {
     await user.click(screen.getByRole("button", { name: "Remove: Kim Example" }));
     expect(onChange).toHaveBeenLastCalledWith([sam.id]);
   });
+
+  it("keeps the names of chosen people when a later search no longer lists them", async () => {
+    stubPeople();
+    renderWithProviders(<Picker multiple onChange={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: /Kim Example/ }));
+    await user.type(screen.getByPlaceholderText("Name or email"), "sam");
+    await waitFor(() =>
+      expect(screen.queryByRole("option", { name: /Kim Example/ })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("option", { name: /Sam Sample/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Remove: Kim Example" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove: Sam Sample" })).toBeInTheDocument();
+  });
 });

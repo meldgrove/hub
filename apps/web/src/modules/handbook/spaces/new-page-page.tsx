@@ -197,12 +197,37 @@ function NewPageForm(props: {
     }
   };
 
-  const save = () => {
+  /** A suggestion at the path of a live page would replace that page: refuse it, as saving live does. */
+  const pathTaken = async () => {
+    const taken = await api
+      .get<Page>(`/spaces/${encodeURIComponent(props.space.slug)}/pages/by-path`, { path })
+      .then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof ApiError && error.status === 404) return false;
+          throw error;
+        },
+      );
+    if (taken) {
+      const message = t("pathTaken", { path });
+      setFields({ slug: message });
+      toast.error(message);
+    }
+    return taken;
+  };
+
+  const save = async () => {
     if (!title.trim()) {
       setFields({ "properties.title": t("titleFirst") });
       return;
     }
     if (!suggesting) return void createLive();
+    try {
+      if (await pathTaken()) return;
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return;
+    }
     if (createdNumber) return void putInChangeSet(createdNumber);
     setAskChangeSet(true);
   };

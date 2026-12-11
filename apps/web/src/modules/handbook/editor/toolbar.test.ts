@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertBlock, pageLinkMarkdown, prefixLines, wrap } from "./toolbar";
+import { insertBlock, linkToPage, prefixLines, wrap } from "./toolbar";
 
 describe("toolbar edits", () => {
   it("wraps the selection or a placeholder", () => {
@@ -29,6 +29,13 @@ describe("toolbar edits", () => {
   });
 
   it("links pages by absolute path", () => {
-    expect(pageLinkMarkdown("VPN [old]", "it", "network/vpn")).toBe("[VPN old](/handbook/it/network/vpn)");
+    const page = { title: "VPN [old]", space: "it", path: "network/vpn" };
+    expect(linkToPage("Use it", { from: 4, to: 4 }, page).insert).toBe("[VPN old](/handbook/it/network/vpn)");
+    // A selection becomes the link's text.
+    expect(linkToPage("Use the VPN", { from: 4, to: 11 }, page)).toMatchObject({
+      from: 4,
+      to: 11,
+      insert: "[the VPN](/handbook/it/network/vpn)",
+    });
   });
 });

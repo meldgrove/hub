@@ -80,7 +80,12 @@ export const CODE_BLOCK = "```\ncode\n```";
 export const CALLOUT_BLOCK = "> [!NOTE]\n> Text";
 
 /** A link to a page, written as the page's absolute path (it survives moves through redirects). */
-export function pageLinkMarkdown(title: string, space: string, path: string): string {
-  const label = title.replace(/[[\]]/g, "");
-  return `[${label}](${pageUrl(space, path)})`;
+/** A link to a page: the selection becomes its text, else the page's title. */
+export function linkToPage(
+  text: string,
+  selection: Selection,
+  page: { title: string; space: string; path: string },
+): Edit {
+  const label = page.title.replace(/[[\]]/g, "");
+  return wrap(text, selection, "[", `](${pageUrl(page.space, page.path)})`, label);
 }

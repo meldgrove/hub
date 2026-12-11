@@ -52,12 +52,15 @@ export function PeoplePicker(props: {
   const [query, setQuery] = useState("");
   const q = useDebounced(query.trim(), 200);
   const people = usePeople(q);
+  // Names of the people chosen here, for when a later search no longer lists them.
+  const [chosen, setChosen] = useState<Record<string, string>>({});
   const options = (people.data?.items ?? [])
     .filter((person) => !props.exclude?.includes(person.id))
     .slice(0, 50)
     .map((person) => ({ value: person.id, label: person.name, hint: person.email }));
   const labels = {
     ...props.labels,
+    ...chosen,
     ...Object.fromEntries((people.data?.items ?? []).map((person) => [person.id, person.name])),
   };
   return (
@@ -65,7 +68,15 @@ export function PeoplePicker(props: {
       id={props.id}
       options={options}
       value={props.value}
-      onChange={props.onChange}
+      onChange={(value) => {
+        const names = options.filter((option) => value.includes(option.value));
+        if (names.length > 0)
+          setChosen((known) => ({
+            ...known,
+            ...Object.fromEntries(names.map((option) => [option.value, option.label])),
+          }));
+        props.onChange(value);
+      }}
       multiple={props.multiple}
       labels={labels}
       placeholder={props.multiple ? t("chooseSeveral") : t("choose")}

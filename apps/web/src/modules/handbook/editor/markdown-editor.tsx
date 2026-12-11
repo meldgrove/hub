@@ -39,7 +39,7 @@ import {
   CODE_BLOCK,
   TABLE_BLOCK,
   insertBlock,
-  pageLinkMarkdown,
+  linkToPage,
   prefixLines,
   wrap,
   type Edit,
@@ -118,7 +118,10 @@ function selectionOf(view: EditorView) {
   return { from: range.from, to: range.to };
 }
 
-function PageLinkPicker(props: { onPick: (markdown: string) => void; label: string }) {
+function PageLinkPicker(props: {
+  onPick: (page: { title: string; space: string; path: string }) => void;
+  label: string;
+}) {
   const t = useT(messages);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -147,7 +150,7 @@ function PageLinkPicker(props: { onPick: (markdown: string) => void; label: stri
                   key={result.id}
                   value={result.id}
                   onSelect={() => {
-                    props.onPick(pageLinkMarkdown(result.title, result.space.slug, result.path));
+                    props.onPick({ title: result.title, space: result.space.slug, path: result.path });
                     setOpen(false);
                     setQuery("");
                   }}
@@ -286,7 +289,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
           ))}
           <PageLinkPicker
             label={t("link")}
-            onPick={(link) => run((text, sel) => wrap(text, sel, "", "", link))}
+            onPick={(page) => run((text, sel) => linkToPage(text, sel, page))}
           />
           {props.onUpload ? (
             <>
