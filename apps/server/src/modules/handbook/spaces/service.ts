@@ -16,6 +16,7 @@ import {
   spaceAccessSchema,
   spaceAbilities,
   spaceRoleSchema,
+  spaceSourceSchema,
   type SpaceRole,
 } from "@hub/shared/handbook/roles";
 import type { Db, DbOrTx } from "../../../db/client";
@@ -27,8 +28,10 @@ import { audit } from "../../../core/audit";
 import { conflict, forbidden, notFound, validationError } from "../../../http/errors";
 import { markFilesUsed } from "../files";
 import { authorOf, createLivePage } from "../pages/core";
+import { createGitSource, describeSettings, gitSourcesOf, gitSourceView } from "../git/source";
 import {
   abilitiesOf,
+  isGitSpace,
   readableSpace,
   requireAbility,
   roleFrom,
@@ -82,6 +85,7 @@ async function teamsBySpace(db: DbOrTx, spaceIds: string[]): Promise<Map<string,
 }
 
 const accessOf = (space: SpaceRow) => spaceAccessSchema.safeParse(space.access).data ?? "teams";
+const sourceOf = (space: SpaceRow) => spaceSourceSchema.safeParse(space.source).data ?? "pages";
 
 export async function listSpaces(
   db: DbOrTx,
@@ -112,6 +116,7 @@ export async function listSpaces(
     name: row.space.name,
     description: row.space.description,
     archived: row.space.archivedAt !== null,
+    source: sourceOf(row.space),
     access: accessOf(row.space),
     teams: spaceTeamList.get(row.space.id) ?? [],
     pageCount: row.pageCount,
@@ -148,12 +153,15 @@ export async function spaceView(db: DbOrTx, principal: Principal, context: Space
       ),
     );
   const spaceTeamList = await teamsBySpace(db, [space.id]);
+  const abilities = abilitiesOf(principal, context.role, space);
+  const git = isGitSpace(space) ? (await gitSourcesOf(db, [space.id])).get(space.id) : undefined;
   return {
     id: space.id,
     slug: space.slug,
     name: space.name,
     description: space.description,
     archived: space.archivedAt !== null,
+    source: sourceOf(space),
     access: accessOf(space),
     teams: spaceTeamList.get(space.id) ?? [],
     pageCount: counts?.pageCount ?? 0,
@@ -161,9 +169,10 @@ export async function spaceView(db: DbOrTx, principal: Principal, context: Space
     updatedAt: iso(new Date(counts?.updatedAt ?? space.updatedAt)),
     properties: space.properties,
     pageTypes: space.pageTypes,
-    abilities: abilitiesOf(principal, context.role, space),
+    abilities,
     openChangeSets: open?.value ?? 0,
     createdAt: iso(space.createdAt),
+    git: git ? gitSourceView(git, abilities.manage) : null,
   };
 }
 
@@ -206,12 +215,14 @@ const accessSummary = (access: SpaceAccessInput["access"], teamNames: string[]) 
 
 /**
  * Creates a space (admins) with its template's properties, page types and
- * starter pages, for everyone or chosen teams, with its owners.
+ * starter pages, for everyone or chosen teams, with its owners. A space
+ * from GitHub has no template: its pages come from the repository with the
+ * first sync.
  */
 export async function createSpace(db: Db, actor: Principal, input: SpaceCreate): Promise<SpaceRow> {
   const [existing] = await db.select({ id: spaces.id }).from(spaces).where(eq(spaces.slug, input.slug));
   if (existing) throw conflict(`A space with the URL name “${input.slug}” exists already`, "slug_taken");
-  const schema = templateSchema(input.template);
+  const schema: SpaceSchema = input.git ? { properties: [], pageTypes: [] } : templateSchema(input.template);
   return db.transaction(async (tx) => {
     const [space] = await tx
       .insert(spaces)
@@ -220,9 +231,11 @@ export async function createSpace(db: Db, actor: Principal, input: SpaceCreate):
         name: input.name,
         description: input.description,
         access: input.access,
+        source: input.git ? "git" : "pages",
         ...schema,
       })
       .returning();
+    if (input.git) await createGitSource(tx, space!.id, input.git);
     const teamNames = await putTeams(tx, space!.id, input.access === "teams" ? input.teamIds : []);
     const owners = await peopleWithAccess(tx, input.ownerIds, "ownerIds");
     if (owners.length > 0) {
@@ -235,8 +248,9 @@ export async function createSpace(db: Db, actor: Principal, input: SpaceCreate):
       action: "space.created",
       entityType: "space",
       entityId: space!.id,
-      summary: `Created the space ${input.name} (${input.slug}) from the ${SPACE_TEMPLATES[input.template].label} template, for ${accessSummary(input.access, teamNames)}${owners.length > 0 ? `, owned by ${owners.map(personName).join(", ")}` : ""}`,
+      summary: `Created the space ${input.name} (${input.slug}) ${input.git ? `from GitHub (${describeSettings(input.git)})` : `from the ${SPACE_TEMPLATES[input.template].label} template`}, for ${accessSummary(input.access, teamNames)}${owners.length > 0 ? `, owned by ${owners.map(personName).join(", ")}` : ""}`,
     });
+    if (input.git) return space!;
     for (const starter of starterPageFiles(input.template)) {
       await createLivePage(tx, {
         space: space!,
@@ -272,6 +286,10 @@ async function pagesNotFitting(db: DbOrTx, spaceId: string, schema: SpaceSchema,
 
 export async function updateSpace(db: Db, actor: Principal, context: SpaceContext, input: SpaceUpdate) {
   requireAbility(context, "manage");
+  if (isGitSpace(context.space) && (input.properties !== undefined || input.pageTypes !== undefined)) {
+    const message = "Spaces from GitHub have no properties or page types of their own";
+    throw validationError({ properties: message }, message);
+  }
   return db.transaction(async (tx) => {
     // Locked: page writes check files against the space under a shared lock
     // (pages/core.ts), so none is half done while the live pages are checked.
@@ -363,6 +381,10 @@ export async function adminSpaces(db: DbOrTx): Promise<AdminSpace[]> {
     db,
     rows.map((row) => row.id),
   );
+  const git = await gitSourcesOf(
+    db,
+    rows.filter(isGitSpace).map((row) => row.id),
+  );
   const owners = await db
     .select({ spaceId: spaceMembers.spaceId, id: users.id, name: users.name, email: users.email })
     .from(spaceMembers)
@@ -375,12 +397,14 @@ export async function adminSpaces(db: DbOrTx): Promise<AdminSpace[]> {
     name: space.name,
     description: space.description,
     archived: space.archivedAt !== null,
+    source: sourceOf(space),
     access: accessOf(space),
     teams: spaceTeamList.get(space.id) ?? [],
     owners: owners
       .filter((owner) => owner.spaceId === space.id)
       .map((owner) => ({ id: owner.id, name: personName(owner) })),
     updatedAt: iso(space.updatedAt),
+    git: git.has(space.id) ? gitSourceView(git.get(space.id)!, true) : null,
   }));
 }
 
@@ -401,7 +425,13 @@ export async function adminContext(db: DbOrTx, actor: Principal, slug: string): 
   return {
     space,
     role,
-    abilities: spaceAbilities({ isAdmin: true, role, agent: false, archived: space.archivedAt !== null }),
+    abilities: spaceAbilities({
+      isAdmin: true,
+      role,
+      agent: false,
+      archived: space.archivedAt !== null,
+      readOnly: isGitSpace(space),
+    }),
     schema: schemaOf(space),
   };
 }

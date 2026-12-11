@@ -114,6 +114,17 @@ const schema = z
      * count; pages only for other groups are left out.
      */
     ITKB_GROUPS: withDefault(z.string().max(2000), ""),
+    /**
+     * Spaces from GitHub (`docs/handbook.md`): the GitHub App with read-only
+     * access to the repositories' contents. Its ID (or client ID), its
+     * private key (PEM, PKCS#1 or PKCS#8; `\n` for line breaks is fine) and
+     * the secret its webhook deliveries are signed with. Off when unset.
+     */
+    GITHUB_APP_ID: optional(z.string().regex(/^[A-Za-z0-9.]{1,100}$/, "The GitHub App's ID or client ID")),
+    GITHUB_APP_PRIVATE_KEY: optional(z.string().min(1).max(20_000)),
+    GITHUB_WEBHOOK_SECRET: optional(z.string().min(32).max(500)),
+    /** GitHub's API; another one for GitHub Enterprise Server (https://github.example.org/api/v3). */
+    GITHUB_API_URL: withDefault(z.url(), "https://api.github.com"),
     /** The worker touches this file every few seconds, for container health checks. */
     WORKER_HEARTBEAT_FILE: optional(z.string()),
     /** Version of a release image, set by the image workflow; unset in images built from source. */
@@ -190,6 +201,13 @@ const schema = z
         });
       }
     }
+    if (Boolean(value.GITHUB_APP_ID) !== Boolean(value.GITHUB_APP_PRIVATE_KEY)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [value.GITHUB_APP_ID ? "GITHUB_APP_PRIVATE_KEY" : "GITHUB_APP_ID"],
+        message: "Set both GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY, or neither",
+      });
+    }
     if (value.EMBEDDINGS_URL && !value.EMBEDDINGS_MODEL) {
       ctx.addIssue({
         code: "custom",
@@ -206,6 +224,13 @@ const schema = z
     }
   });
 
+/** The web address of a GitHub API: github.com for api.github.com, the server for Enterprise Server's /api/v3. */
+function githubWebUrl(apiUrl: string): string {
+  const url = new URL(apiUrl);
+  if (url.hostname === "api.github.com") return "https://github.com";
+  return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/api\/v3$/, "")}`;
+}
+
 function splitList(value: string): string[] {
   return value
     .split(",")
@@ -221,10 +246,22 @@ export type SemanticConfig = {
   minScore: number;
 };
 
+/** The GitHub App of spaces from GitHub (GITHUB_*). */
+export type GitHubConfig = {
+  appId: string;
+  /** PEM text with real line breaks. */
+  privateKey: string;
+  apiUrl: string;
+  /** Where people open the repositories: https://github.com, or the Enterprise Server's address. */
+  webUrl: string;
+};
+
 export type Config = z.infer<typeof schema> & {
   adminEmails: string[];
   /** ITKB_GROUPS as a list. */
   itkbGroups: string[];
+  /** Null when the GitHub App is not set up. */
+  github: GitHubConfig | null;
   /** Null when search by meaning is off. */
   semantic: SemanticConfig | null;
 };
@@ -253,6 +290,15 @@ export function config(): Config {
     itkbGroups: value.ITKB_GROUPS.split(",")
       .map((group) => group.trim())
       .filter(Boolean),
+    github:
+      value.GITHUB_APP_ID && value.GITHUB_APP_PRIVATE_KEY
+        ? {
+            appId: value.GITHUB_APP_ID,
+            privateKey: value.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, "\n").trim(),
+            apiUrl: value.GITHUB_API_URL.replace(/\/+$/, ""),
+            webUrl: githubWebUrl(value.GITHUB_API_URL),
+          }
+        : null,
     semantic:
       value.EMBEDDINGS_URL && value.EMBEDDINGS_MODEL
         ? {

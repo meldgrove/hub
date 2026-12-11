@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { GitRule, GitSkipped } from "@hub/shared/api/handbook/git";
 import type { PageTypeDefinition, Properties, PropertyDefinition } from "@hub/shared/handbook/page";
 import { users } from "../../db/schema/auth";
 import { teams } from "../../db/schema/app";
@@ -36,10 +37,56 @@ export const spaces = pgTable("handbook_spaces", {
   description: text("description").notNull().default(""),
   /** everyone, or teams (`handbook_space_teams`), as `SPACE_ACCESS`. */
   access: text("access").notNull().default("everyone"),
+  /** pages, or git: read-only, its pages come from a GitHub repository (`handbook_git_sources`). */
+  source: text("source").notNull().default("pages"),
   properties: jsonb("properties").$type<PropertyDefinition[]>().notNull().default([]),
   pageTypes: jsonb("page_types").$type<PageTypeDefinition[]>().notNull().default([]),
   /** Archived spaces are read-only and hidden from lists. */
   archivedAt: timestamp("archived_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+/** A repository file as the last sync saw it (`handbook_git_sources.files`). */
+export type GitFileState = {
+  /** Its blob: an unchanged sha needs no download. */
+  sha: string;
+  /** Its page's path; null when it is no page (left out by the filters, or skipped). */
+  path: string | null;
+  /** Skipped only because another file has the same page path: it may take the path when that one goes. */
+  collision?: true;
+  /** Repository files and folders its relative links point to: its links follow when they become or stop being pages. */
+  links?: string[];
+};
+
+/**
+ * Where the pages of a space from GitHub come from (docs/handbook.md,
+ * "Spaces from GitHub"), and the state of its sync (`git/sync.ts`).
+ */
+export const gitSources = pgTable("handbook_git_sources", {
+  spaceId: uuid("space_id")
+    .primaryKey()
+    .references(() => spaces.id, { onDelete: "cascade" }),
+  /** owner/name; always its default branch. */
+  repository: text("repository").notNull(),
+  /** Only files below this folder ("" for all). */
+  directory: text("directory").notNull().default(""),
+  /** Frontmatter rules: a file is a page when it matches one include rule (or there are none) and no exclude rule. */
+  include: jsonb("include").$type<GitRule[]>().notNull().default([]),
+  exclude: jsonb("exclude").$type<GitRule[]>().notNull().default([]),
+  /** The last synced commit; null: sync everything. */
+  commit: text("commit"),
+  /** The Markdown files of the last sync, by repository path. */
+  files: jsonb("files").$type<Record<string, GitFileState>>().notNull().default({}),
+  /** A push, a change of the settings or a person asked for a sync. */
+  syncRequestedAt: timestamp("sync_requested_at", { withTimezone: true }),
+  /** Last look at the repository (also when nothing changed or it failed). */
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  /** Last successful sync. */
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
+  /** Why the last sync failed, in plain words; null after a successful one. */
+  error: text("error"),
+  /** Files the last sync could not take as pages (at most `MAX_GIT_SKIPPED`). */
+  skipped: jsonb("skipped").$type<GitSkipped[]>().notNull().default([]),
   ...timestamps,
 });
 
@@ -151,7 +198,7 @@ export const pageRevisions = pgTable(
     title: text("title").notNull(),
     markdown: text("markdown").notNull(),
     authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
-    /** web, mcp, merge, revert or restore (`@hub/shared/handbook/roles`). */
+    /** web, mcp, merge, revert, restore or git (`@hub/shared/handbook/roles`). */
     via: text("via").notNull(),
     /** The AI app, e.g. "Claude". */
     clientName: text("client_name"),

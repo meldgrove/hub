@@ -45,16 +45,25 @@ export async function spaceRoleOf(
   return roleFrom(row?.role);
 }
 
+/** The space comes from GitHub: its pages change there, never here. */
+export function isGitSpace(space: Pick<SpaceRow, "source">): boolean {
+  return space.source === "git";
+}
+
+/** Why nothing changes in a space from GitHub. */
+export const READ_ONLY_MESSAGE = "This space comes from GitHub; change its pages there";
+
 export function abilitiesOf(
   principal: Principal,
   role: SpaceRole | null,
-  space: Pick<SpaceRow, "archivedAt">,
+  space: Pick<SpaceRow, "archivedAt" | "source">,
 ): Abilities {
   return spaceAbilities({
     isAdmin: principal.isAdmin,
     role,
     agent: principal.agent,
     archived: space.archivedAt !== null,
+    readOnly: isGitSpace(space),
   });
 }
 
@@ -119,11 +128,16 @@ const ABILITY_MESSAGES: Record<keyof Abilities, string> = {
   manageOwners: "Only admins can choose owners",
   propose: "You cannot suggest changes here",
   seeDrafts: "Only editors of this space see drafts",
+  readOnly: "Only spaces from GitHub can do this",
 };
+
+/** Abilities that change pages, which a space from GitHub has for nobody. */
+const PAGE_ABILITIES: (keyof Abilities)[] = ["editLive", "review", "propose"];
 
 /** 403 unless the principal has this ability. Agents get a hint to use change sets. */
 export function requireAbility(context: SpaceContext, ability: keyof Abilities) {
   if (context.abilities[ability]) return;
+  if (isGitSpace(context.space) && PAGE_ABILITIES.includes(ability)) throw forbidden(READ_ONLY_MESSAGE);
   if (context.space.archivedAt && ability !== "manage" && ability !== "manageOwners") {
     throw forbidden("This space is archived; it can only be read");
   }

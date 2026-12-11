@@ -14,7 +14,8 @@ One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
   (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`, and runs the jobs
   of the modules: writes the morning briefs that are due and deletes old
   ones, every five minutes; keeps the readiness of Logbook proposals current
-  as deadlines pass, every five minutes. A module that is off skips its runs.
+  as deadlines pass, every five minutes; syncs the Handbook's spaces from
+  GitHub that are due, every minute. A module that is off skips its runs.
   Every minute it brings the shared index for search up to date
   ([Search](#search)).
 - **migrate**: applies the Drizzle migrations under an advisory lock.
@@ -125,7 +126,10 @@ PostgreSQL holds everything. The core tables are in
   change is undone once). Tasks are archived (`archived_at`) and comments
   hidden (`hidden_at`), never deleted.
 - `handbook_*`: the Handbook ([Handbook](#handbook)). `handbook_spaces`
-  (with `access`: everyone or teams), `handbook_space_teams`,
+  (with `access`: everyone or teams; `source`: pages, or git for a space
+  from GitHub), `handbook_git_sources` (a space's repository, directory and
+  rules, the last synced commit and its files, the sync's state),
+  `handbook_space_teams`,
   `handbook_space_members` (owners and editors), `handbook_pages` (the
   whole Markdown file and what is read from its frontmatter),
   `handbook_page_revisions` (every saved version), `handbook_page_links`
@@ -360,6 +364,24 @@ for the editors' link pickers, through the same visibility.
 with their readers; changes to a space's access or people queue all its
 pages. Uploads are files under `FILES_DIR` (`files.ts`); the worker's
 `handbook-prune` job ends stale edit locks and removes uploads nothing used.
+
+`git/` keeps spaces from GitHub ([Handbook](handbook.md#spaces-from-github))
+in step with their repositories. `github.ts` reads them as the GitHub App:
+an RS256 JWT signed with its private key (jose) gets an installation token
+for one repository with read access to its contents, kept until shortly
+before it ends; then the default branch's head, its tree and the blobs.
+`import.ts` turns the tree into pages with pure functions (which files,
+page paths, the filters, frontmatter, links) and names the files it still
+has to download. `sync.ts` is the worker's `handbook-git-sync` job (Sentry
+monitor `hub-handbook-git-sync`): every minute it takes the spaces asked
+for or not checked for a day, one at a time under an advisory lock,
+downloads the changed files a few at a time and writes the pages in one
+transaction through `pages/core.ts` (author "GitHub", via `git`): parents
+first, deletions deepest first. A space from GitHub is read-only through
+`spaceAbilities` (`readOnly`), so every write path refuses it. `hooks.ts` is
+the GitHub App's webhook (`POST /api/v1/hooks/handbook/github`): it checks
+`X-Hub-Signature-256` in constant time before it reads the body, and a push
+to a default branch marks the repository's spaces for the next run.
 
 ## Back-channel logout
 

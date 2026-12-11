@@ -173,7 +173,12 @@ export async function visibilityOf(db: DbOrTx, principal: Principal): Promise<Vi
   const [readable, rows] = await Promise.all([
     db.select({ id: spaces.id }).from(spaces).where(readableSpace(principal.id)),
     db
-      .select({ id: spaces.id, archivedAt: spaces.archivedAt, role: spaceMembers.role })
+      .select({
+        id: spaces.id,
+        archivedAt: spaces.archivedAt,
+        source: spaces.source,
+        role: spaceMembers.role,
+      })
       .from(spaceMembers)
       .innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
       .where(eq(spaceMembers.userId, principal.id)),

@@ -1,0 +1,96 @@
+import { z } from "zod";
+
+/*
+ * Spaces from GitHub (docs/handbook.md, "Spaces from GitHub"): a
+ * repository's Markdown files are the read-only pages of a space. Admins
+ * choose the repository, a directory in it, and filter rules on the files'
+ * frontmatter; the Hub syncs on every push to the default branch and checks
+ * once a day.
+ */
+
+/** "owner/name" of a GitHub repository. */
+export const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export const MAX_GIT_RULES = 20;
+export const MAX_GIT_RULE_VALUES = 50;
+/** Files the Hub could not take as pages, listed for the space's owners (the first ones). */
+export const MAX_GIT_SKIPPED = 100;
+
+export const repositorySchema = z
+  .string()
+  .trim()
+  .min(1, "Add the repository as owner/name")
+  .max(200)
+  .regex(REPOSITORY_PATTERN, "Use owner/name, e.g. example-org/handbook")
+  .refine((value) => !value.split("/").some((part) => part === "." || part === ".."), "Use owner/name");
+
+/** A folder of the repository: only its files become pages. "" for the whole repository. */
+export const gitDirectorySchema = z
+  .string()
+  .trim()
+  .max(400)
+  .refine((value) => !value.startsWith("/"), "Start without a slash, e.g. docs")
+  .refine((value) => !value.split("/").includes(".."), "Use a folder inside the repository")
+  .refine((value) => !value.includes("\\"), "Use / between folders")
+  .transform((value) =>
+    value
+      .replace(/\/{2,}/g, "/")
+      .replace(/^(?:\.\/)+/, "")
+      .replace(/^\.$/, "")
+      .replace(/\/+$/, ""),
+  );
+
+/**
+ * A rule on a file's frontmatter: it matches when the value at `key` (dotted
+ * for nested keys, e.g. agent.can_answer), or any item of a list there,
+ * equals one of `values` as text (true, 3).
+ */
+export const gitRuleSchema = z.object({
+  key: z.string().trim().min(1, "Add a key").max(100),
+  values: z
+    .array(z.string().trim().min(1).max(200))
+    .min(1, "Add at least one value")
+    .max(MAX_GIT_RULE_VALUES),
+});
+export type GitRule = z.infer<typeof gitRuleSchema>;
+
+const rulesSchema = z.array(gitRuleSchema).max(MAX_GIT_RULES);
+
+/**
+ * Where a space's pages come from. A file is a page when it matches one of
+ * the `include` rules (or there are none) and none of the `exclude` rules.
+ */
+export const gitSettingsSchema = z.object({
+  repository: repositorySchema,
+  directory: gitDirectorySchema.default(""),
+  include: rulesSchema.default([]),
+  exclude: rulesSchema.default([]),
+});
+export type GitSettings = z.infer<typeof gitSettingsSchema>;
+
+/** A file the last sync could not take as a page, and why. */
+export const gitSkippedSchema = z.object({ file: z.string(), reason: z.string() });
+export type GitSkipped = z.infer<typeof gitSkippedSchema>;
+
+/** A space's repository and the state of its sync. */
+export const gitSourceSchema = z.object({
+  repository: z.string(),
+  directory: z.string(),
+  include: z.array(gitRuleSchema),
+  exclude: z.array(gitRuleSchema),
+  /** The commit the pages are from; null before the first sync. */
+  commit: z.string().nullable(),
+  /** A sync is due (a push, a change of the settings, or someone asked). */
+  syncRequestedAt: z.string().nullable(),
+  /** The last time the Hub looked at the repository, and the last time pages changed from it. */
+  checkedAt: z.string().nullable(),
+  syncedAt: z.string().nullable(),
+  /** Why the last sync failed; only for those who manage the space. */
+  error: z.string().nullable().optional(),
+  /** Files left out because of a problem (not by the filters); only for those who manage the space. */
+  skipped: z.array(gitSkippedSchema).optional(),
+});
+export type GitSource = z.infer<typeof gitSourceSchema>;
+
+/** What the webhook answers GitHub. */
+export const gitHookReceiptSchema = z.object({ ok: z.boolean(), message: z.string() });
+export type GitHookReceipt = z.infer<typeof gitHookReceiptSchema>;

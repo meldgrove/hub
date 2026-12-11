@@ -99,6 +99,13 @@
       "when": 1796978599709,
       "tag": "0013_handbook",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796979617398,
+      "tag": "0014_handbook_git",
+      "breakpoints": true
     }
   ]
 }

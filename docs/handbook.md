@@ -111,7 +111,8 @@ description and the text where they appear.
 - **Editors** (owners too) change pages directly, see drafts and the trash,
   and review, merge and revert change sets.
 - **Readers** read the space's pages and suggest changes as change sets.
-- An **archived** space can only be read.
+- An **archived** space can only be read, and so can a space from GitHub
+  ([Spaces from GitHub](#spaces-from-github)).
 
 Owners and editors are people with access to the Hub; teams come from the
 identity provider ([Identity and access](identity-and-access.md)).
@@ -219,6 +220,100 @@ folders named like them), `_space.yaml` with its settings and the order of
 its pages, and the images and attachments its pages use, in
 `files/<id>/<name>` (links to them point there). Drafts only for editors.
 
+## Spaces from GitHub
+
+A space can come from a GitHub repository, for documentation that a team
+keeps next to its code. The Hub shows the Markdown files of the
+repository's default branch as pages and keeps them in search; people change
+them in the repository (with pull requests, in their editor, with their AI
+tools), and the Hub follows within a minute of each push.
+
+**Which files.** The Markdown files (`.md`, `.markdown`) below the space's
+**directory** (the whole repository when it is empty); hidden files and
+folders (`.github/`) stay out. A folder's `README.md` or `index.md` is its
+folder's page, and the top one is the space's start page (`index`); a
+folder without one gets a page with its name. Paths follow the file names
+(`Getting Started.md` becomes `getting-started`).
+
+**Filters.** Rules on the frontmatter choose the files: a file is a page
+when it matches one **include** rule (or there are none) and no **exclude**
+rule. A rule names a key (a dotted path for nested keys) and values; it
+matches when the value there, or an item of a list there, is one of them,
+compared as text. The IT knowledge base marks its pages with `visibility`,
+`allowed_groups` and `agent.can_answer`; a space for all staff takes the
+public pages and those for staff, without the pages not meant for answers:
+
+```json
+{
+  "repository": "example/it-knowledge-base",
+  "directory": "docs",
+  "include": [
+    { "key": "visibility", "values": ["public"] },
+    { "key": "allowed_groups", "values": ["/staff"] }
+  ],
+  "exclude": [{ "key": "agent.can_answer", "values": ["false"] }]
+}
+```
+
+The rules decide which files are pages, never who reads one: everyone who
+reads the space reads all its pages. Pages only for some teams go into
+another space for those teams, with its own rules.
+
+**Pages.** The title is the frontmatter's `title`, else the first `# `
+heading, else the file name. The built-in properties stay when their values
+are valid (an unknown `status` counts as active); everything else in the
+frontmatter only counts for the filters. The text stays as it is.
+
+**Links and images.** Relative links to files that are pages lead to those
+pages (`../network/vpn.md#setup` becomes `/handbook/it/network/vpn#setup`).
+Links to other files of the repository open them on GitHub, and images load
+from there: images of a private repository show only for people who may
+read it on GitHub. Links with an address (`https://…`, `/…`) stay as they
+are.
+
+**Read-only.** Nobody changes the pages in the Hub: no editing, change
+sets or uploads, by people or AI apps; the Hub answers "This space comes
+from GitHub; change its pages there". The space's name, description,
+access and people change as in other spaces; it has no properties or page
+types of its own. Only admins change its repository, directory and rules
+(the next sync then reads everything again).
+
+**Keeping up.** A push to the default branch asks for a sync, and the
+worker runs it within a minute; the space's owners can ask for one too.
+Every space is also checked once a day, so a lost delivery delays a change
+by a day at most. A sync downloads only the files that changed; the same
+commit again changes nothing. Each change is a revision by GitHub
+(`Commit 1a2b3c4`); pages whose file is gone go to the space's trash. Files
+that cannot be pages (frontmatter that is not YAML, too long, two files with
+the same page path) are listed for the owners with the reason, and the rest
+syncs. When a sync fails, the pages stay as they were and the owners see
+why, e.g. "The GitHub App has no access to example/it-knowledge-base"; the
+next push or the daily check tries again.
+
+### Set up
+
+1. Create a GitHub App for the organisation (**Settings → Developer
+   settings → GitHub Apps → New GitHub App**): homepage `<APP_URL>`, webhook
+   URL `<APP_URL>/api/v1/hooks/handbook/github` with a secret of at least 32
+   characters (`openssl rand -hex 32`), repository permissions **Contents:
+   Read-only** and **Metadata: Read-only**, event **Push**, installable
+   only on this account.
+2. Note its App ID and generate a private key.
+3. Install the app on the organisation, for the repositories the Hub may
+   read.
+4. Set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`
+   (`GITHUB_API_URL` for GitHub Enterprise Server) and restart
+   ([Configuration](configuration.md#handbook)).
+5. An admin creates the space with the repository (`owner/name`), its
+   directory and rules: `POST /api/v1/handbook/spaces` with `git`. The
+   first sync runs within a minute. `PUT /api/v1/handbook/spaces/<space>/git`
+   changes them later.
+
+The webhook checks the signature (`X-Hub-Signature-256`) and answers 401
+without a valid one, 200 for pings and pushes to a default branch, and 202
+for other events and branches. Without `GITHUB_WEBHOOK_SECRET` it answers
+503 (the daily check still runs); while the module is off, 404.
+
 ## Search
 
 Pages are documents in the Hub's search (source `handbook`), for the
@@ -234,7 +329,8 @@ A person's connected AI app works with the Handbook as that person: it reads
 the spaces they read and suggests changes in change sets; it never edits
 live pages, merges, reviews or changes a space
 ([AI apps](agents.md#tools)). The Hub's `search` and `fetch` find pages
-too.
+too. `list_spaces` and `get_space_schema` say when a space comes from
+GitHub and is read-only.
 
 | Tool                                 | Does                                                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
@@ -267,5 +363,6 @@ sets and uploads stay; turned on again, everything is back.
 
 ## Not yet
 
-Git repositories as read-only spaces, moving pages in from Notion, editing
-together at the same time, and notifications.
+A link from each page of a space from GitHub to its file; repositories on
+other git hosts; moving pages in from Notion, editing together at the same
+time, and notifications.

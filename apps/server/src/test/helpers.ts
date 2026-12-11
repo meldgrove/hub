@@ -9,7 +9,8 @@ export async function resetDatabase() {
   await getDb().execute(sql`
     truncate table handbook_change_set_events, handbook_change_set_items, handbook_change_sets,
       handbook_drafts, handbook_edit_locks, handbook_files, handbook_redirects, handbook_page_links,
-      handbook_page_revisions, handbook_pages, handbook_space_members, handbook_space_teams, handbook_spaces,
+      handbook_page_revisions, handbook_pages, handbook_space_members, handbook_space_teams,
+      handbook_git_sources, handbook_spaces,
       project_events, project_comments, project_tasks, project_members, projects,
       logbook_responses, logbook_versions, logbook_proposals, logbook_events, logbook_addenda,
       logbook_revisions, logbook_outcomes, logbook_decisions, logbook_participants, logbook_relations,

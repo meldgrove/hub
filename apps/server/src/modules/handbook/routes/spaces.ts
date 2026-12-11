@@ -7,6 +7,7 @@ import {
   spaceMemberPutSchema,
   spaceUpdateSchema,
 } from "@hub/shared/api/handbook/spaces";
+import { gitSettingsSchema } from "@hub/shared/api/handbook/git";
 import { getDb } from "../../../db/client";
 import { users } from "../../../db/schema";
 import { pages } from "../schema";
@@ -32,6 +33,7 @@ import {
 import { activeTeams } from "../teams";
 import { actorOf, iso, pageSummary, pageSummaryColumns } from "../pages/views";
 import { exportSpace } from "../export";
+import { gitSourceView, putGitSettings, requestGitSync } from "../git/source";
 
 const router = new Hono<AppEnv>();
 
@@ -99,6 +101,20 @@ router.put("/spaces/:space/access", async (c) => {
   const { space } = await adminContext(getDb(), actor, c.req.param("space"));
   await setSpaceAccess(getDb(), actor, space, await jsonBody(c, spaceAccessInputSchema));
   return c.json(await adminSpace(space.id));
+});
+
+/** Where a space from GitHub comes from: the repository, a directory and the filters (admins). */
+router.put("/spaces/:space/git", async (c) => {
+  const actor = adminPrincipalOf(c);
+  const context = await adminContext(getDb(), actor, c.req.param("space"));
+  await putGitSettings(getDb(), actor, context, await jsonBody(c, gitSettingsSchema));
+  return c.json(await adminSpace(context.space.id));
+});
+
+/** Syncs a space from GitHub within a minute (its owners and admins). */
+router.post("/spaces/:space/git/sync", async (c) => {
+  const context = await membersContext(principalOf(c), c.req.param("space"));
+  return c.json(gitSourceView(await requestGitSync(getDb(), context), true), 202);
 });
 
 router.get("/spaces/:space/members", async (c) => {
