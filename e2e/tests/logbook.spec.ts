@@ -8,7 +8,11 @@ import { apiCall, sidebar, signIn } from "./helpers";
  * being large, on the overview.
  */
 
-const TITLE = "Move the weekly planning to Tuesdays";
+/*
+ * Each attempt proposes under its own title: a retry runs against the same
+ * database and must not find the proposal of an attempt that failed.
+ */
+const TITLE = `Move the weekly planning to Tuesdays (run ${Date.now().toString(36)})`;
 
 async function confirmPersonalData(page: Page) {
   await page
@@ -63,7 +67,10 @@ test("a proposal is decided through the consent process", async ({ browser }) =>
   // Everyone asked has answered, so Oscar may start the objection round early.
   await oscar.reload();
   await oscar.getByRole("button", { name: "Start the objection round" }).click();
-  await expect(oscar.getByText("Objection round").first()).toBeVisible();
+  // The button goes once the server has started the round; only then may Fiona see it.
+  // (Not the text "objection round": the checklist says "The objection round has started" all along.)
+  await expect(oscar.getByRole("button", { name: "Start the objection round" })).toBeHidden();
+  await expect(oscar.getByText("Objection round", { exact: true })).toBeVisible();
 
   await fiona.reload();
   await fiona.getByRole("button", { name: "Give your Go" }).click();
@@ -97,7 +104,7 @@ test("a proposal is decided through the consent process", async ({ browser }) =>
 
   await sidebar(oscar).getByRole("link", { name: "Overview" }).click();
   const decisions = oscar.locator('[aria-labelledby="overview-decisions"]');
-  await expect(decisions.getByRole("link", { name: new RegExp(TITLE) })).toBeVisible();
+  await expect(decisions.getByRole("link", { name: TITLE })).toBeVisible();
 
   for (const page of [ada, oscar, fiona]) await page.context().close();
 });
