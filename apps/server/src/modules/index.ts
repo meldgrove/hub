@@ -1,4 +1,6 @@
+import { setAgendaSources } from "../agenda/read";
 import type { ServerModule } from "../core/modules";
+import agenda from "./agenda";
 import agents from "./agents";
 import ai from "./ai";
 import { briefModule } from "./brief";
@@ -20,9 +22,13 @@ export const MODULES: ServerModule[] = [
   { id: "ai", core: true, api: ai },
   { id: "search", core: true, api: search },
   { id: "agents", core: true, api: agents },
+  { id: "agenda", core: true, api: agenda },
   connectionsModule,
   briefModule,
   logbookModule,
   projectsModule,
   handbookModule,
 ];
+
+// The agenda reads the modules' sources; core code does not import modules.
+setAgendaSources(MODULES);

@@ -21,7 +21,7 @@ test("a member's first visit takes the browser's time zone and language", async 
   await expect(sidebar(page).getByRole("link", { name: "Übersicht" })).toBeVisible();
   const me = await apiCall<{ locale: string; timeZone: string | null }>(page, "GET", "/me");
   expect(me).toMatchObject({ locale: "de", timeZone: "Europe/Berlin" });
-  await expect(page.getByRole("heading", { name: "Heutige Termine" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Termine", exact: true })).toBeVisible();
   await page.context().close();
 });
 

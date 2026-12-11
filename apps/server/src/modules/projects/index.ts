@@ -1,4 +1,5 @@
 import type { ServerModule } from "../../core/modules";
+import { projectsAgenda } from "./agenda";
 import { projectsKnowledge } from "./knowledge";
 import routes from "./routes";
 import { projectsTools } from "./tools";
@@ -8,5 +9,6 @@ export const projectsModule: ServerModule = {
   id: "projects",
   api: routes,
   knowledge: projectsKnowledge,
+  agenda: [projectsAgenda],
   mcp: projectsTools,
 };

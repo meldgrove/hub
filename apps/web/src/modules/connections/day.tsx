@@ -1,18 +1,21 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, CheckSquare, ExternalLink, Mail, Sparkles, Video } from "lucide-react";
+import { CalendarDays, ExternalLink, Video } from "lucide-react";
+import type { AgendaItem } from "@hub/shared/api/agenda";
 import type { Provider } from "@hub/shared/api/connections";
-import type { Email, Meeting, SourceState, Task } from "@hub/shared/api/overview";
+import type { Meeting, SourceState, Task } from "@hub/shared/api/overview";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
+import { Card, CardContent } from "@/ui/components/card";
 import { Skeleton } from "@/ui/components/skeleton";
 import { EmptyState, ErrorState } from "@/ui/components/states";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { OverviewCard } from "@/components/overview-card";
+import { TasksSection } from "@/components/tasks-section";
 import { useTimeZone } from "@/hooks/use-me";
 import { ConnectButton } from "./connections-card";
-import { useEmails, useMeetings, useTasks } from "./day-api";
+import { useMeetings, useTasks } from "./day-api";
 import { messages } from "./day-messages";
 
 function Loading() {
@@ -141,55 +144,6 @@ export function Meetings() {
   );
 }
 
-function EmailRow({ email }: { email: Email }) {
-  const t = useT(messages);
-  const format = useFormatter();
-  const sender = email.from.name ?? email.from.email ?? t("unknownSender");
-  return (
-    <li className="py-3 first:pt-0 last:pb-0">
-      <a href={email.url} {...external} className="group block min-w-0">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="truncate font-medium">{sender}</span>
-          <time dateTime={email.receivedAt} className="text-muted-foreground shrink-0 text-xs">
-            {format.relative(email.receivedAt)}
-          </time>
-        </div>
-        <p className="truncate text-sm group-hover:underline">{email.subject || t("noSubject")}</p>
-        {email.reason ? (
-          <p className="text-muted-foreground flex gap-1.5 text-sm">
-            <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            <span className="line-clamp-2">
-              <span className="sr-only">{t("reason")} </span>
-              {email.reason}
-            </span>
-          </p>
-        ) : email.preview ? (
-          <p className="text-muted-foreground line-clamp-2 text-sm">{email.preview}</p>
-        ) : null}
-      </a>
-    </li>
-  );
-}
-
-export function Emails() {
-  const t = useT(messages);
-  const query = useEmails();
-  return (
-    <SourceView
-      provider="google"
-      query={query}
-      empty={<EmptyState title={t("noEmails")} description={t("noEmailsText")} />}
-      render={(items: Email[]) => (
-        <ul className="divide-y">
-          {items.map((email) => (
-            <EmailRow key={email.id} email={email} />
-          ))}
-        </ul>
-      )}
-    />
-  );
-}
-
 /** The due date of a task, from a date or a date and time. */
 function dueOf(task: Task, today: string): { overdue: boolean; date: string } | null {
   if (!task.due) return null;
@@ -287,26 +241,50 @@ export function MeetingsCard() {
   );
 }
 
-export function EmailsCard() {
+/** The section on My tasks: every open Notion task, also those without a due date. */
+export function NotionTasks() {
   const t = useT(messages);
-  const pickedBy = useEmails().data?.pickedBy;
   return (
-    <OverviewCard
-      id="overview-emails"
-      title={t("emails")}
-      hint={t(pickedBy === "ai" ? "emailsHintAi" : "emailsHint")}
-      icon={<Mail />}
-    >
-      <Emails />
-    </OverviewCard>
+    <TasksSection title={t("notionTasks")}>
+      <Card className="py-4">
+        <CardContent className="px-4">
+          <Tasks timeZone={useTimeZone()} />
+        </CardContent>
+      </Card>
+    </TasksSection>
   );
 }
 
-export function TasksCard() {
+/** An email's first line in the agenda: its subject. */
+export function EmailTitle({ item }: { item: AgendaItem }) {
   const t = useT(messages);
+  return <>{item.title || t("noSubject")}</>;
+}
+
+/** Below "Needs you today" when Notion cannot be read: how to connect it. */
+export function NotionState({ state }: { state: Exclude<SourceState, "ok"> }) {
+  const t = useT(messages);
+  if (state === "unavailable") return null;
+  const again = state !== "not_connected";
   return (
-    <OverviewCard id="overview-tasks" title={t("tasks")} hint={t("tasksHint")} icon={<CheckSquare />}>
-      <Tasks timeZone={useTimeZone()} />
-    </OverviewCard>
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-muted-foreground">{t(again ? "agendaNotionAgain" : "agendaNotion")}</span>
+      <ConnectButton provider="notion" variant="outline" size="sm" again={again} />
+    </div>
+  );
+}
+
+/**
+ * Below "Needs you today" when Gmail may not be read. Google that is not
+ * connected (or needs connecting again) shows in the meetings card already.
+ */
+export function GmailState({ state }: { state: Exclude<SourceState, "ok"> }) {
+  const t = useT(messages);
+  if (state !== "missing_permission") return null;
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-muted-foreground">{t("agendaGmail")}</span>
+      <ConnectButton provider="google" variant="outline" size="sm" again />
+    </div>
   );
 }

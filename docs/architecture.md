@@ -55,15 +55,16 @@ Each module lives in one folder on each side and declares what it adds:
   with its API routes (`api`), routes for other apps (`hooks`, at
   `/api/v1/hooks/<id>`: server to server, outside the same-origin API, each
   checking its caller itself, such as a signature), scheduled jobs (`jobs`),
-  documents for search (`knowledge`), tools for AI apps (`mcp`) and
+  documents for search (`knowledge`), what it asks of people for their
+  agenda (`agenda`, [Agenda](#agenda)), tools for AI apps (`mcp`) and
   commands for operators (`commands`, [Processes](#processes)); its
   tables are in `schema.ts` next to it. `modules/index.ts` lists every
   module; only `http/app.ts`, the worker and `cli.ts` read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
   its pages (`routes`; `adminRoutes` in the administration; `rootRoutes` outside the frame), sidebar
   entries (`nav` in the Hub's sidebar, `admin` in the administration's), overview cards
-  (`overview`), cards on My settings (`settings`) and sections on My tasks
-  (`tasks`). `modules/index.ts`
+  (`overview`), cards on My settings (`settings`), sections on My tasks
+  (`tasks`) and how the overview shows its agenda sources (`agenda`). `modules/index.ts`
   lists them; `router.tsx` hands the list to the app (`ModulesContext`), and
   the frame, the overview and My settings show the parts of the active
   modules (`useModules`).
@@ -78,7 +79,7 @@ Rules (`scripts/check-modules.mjs` checks them in `npm run lint`):
 - Code outside `modules/` does not use modules; only the composition points
   read the list. Tests may set up data through any module.
 - Each module owns the first segments of its API paths (`/logbook/...`,
-  Connections `/connections/...` and `/overview/...`); two modules with the
+  Connections `/connections/...` and `/overview/...`, the core `/agenda/...`); two modules with the
   same segment fail at start (`http/module-gate.ts`).
 
 On and off: `settings.modules` stores the modules an admin turned off (no
@@ -186,10 +187,32 @@ reconnecting), `sources.ts` turns a connection into a part of the overview
 with its state (`@hub/shared/api/overview`). For important emails it asks
 the brief module for a picker while the brief is active: with one, it reads
 all unread emails and lets the model pick; without one, or when the picker
-gives up, Gmail's marker decides. The overview reads when the
-person looks and stores nothing it read; Notion's task databases found so
-far are kept, because its search is not complete. Provider errors never
-carry response bodies.
+gives up, Gmail's marker decides. `agenda.ts` offers the Notion tasks with
+a due date and the important emails to the [agenda](#agenda). The overview
+reads when the person looks and stores nothing it read; Notion's task
+databases found so far are kept, because its search is not complete.
+Provider errors never carry response bodies.
+
+## Agenda
+
+`agenda/` (core) gathers what waits for a person. Each module names its
+`AgendaSource`s in its `ServerModule` (`agenda`): the Logbook the steps
+of My tasks, the Handbook the change sets to review in the person's
+spaces, Projects and Connections (Notion) the tasks with a due date, and
+Connections the important emails. A source returns what is due until the
+last day asked for (overdue too), what waits without a date, and how many
+open tasks it left out (`rest`, they are on My tasks). Code outside
+`modules/` does not import modules, so the module list hands the sources
+to `agenda/read.ts` when it loads (`setAgendaSources`).
+
+`GET /api/v1/agenda/<source>?days=` reads one source for the signed-in
+person (404 while its module is off). The overview asks each source of the
+active modules on its own, so a slow provider only holds up its own items,
+and puts them in one order (`orderAgenda` in `@hub/shared/api/agenda`:
+overdue, due today, waiting, emails). Each web module says how its sources
+look (`agenda` in its `WebModule`: name, icon, first line, and what to show
+when the source cannot be read, such as a Connect button). The morning
+brief reads every source but Gmail at once (`readAgenda`).
 
 ## Morning brief
 
@@ -197,7 +220,8 @@ carry response bodies.
 OpenAI-compatible APIs) and `anthropic.ts` ask for a JSON object (structured
 output where the API has it); `generateJson` validates the reply and asks
 once more with the problem when it does not fit. `modules/brief/` writes the
-brief: `write.ts` reads the person's sources through the Connections module,
+brief: `write.ts` reads the person's meetings and emails through the
+Connections module, what needs them today through the [agenda](#agenda),
 and new decisions through the Logbook while it is active,
 `prompt.ts` turns them into data with short IDs ("m1", "e1") and the prompt,
 and maps the IDs in the reply back to the items' links, so links never come

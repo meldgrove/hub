@@ -1,4 +1,5 @@
 import type { ServerModule } from "../../core/modules";
+import { handbookAgenda } from "./agenda";
 import { handbookCommands } from "./commands";
 import { gitHooks } from "./git/hooks";
 import { syncGitSpaces } from "./git/sync";
@@ -19,6 +20,7 @@ export const handbookModule: ServerModule = {
   api: routes,
   hooks: gitHooks(),
   knowledge: handbookKnowledge,
+  agenda: [handbookAgenda],
   mcp: handbookTools,
   commands: handbookCommands,
   jobs: [

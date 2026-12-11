@@ -1,6 +1,7 @@
+import { Scale } from "lucide-react";
 import type { WebModule } from "@/app/modules";
 import { adminRoutes, routes } from "./routes";
-import { LogbookTasks } from "./tasks-page";
+import { LogbookTasks, StepTitle } from "./tasks-page";
 
 /** Updates, decisions and learnings, and the consent process. */
 export const logbookModule: WebModule = {
@@ -17,4 +18,5 @@ export const logbookModule: WebModule = {
     { to: "/admin/logbook", label: { en: "Logbook settings", de: "Logbuch-Einstellungen" }, order: 40 },
   ],
   tasks: [{ id: "logbook", Component: LogbookTasks }],
+  agenda: [{ source: "logbook", name: { en: "Logbook", de: "Logbuch" }, icon: Scale, Title: StepTitle }],
 };

@@ -1,7 +1,9 @@
+import { orderAgenda, type AgendaItem } from "@hub/shared/api/agenda";
 import type { BriefSource } from "@hub/shared/api/brief";
 import { aiClient, aiConnection, AiError, generateJson, type AiConnection } from "../../ai";
 import { formatEntryRef } from "@hub/shared/api/logbook";
-import { emailsOf, meetingsOf, tasksOf } from "../connections";
+import { agendaWindow, readAgenda } from "../../agenda/read";
+import { emailsOf, meetingsOf } from "../connections";
 import { moduleActive } from "../../core/modules";
 import { dateIn, zoneOrUtc } from "../../core/time";
 import { getDb } from "../../db/client";
@@ -48,6 +50,28 @@ export async function newDecisions(person: BriefPerson, now: Date): Promise<Brie
 /** States in which a source counts as unread: the person has it, but it could not be read. */
 const UNREAD_STATES = new Set(["reconnect", "missing_permission"]);
 
+/**
+ * What waits for the person today, as "Needs you today" shows it: steps,
+ * reviews and tasks due today or overdue. Emails come on their own. Notion
+ * failing leaves its tasks out (unread); the Hub's own sources failing
+ * fails the brief, which is tried again.
+ */
+async function agendaToday(person: BriefPerson, now: Date, unread: Set<BriefSource>): Promise<AgendaItem[]> {
+  const window = agendaWindow(person, now, 0);
+  const { parts, failed } = await readAgenda(person, window, ["gmail"]);
+  for (const { source, error } of failed) {
+    if (source !== "notion") throw error;
+    logger.warn({ err: error, source }, "a brief source could not be read");
+    unread.add("notion");
+  }
+  for (const part of parts)
+    if (part.source === "notion" && UNREAD_STATES.has(part.state)) unread.add("notion");
+  return orderAgenda(
+    parts.flatMap((part) => part.items),
+    window.today,
+  );
+}
+
 /** Reads the person's day for the brief. An account that fails is left out and listed as unread. */
 export async function collectSources(
   person: BriefPerson,
@@ -71,7 +95,7 @@ export async function collectSources(
   };
   // Decisions only while the Logbook is active (the brief itself needs Connections).
   const logbook = await moduleActive(getDb(), "logbook");
-  const [meetings, emails, tasks, decisions] = await Promise.all([
+  const [meetings, emails, agenda, decisions] = await Promise.all([
     attempt("google", () => meetingsOf(person, now), { state: "ok", items: [] }),
     // The worker can wait for the model to pick the important emails.
     attempt("google", () => emailsOf(person, { waitForAi: true }), {
@@ -79,12 +103,12 @@ export async function collectSources(
       items: [],
       pickedBy: "gmail",
     }),
-    attempt("notion", () => tasksOf(person), { state: "ok", items: [], sources: 0 }),
+    agendaToday(person, now, unread),
     // The Hub's own database: a failure fails the brief, which is tried again.
     logbook ? newDecisions(person, now) : [],
   ]);
   return {
-    sources: { meetings: meetings.items, emails: emails.items, tasks: tasks.items, decisions },
+    sources: { meetings: meetings.items, emails: emails.items, agenda, decisions },
     unread: [...unread],
   };
 }

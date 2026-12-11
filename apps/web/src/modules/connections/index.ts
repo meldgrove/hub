@@ -1,21 +1,41 @@
+import { CheckSquare, Mail } from "lucide-react";
 import type { WebModule } from "@/app/modules";
 import { ConnectionsCard } from "./connections-card";
-import { EmailsCard, ManageAccountsLink, MeetingsCard, TasksCard } from "./day";
+import { EmailTitle, GmailState, ManageAccountsLink, MeetingsCard, NotionState, NotionTasks } from "./day";
+
+/** Like the meetings: the overview reads the person's accounts at most every two minutes. */
+const FRESH = 2 * 60_000;
 
 /** Each person's own Google and Notion accounts, read for the overview. */
 export const connectionsModule: WebModule = {
   id: "connections",
   name: { en: "Connected accounts", de: "Verbundene Konten" },
   description: {
-    en: "Each person connects their own Google and Notion accounts and sees today's meetings, important emails and open tasks on the overview.",
-    de: "Alle verbinden ihre eigenen Google- und Notion-Konten und sehen auf der Übersicht die heutigen Termine, wichtige E-Mails und offene Aufgaben.",
+    en: "Each person connects their own Google and Notion accounts and sees today's meetings, important emails and Notion tasks that are due on the overview.",
+    de: "Alle verbinden ihre eigenen Google- und Notion-Konten und sehen auf der Übersicht die heutigen Termine, wichtige E-Mails und fällige Notion-Aufgaben.",
   },
   overview: [
     { id: "connections-link", place: "header", Component: ManageAccountsLink },
-    { id: "meetings", place: "grid", Component: MeetingsCard },
-    { id: "emails", place: "grid", Component: EmailsCard },
-    { id: "tasks", place: "grid", Component: TasksCard },
+    { id: "meetings", place: "today", Component: MeetingsCard },
   ],
+  agenda: [
+    {
+      source: "notion",
+      name: { en: "Notion", de: "Notion" },
+      icon: CheckSquare,
+      State: NotionState,
+      staleTime: FRESH,
+    },
+    {
+      source: "gmail",
+      name: { en: "Gmail", de: "Gmail" },
+      icon: Mail,
+      Title: EmailTitle,
+      State: GmailState,
+      staleTime: FRESH,
+    },
+  ],
+  tasks: [{ id: "notion", Component: NotionTasks }],
   settings: [{ id: "connections", Component: ConnectionsCard }],
 };
 

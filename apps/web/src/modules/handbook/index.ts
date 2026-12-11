@@ -1,5 +1,7 @@
 import { createElement, lazy, Suspense } from "react";
+import { GitPullRequestArrow } from "lucide-react";
 import type { WebModule } from "@/app/modules";
+import { ReviewTitle } from "./agenda";
 import { adminRoutes, rootRoutes, routes } from "./routes";
 
 const LazyTasks = lazy(() => import("./tasks").then((module) => ({ default: module.HandbookTasks })));
@@ -27,4 +29,12 @@ export const handbookModule: WebModule = {
   nav: [{ to: "/handbook", label: { en: "Handbook", de: "Handbuch" }, order: 25, shortcut: "h" }],
   admin: [{ to: "/admin/handbook", label: { en: "Handbook spaces", de: "Handbuch-Bereiche" }, order: 45 }],
   tasks: [{ id: "handbook", Component: HandbookTasks }],
+  agenda: [
+    {
+      source: "handbook",
+      name: { en: "Handbook", de: "Handbuch" },
+      icon: GitPullRequestArrow,
+      Title: ReviewTitle,
+    },
+  ],
 };

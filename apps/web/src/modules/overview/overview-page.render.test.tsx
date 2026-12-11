@@ -34,7 +34,7 @@ const modules: WebModule[] = [
     id: "logbook",
     name: labels,
     description: labels,
-    overview: [{ id: "decisions", place: "grid", Component: card("The decisions") }],
+    overview: [{ id: "decisions", place: "today", Component: card("The decisions") }],
   },
 ];
 

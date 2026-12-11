@@ -11,9 +11,10 @@ test("the overview asks each person to connect their own accounts", async ({ bro
   const page = await signIn(browser, "oscar");
   await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
   const section = (name: string) => page.getByRole("region", { name });
-  await expect(section("Today's meetings").getByText("Connect Google")).toBeVisible();
-  await expect(section("Important emails").getByText("Connect Google")).toBeVisible();
-  await expect(section("Open tasks").getByText("Connect Notion")).toBeVisible();
+  await expect(section("Meetings").getByText("Connect Google")).toBeVisible();
+  await expect(
+    section("Needs you today").getByText("Connect Notion to see your Notion tasks that are due here."),
+  ).toBeVisible();
   await page.context().close();
 });
 

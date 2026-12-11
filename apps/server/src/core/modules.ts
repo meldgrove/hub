@@ -9,6 +9,7 @@ import {
 } from "@hub/shared/api/modules";
 import type { DbOrTx } from "../db/client";
 import type { AppEnv } from "../http/env";
+import type { AgendaSource } from "../agenda/source";
 import type { KnowledgeSource } from "../knowledge/source";
 import type { ModuleTools } from "../agents/mcp/tools";
 import { getSetting, putSetting } from "./settings";
@@ -57,6 +58,12 @@ type Parts = {
    * are left out of search.
    */
   knowledge?: KnowledgeSource;
+  /**
+   * What the module asks of people, each with its day, for their agenda
+   * (the overview's "Needs you today", the morning brief). Left out while
+   * the module is off.
+   */
+  agenda?: AgendaSource[];
   /** Tools for AI apps (MCP), offered while the module is active. */
   mcp?: ModuleTools;
   /** Commands for operators; refused while the module is off. */

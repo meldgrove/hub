@@ -1,5 +1,6 @@
 import { CheckCircle2 } from "lucide-react";
-import type { Task } from "@hub/shared/api/proposals";
+import type { AgendaItem } from "@hub/shared/api/agenda";
+import { TASK_KINDS, type Task } from "@hub/shared/api/proposals";
 import { Badge } from "@/ui/components/badge";
 import { Card, CardContent } from "@/ui/components/card";
 import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
@@ -10,11 +11,23 @@ import { useTasks } from "./api";
 import { messages } from "./messages";
 import { EntryLink } from "./parts";
 
-function TaskLabel({ task }: { task: Task }) {
+function TaskLabel({ task }: { task: Pick<Task, "kind" | "count"> }) {
   const t = useT(messages);
   if (task.kind === "questions" || task.kind === "objections" || task.kind === "go")
     return <>{t(`task_${task.kind}`, { count: task.count ?? 0 })}</>;
   return <>{t(`task_${task.kind}`)}</>;
+}
+
+const isTaskKind = (value: string | null): value is Task["kind"] => TASK_KINDS.some((kind) => kind === value);
+
+/** A step's first line in the agenda: what it asks, and of which proposal. */
+export function StepTitle({ item }: { item: AgendaItem }) {
+  if (!isTaskKind(item.action)) return <>{item.title}</>;
+  return (
+    <>
+      <TaskLabel task={{ kind: item.action, count: item.count }} />: {item.title}
+    </>
+  );
 }
 
 /** The Logbook's section on My tasks: proposals waiting for the person. */
