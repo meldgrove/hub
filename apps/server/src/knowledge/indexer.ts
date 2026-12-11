@@ -5,6 +5,7 @@ import type { Db, DbOrTx } from "../db/client";
 import { knowledgeDocuments, knowledgeQueue, knowledgeVectorRemovals } from "../db/schema";
 import { logger } from "../logger";
 import { syncVectors } from "./semantic/sync";
+import { readerKeys } from "./readers";
 import type { KnowledgeSource, SourceDocument } from "./source";
 
 /*
@@ -34,6 +35,7 @@ function valuesOf(source: string, key: string, document: SourceDocument) {
     status: document.status,
     date: document.date,
     metadata: document.metadata,
+    readers: readerKeys(document.readers),
   };
   const contentHash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
   return { source, key, ...content, contentHash };

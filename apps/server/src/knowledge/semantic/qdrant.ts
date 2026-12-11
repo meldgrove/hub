@@ -7,13 +7,15 @@ import { requestJson } from "./http";
 /*
  * The few calls of Qdrant's REST API that search by meaning needs. A point
  * is one passage of a document: its vector, and as payload only the
- * document's ID and source and the passage's number. Texts stay in
- * PostgreSQL.
+ * document's ID, source and readers (`../readers.ts`) and the passage's
+ * number. Texts stay in PostgreSQL.
  */
 
 export type PointPayload = {
   document_id: string;
   source: string;
+  /** Who may read the document, as the index stores it: search filters by it. */
+  readers: string[];
   passage: number;
 };
 
@@ -22,7 +24,9 @@ export type Point = { id: string; vector: number[]; payload: PointPayload };
 /** A Qdrant filter: conditions that must all, or of which one must, hold. */
 export type Filter = { must?: Condition[]; must_not?: Condition[] };
 type Condition =
-  { key: string; match: { value: string } | { any: string[] } } | { key: string; range: { gte: number } };
+  | { key: string; match: { value: string } | { any: readonly string[] } }
+  | { key: string; range: { gte: number } }
+  | { is_empty: { key: string } };
 
 /** The collection of a model: a new model gets a new collection. */
 export function collectionName(model: string): string {
@@ -106,18 +110,53 @@ export async function createCollection(
     signal,
     120_000,
   );
-  const fields = { document_id: "keyword", source: "keyword", passage: "integer" };
+  const fields = {
+    document_id: "keyword",
+    source: "keyword",
+    readers: "keyword",
+    passage: "integer",
+  } as const;
   for (const [field, schema] of Object.entries(fields)) {
-    await call(
-      semantic,
-      "PUT",
-      `${collectionPath(name)}/index?wait=true`,
-      { field_name: field, field_schema: schema },
-      z.unknown(),
-      signal,
-      120_000,
-    );
+    await createPayloadIndex(semantic, name, field, schema, signal);
   }
+}
+
+/** An index of a payload field, for filters; nothing changes when it exists. */
+export async function createPayloadIndex(
+  semantic: SemanticConfig,
+  name: string,
+  field: string,
+  schema: "keyword" | "integer",
+  signal: AbortSignal,
+) {
+  await call(
+    semantic,
+    "PUT",
+    `${collectionPath(name)}/index?wait=true`,
+    { field_name: field, field_schema: schema },
+    z.unknown(),
+    signal,
+    120_000,
+  );
+}
+
+/** Sets payload fields of the points that match `filter`. */
+export async function setPayload(
+  semantic: SemanticConfig,
+  name: string,
+  payload: Partial<PointPayload>,
+  filter: Filter,
+  signal: AbortSignal,
+) {
+  await call(
+    semantic,
+    "POST",
+    `${collectionPath(name)}/points/payload?wait=true`,
+    { payload, filter },
+    z.unknown(),
+    signal,
+    120_000,
+  );
 }
 
 export async function upsertPoints(

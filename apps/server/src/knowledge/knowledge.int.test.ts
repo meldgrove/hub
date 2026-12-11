@@ -13,7 +13,8 @@ import { saveDraft } from "../modules/logbook/process";
 import { putProcessSettings } from "../modules/logbook/settings";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { indexKnowledge } from "./indexer";
-import { getDocument, searchKnowledge } from "./search";
+import { EVERYONE, personViewer, serviceViewer, type Viewer } from "./readers";
+import { findKnowledge, getDocument, searchKnowledge } from "./search";
 import { noteChanged, type KnowledgeSource, type SourceDocument } from "./source";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
@@ -23,7 +24,10 @@ const never = new AbortController().signal;
 const sources = (extra: Record<string, KnowledgeSource> = {}) =>
   new Map<string, KnowledgeSource>([["logbook", logbookKnowledge], ...Object.entries(extra)]);
 const index = (extra: Record<string, KnowledgeSource> = {}) => indexKnowledge(db, sources(extra), never);
-const search = async (q: string, limit = 10) => (await searchKnowledge(db, q, limit, never)).items;
+/** What every member reads. */
+const anyone: Viewer = { keys: [EVERYONE] };
+const search = async (q: string, limit = 10, viewer = anyone) =>
+  (await searchKnowledge(db, viewer, q, limit, never)).items;
 
 let ada: { personId: string; isAdmin: boolean };
 let member: string;
@@ -128,6 +132,7 @@ describe("the index", () => {
       status: null,
       date: null,
       metadata: { team: "Engineering" },
+      readers: "everyone",
     });
     docs.set("a", doc("Travel"));
     docs.set("b", doc("Expenses"));
@@ -140,7 +145,7 @@ describe("the index", () => {
     expect(await index({ pages })).toEqual({ read: 3 });
     expect(await getSetting(db, "knowledge")).toEqual({ versions: { logbook: 1, pages: 1 } });
     expect((await search("travel")).map((hit) => hit.id)).toEqual(["pages:a"]);
-    expect(await getDocument(db, "pages:a")).toMatchObject({
+    expect(await getDocument(db, anyone, "pages:a")).toMatchObject({
       title: "Travel",
       body: "Travel explained.",
       metadata: { team: "Engineering" },
@@ -150,7 +155,7 @@ describe("the index", () => {
     await db.transaction((tx) => noteChanged(tx, "pages", "a"));
     await index({ pages });
     expect(await search("travel")).toEqual([]);
-    expect(await getDocument(db, "pages:a")).toBeNull();
+    expect(await getDocument(db, anyone, "pages:a")).toBeNull();
 
     // A new version reads every document again; one gone meanwhile leaves.
     docs.delete("b");
@@ -171,7 +176,7 @@ describe("the index", () => {
     await index();
     await enableModule(db, "logbook", false);
     expect(await search("onboarding")).toEqual([]);
-    expect(await getDocument(db, `logbook:${created.id}`)).toBeNull();
+    expect(await getDocument(db, anyone, `logbook:${created.id}`)).toBeNull();
     await enableModule(db, "logbook", true);
     expect(await search("onboarding")).toHaveLength(1);
   });
@@ -209,5 +214,118 @@ describe("the search API", () => {
       (await request("GET", "/api/v1/search/documents/logbook:nothing", { userId: member })).status,
     ).toBe(404);
     expect((await request("GET", "/api/v1/search/documents/no%20id", { userId: member })).status).toBe(404);
+  });
+});
+
+describe("access per document", () => {
+  const docs = new Map<string, SourceDocument>();
+  const doc = (title: string, readers: SourceDocument["readers"]): SourceDocument => ({
+    type: "page",
+    ref: null,
+    title,
+    path: `/pages/${title.toLowerCase().replaceAll(" ", "-")}`,
+    summary: "",
+    body: `${title}: the budget for the whole year.`,
+    status: null,
+    date: null,
+    metadata: {},
+    readers,
+  });
+  const pages: KnowledgeSource = {
+    version: 1,
+    document: async (_db, key) => docs.get(key) ?? null,
+    keys: async () => [...docs.keys()],
+  };
+  const titles = async (viewer: Viewer) =>
+    (await search("budget", 10, viewer)).map((hit) => hit.title).sort();
+
+  beforeEach(async () => {
+    docs.clear();
+    docs.set("shared", doc("Shared plan", "everyone"));
+    docs.set("team", doc("Engineering plan", { teams: [team], people: [] }));
+    docs.set("max", doc("Max plan", { teams: [], people: [member] }));
+    docs.set("nobody", doc("Nobody plan", { teams: [], people: [] }));
+    await index({ pages });
+  });
+
+  it("stores who may read each document, sorted, and existing documents are for everyone", async () => {
+    const rows = await db
+      .select({ key: knowledgeDocuments.key, readers: knowledgeDocuments.readers })
+      .from(knowledgeDocuments);
+    expect(Object.fromEntries(rows.map((row) => [row.key, row.readers]))).toEqual({
+      shared: ["everyone"],
+      team: [`team:${team}`],
+      max: [`person:${member}`],
+      nobody: [],
+    });
+    // A row written without readers (as before they existed) is for everyone.
+    await db.insert(knowledgeDocuments).values({
+      source: "pages",
+      key: "old",
+      type: "page",
+      title: "Old budget",
+      path: "/old",
+      contentHash: "x",
+    });
+    expect((await search("budget")).map((hit) => hit.title)).toContain("Old budget");
+  });
+
+  it("finds and opens a document only for its readers", async () => {
+    const adaViewer = await personViewer(db, ada.personId);
+    const maxViewer = await personViewer(db, member);
+    expect(await titles(adaViewer)).toEqual(["Engineering plan", "Shared plan"]);
+    expect(await titles(maxViewer)).toEqual(["Max plan", "Shared plan"]);
+    expect(await getDocument(db, adaViewer, "pages:team")).toMatchObject({ title: "Engineering plan" });
+    expect(await getDocument(db, maxViewer, "pages:team")).toBeNull();
+    expect(await getDocument(db, adaViewer, "pages:max")).toBeNull();
+    expect(await getDocument(db, maxViewer, "pages:max")).toMatchObject({ title: "Max plan" });
+    // An admin reads what their teams read, nothing more.
+    const admin = await createUser("admin");
+    expect(await titles(await personViewer(db, admin.id))).toEqual(["Shared plan"]);
+    // Bots: what every member reads, and what the teams of their token read.
+    expect(await titles(serviceViewer([]))).toEqual(["Shared plan"]);
+    expect(await titles(serviceViewer([team]))).toEqual(["Engineering plan", "Shared plan"]);
+    // Only these sources, still only what the viewer may read.
+    const only = await findKnowledge(db, maxViewer, "budget", 10, never, ["pages"]);
+    expect(only.items.map((item) => item.hit.title).sort()).toEqual(["Max plan", "Shared plan"]);
+  });
+
+  it("follows changes of readers and of teams", async () => {
+    // The team's documents become everyone's.
+    docs.set("team", doc("Engineering plan", "everyone"));
+    await db.transaction((tx) => noteChanged(tx, "pages", "team"));
+    await index({ pages });
+    expect(await titles(await personViewer(db, member))).toEqual([
+      "Engineering plan",
+      "Max plan",
+      "Shared plan",
+    ]);
+
+    // A team that is gone at the provider reads nothing of its own any more.
+    docs.set("team", doc("Engineering plan", { teams: [team], people: [] }));
+    await db.transaction((tx) => noteChanged(tx, "pages", "team"));
+    await index({ pages });
+    expect(await titles(await personViewer(db, ada.personId))).toEqual(["Engineering plan", "Shared plan"]);
+    await db.update(teams).set({ isActive: false }).where(eq(teams.id, team));
+    expect(await titles(await personViewer(db, ada.personId))).toEqual(["Shared plan"]);
+  });
+
+  it("filters the search API by the signed-in person", async () => {
+    const asAda = await request("GET", "/api/v1/search?q=budget", { userId: ada.personId });
+    expect(asAda.body.items.map((hit: { id: string }) => hit.id).sort()).toEqual([
+      "pages:shared",
+      "pages:team",
+    ]);
+    const asMax = await request("GET", "/api/v1/search?q=budget", { userId: member });
+    expect(asMax.body.items.map((hit: { id: string }) => hit.id).sort()).toEqual([
+      "pages:max",
+      "pages:shared",
+    ]);
+    expect(
+      (await request("GET", "/api/v1/search/documents/pages:team", { userId: ada.personId })).status,
+    ).toBe(200);
+    expect((await request("GET", "/api/v1/search/documents/pages:team", { userId: member })).status).toBe(
+      404,
+    );
   });
 });

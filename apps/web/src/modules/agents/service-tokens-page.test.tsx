@@ -14,8 +14,15 @@ const crew: ServiceToken = {
   createdAt: "2026-12-01T09:00:00.000Z",
   lastUsedAt: null,
   expiresAt: "2027-03-01T09:00:00.000Z",
+  teams: [],
 };
-const list = (items: ServiceToken[]): ServiceTokenList => ({ items, searchUrl: SEARCH_URL });
+const HR = { id: "0b5a3e5e-3c1f-4d8e-9f3a-888888888888", name: "HR" };
+const FINANCE = { id: "0b5a3e5e-3c1f-4d8e-9f3a-999999999999", name: "Finance" };
+const list = (items: ServiceToken[]): ServiceTokenList => ({
+  items,
+  searchUrl: SEARCH_URL,
+  teams: [FINANCE, HR],
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -40,14 +47,42 @@ describe("ServiceTokensPage", () => {
     const shown = await screen.findByRole("dialog", { name: "Copy the token now" });
     expect(within(shown).getByLabelText("Token")).toHaveValue(secret);
     expect(fetch.mock.calls[1]![0]).toBe("/api/v1/agents/service-tokens");
-    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ name: "Crew", expiresInDays: 365 });
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({
+      name: "Crew",
+      expiresInDays: 365,
+      teamIds: [],
+    });
 
     await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const row = (await screen.findByText("hub_svc_Ab3d…")).closest("tr")!;
     expect(within(row).getByText("Crew")).toBeInTheDocument();
     expect(within(row).getByText("Not used yet")).toBeInTheDocument();
+    expect(within(row).getByText("What every member reads")).toBeInTheDocument();
     expect(screen.queryByDisplayValue(secret)).not.toBeInTheDocument();
+  });
+
+  it("adds teams to a token, with a warning that the bot may repeat what they read", async () => {
+    const withHr = { ...crew, teams: [HR] };
+    const fetch = stubFetch({ body: list([crew]) }, { body: withHr }, { body: list([withHr]) });
+    renderWithProviders(<ServiceTokensPage />);
+    const row = (await screen.findByText("Crew")).closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Change the teams of Crew" }));
+    const dialog = await screen.findByRole("dialog", { name: "Teams of “Crew”" });
+    expect(within(dialog).queryByText(/may repeat/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("combobox"));
+    await userEvent.click(await screen.findByRole("option", { name: "HR" }));
+    await userEvent.keyboard("{Escape}");
+    expect(
+      within(dialog).getByText(/may repeat what these teams read wherever it answers/),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(fetch.mock.calls[1]![0]).toBe(`/api/v1/agents/service-tokens/${crew.id}/teams`);
+    expect(fetch.mock.calls[1]![1]?.method).toBe("PUT");
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ teamIds: [HR.id] });
+    const updated = (await screen.findByText("HR")).closest("tr")!;
+    expect(within(updated).queryByText("What every member reads")).not.toBeInTheDocument();
   });
 
   it("asks before revoking a token and marks expired ones", async () => {

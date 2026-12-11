@@ -57,8 +57,12 @@ greeting (`header`), across the width (`top`) or in the two columns
 by meaning. _Avoid_: semantic search (for the whole), lookup.
 
 **Shared index** (`knowledge_documents`): the copy of every document the
-modules offer for search. Everything in it is visible to every member.
-_Avoid_: index (that is a module's `index.ts`), knowledge base.
+modules offer for search, each with its readers. _Avoid_: index (that is a
+module's `index.ts`), knowledge base.
+
+**Readers**: who may read a document: every member, or only some teams and
+people. Every search and read filters by them, also by meaning. _Avoid_:
+permissions, visibility (for documents).
 
 **Document**: one thing in the shared index, e.g. a Logbook entry. Its ID
 is `<source>:<key>`. A document from outside the Hub (an IT knowledge base
@@ -88,7 +92,8 @@ acts as its person, with the role they have now. _Avoid_: API key.
 such as Crew. _Avoid_: AI app (that is a person's), agent.
 
 **Service token**: what a bot sends with each request (`hub_svc_…`); an
-admin creates it, it acts for no one and reads what every member may read.
+admin creates it, it acts for no one and reads what every member may read,
+and what the teams an admin added to it read.
 _Avoid_: API key, admin token.
 
 **AI activity**: the log of what AI apps and bots asked (searches, opened

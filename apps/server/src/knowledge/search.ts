@@ -14,14 +14,16 @@ import { activeModules } from "../core/modules";
 import { iso } from "../core/iso";
 import type { DbOrTx } from "../db/client";
 import { knowledgeDocuments } from "../db/schema";
+import { readableBy, type Viewer } from "./readers";
 import { passagesOf } from "./semantic/passages";
 import { fuse, semanticMatches, type Scope } from "./semantic/search";
 
 /*
  * Search of the shared index, by words (PostgreSQL full-text search in
  * English and German, and word for word) and, with Qdrant, by meaning,
- * fused into one list. Every indexed document is visible to every member;
- * documents of modules that are off are left out.
+ * fused into one list. Every search and read is for a `Viewer`: it finds
+ * only the documents it may read (`readers.ts`). Documents of modules that
+ * are off are left out.
  */
 
 /** The text search configurations: the first one also marks the matching words. */
@@ -37,11 +39,19 @@ export async function hiddenSources(db: DbOrTx): Promise<string[]> {
   return MODULES.filter((id) => !active.has(id));
 }
 
-const visible = ({ hidden, only }: Scope): SQL | undefined =>
+const textArray = (values: readonly string[]) =>
+  sql`array[${sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `,
+  )}]::text[]`;
+
+/** The documents of a search: readable by its viewer, of active modules, and of `only` when set. */
+const visible = ({ hidden, only, readers }: Scope): SQL =>
   and(
+    readableBy({ keys: readers }, knowledgeDocuments.readers),
     hidden.length > 0 ? notInArray(knowledgeDocuments.source, hidden) : undefined,
     only ? inArray(knowledgeDocuments.source, only) : undefined,
-  );
+  )!;
 
 function tsQuery(text: string): SQL {
   return sql.join(
@@ -68,12 +78,6 @@ export function wordsOf(query: string): string[] {
   }
   return words.slice(0, 50);
 }
-
-const textArray = (values: string[]) =>
-  sql`array[${sql.join(
-    values.map((value) => sql`${value}`),
-    sql`, `,
-  )}]::text[]`;
 
 /**
  * A quoted phrase or a word left out (`-wifi`) asks for exactly that: no
@@ -233,17 +237,18 @@ export type FoundHit = { hit: SearchHit; passage: string | null };
 /**
  * Search by words and, with QDRANT_URL, by meaning, fused into one list
  * (`fuse`): an exact reference (`LB-12`) and documents with every word
- * first. A document found by meaning shows its passage. With `only`, just
- * the documents of these sources (module IDs).
+ * first. A document found by meaning shows its passage. Only what `viewer`
+ * may read; with `only`, just the documents of these sources (module IDs).
  */
 export async function findKnowledge(
   db: DbOrTx,
+  viewer: Viewer,
   query: string,
   limit: number,
   signal: AbortSignal,
   only: string[] | null = null,
 ): Promise<{ items: FoundHit[]; semantic: boolean }> {
-  const scope: Scope = { hidden: await hiddenSources(db), only };
+  const scope: Scope = { hidden: await hiddenSources(db), only, readers: viewer.keys };
   const semantic = config().semantic !== null && !(await asksForExactly(db, query));
   const [words, meaning] = await Promise.all([
     byWords(db, query, limit, scope),
@@ -266,11 +271,12 @@ export async function findKnowledge(
 /** `findKnowledge` as the search page and AI apps get it. */
 export async function searchKnowledge(
   db: DbOrTx,
+  viewer: Viewer,
   query: string,
   limit: number,
   signal: AbortSignal,
 ): Promise<SearchResults> {
-  const found = await findKnowledge(db, query, limit, signal);
+  const found = await findKnowledge(db, viewer, query, limit, signal);
   return { items: found.items.map((item) => item.hit), semantic: found.semantic };
 }
 
@@ -279,9 +285,14 @@ export async function searchKnowledge(
  * of a query: up to three fragments each, marked like snippets. For excerpts
  * of long documents (`excerptFor`), whose snippet may come from the summary
  * while the answer is deep in the text. Documents without the words in
- * their body are missing.
+ * their body, or that `viewer` may not read, are missing.
  */
-export async function bodyMatches(db: DbOrTx, query: string, ids: string[]): Promise<Map<string, string>> {
+export async function bodyMatches(
+  db: DbOrTx,
+  viewer: Viewer,
+  query: string,
+  ids: string[],
+): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const words = await searchWords(db, query);
   const any =
@@ -294,12 +305,21 @@ export async function bodyMatches(db: DbOrTx, query: string, ids: string[]): Pro
       text: sql<string>`ts_headline(${LANGUAGES[0]}::regconfig, ${knowledgeDocuments.body}, ${any}, ${options})`,
     })
     .from(knowledgeDocuments)
-    .where(and(inArray(id, ids), sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`));
+    .where(
+      and(
+        inArray(id, ids),
+        readableBy(viewer, knowledgeDocuments.readers),
+        sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`,
+      ),
+    );
   return new Map(rows.map((row) => [row.id, row.text]));
 }
 
-/** A document by its ID (`<source>:<key>`); null when the index has none or its module is off. */
-export async function getDocument(db: DbOrTx, id: string): Promise<KnowledgeDocument | null> {
+/**
+ * A document by its ID (`<source>:<key>`); null when the index has none,
+ * its module is off, or `viewer` may not read it.
+ */
+export async function getDocument(db: DbOrTx, viewer: Viewer, id: string): Promise<KnowledgeDocument | null> {
   const colon = id.indexOf(":");
   if (colon < 1) return null;
   const [source, key] = [id.slice(0, colon), id.slice(colon + 1)];
@@ -308,7 +328,13 @@ export async function getDocument(db: DbOrTx, id: string): Promise<KnowledgeDocu
   const [row] = await db
     .select()
     .from(knowledgeDocuments)
-    .where(and(eq(knowledgeDocuments.source, source), eq(knowledgeDocuments.key, key)));
+    .where(
+      and(
+        eq(knowledgeDocuments.source, source),
+        eq(knowledgeDocuments.key, key),
+        readableBy(viewer, knowledgeDocuments.readers),
+      ),
+    );
   if (!row) return null;
   return {
     id: documentIdOf(row),

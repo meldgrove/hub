@@ -34,7 +34,10 @@ export const knowledgeQueue = pgTable(
   ],
 );
 
-/** Every document in the index: everything here is visible to every member. */
+/**
+ * Every document in the index, with who may read it (`readers`): search
+ * finds a document only for them.
+ */
 export const knowledgeDocuments = pgTable(
   "knowledge_documents",
   {
@@ -53,6 +56,14 @@ export const knowledgeDocuments = pgTable(
     status: text("status"),
     date: timestamptz("date"),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    /**
+     * Who may read it (`knowledge/readers.ts`): `everyone`, or `team:<id>`
+     * and `person:<id>` keys. Sorted, each once.
+     */
+    readers: text("readers")
+      .array()
+      .notNull()
+      .default(sql`'{everyone}'::text[]`),
     /** What the document says, hashed: an unchanged document keeps `updated_at` (and its vectors). */
     contentHash: text("content_hash").notNull(),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
@@ -68,6 +79,7 @@ export const knowledgeDocuments = pgTable(
   (table) => [
     uniqueIndex("knowledge_documents_source_key_idx").on(table.source, table.key),
     index("knowledge_documents_search_idx").using("gin", table.searchVector),
+    index("knowledge_documents_readers_idx").using("gin", table.readers),
     index("knowledge_documents_vectors_due_idx")
       .on(table.updatedAt)
       .where(sql`${table.vectorsUpdatedAt} is distinct from ${table.updatedAt}`),

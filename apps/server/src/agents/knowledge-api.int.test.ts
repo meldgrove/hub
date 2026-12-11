@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { HIGHLIGHT_START } from "@hub/shared/api/search";
 import { enableModule } from "../core/modules";
 import { getDb } from "../db/client";
-import { auditLog, credentials } from "../db/schema";
+import { auditLog, credentials, teams } from "../db/schema";
 import { indexKnowledge } from "../knowledge/indexer";
 import type { KnowledgeSource, SourceDocument } from "../knowledge/source";
 import { createUser, request, resetDatabase } from "../test/helpers";
@@ -30,6 +30,7 @@ const documents: Record<string, SourceDocument> = {
     status: "published",
     date: new Date("2026-11-01T09:00:00.000Z"),
     metadata: {},
+    readers: "everyone",
   },
   laptops: {
     type: "page",
@@ -45,6 +46,24 @@ const documents: Record<string, SourceDocument> = {
     status: null,
     date: null,
     metadata: {},
+    readers: "everyone",
+  },
+};
+
+/** For the HR team only. */
+let hrTeam: string;
+documents.salaries = {
+  type: "page",
+  ref: "PG-3",
+  title: "Salary bands",
+  path: "/pages/salaries",
+  summary: "The salary bands of every role.",
+  body: "Bands are reviewed every January.",
+  status: null,
+  date: null,
+  metadata: {},
+  get readers() {
+    return { teams: [hrTeam], people: [] };
   },
 };
 
@@ -68,6 +87,7 @@ const logbook: KnowledgeSource = {
     status: "accepted",
     date: null,
     metadata: {},
+    readers: "everyone",
   }),
 };
 
@@ -78,6 +98,7 @@ beforeEach(async () => {
   await resetDatabase();
   admin = await createUser("admin", { name: "Ada Admin", email: "ada@example.org" });
   member = await createUser("member", { name: "Max Member", email: "max@example.org" });
+  hrTeam = (await db.insert(teams).values({ directoryId: "/hr", name: "HR" }).returning())[0]!.id;
   await indexKnowledge(
     db,
     new Map([
@@ -158,9 +179,86 @@ describe("service tokens", () => {
     );
     expect(JSON.stringify(entries)).not.toContain(created.secret);
   });
+
+  it("read what the teams an admin adds read too", async () => {
+    const [finance] = await db.insert(teams).values({ directoryId: "/finance", name: "Finance" }).returning();
+    const [gone] = await db
+      .insert(teams)
+      .values({ directoryId: "/old", name: "Old", isActive: false })
+      .returning();
+    const created = await newToken({ name: "HR bot", teamIds: [hrTeam] });
+    expect(created).toMatchObject({ teams: [{ id: hrTeam, name: "HR" }] });
+    const search = async () =>
+      (
+        await request("POST", SEARCH, {
+          token: created.secret,
+          headers: BOT,
+          body: { query: "salary bands" },
+        })
+      ).body.results.map((result: { id: string }) => result.id);
+    expect(await search()).toEqual(["pages:salaries"]);
+
+    const path = `/api/v1/agents/service-tokens/${created.id}/teams`;
+    expect((await request("PUT", path, { userId: member.id, body: { teamIds: [] } })).status).toBe(403);
+    // Unknown or inactive teams are refused; nothing changes.
+    for (const teamIds of [[gone!.id], [admin.id], ["not an id"]]) {
+      const refused = await request("PUT", path, { userId: admin.id, body: { teamIds } });
+      expect(refused.status).toBe(422);
+      expect(Object.keys(refused.body.error.fields)).toEqual([expect.stringMatching(/^teamIds/)]);
+    }
+    expect(await search()).toEqual(["pages:salaries"]);
+
+    const changed = await request("PUT", path, {
+      userId: admin.id,
+      body: { teamIds: [finance!.id, hrTeam] },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body.teams.map((team: { name: string }) => team.name)).toEqual(["Finance", "HR"]);
+    const removed = await request("PUT", path, { userId: admin.id, body: { teamIds: [] } });
+    expect(removed.body.teams).toEqual([]);
+    expect(await search()).toEqual([]);
+
+    // A team that is gone at the provider no longer counts, though it stays on the token.
+    await request("PUT", path, { userId: admin.id, body: { teamIds: [hrTeam] } });
+    await db.update(teams).set({ isActive: false });
+    expect(await search()).toEqual([]);
+    const list = await request("GET", "/api/v1/agents/service-tokens", { userId: admin.id });
+    expect(list.body.items[0].teams).toEqual([{ id: hrTeam, name: "HR" }]);
+    await db.update(teams).set({ isActive: true }).where(eq(teams.id, finance!.id));
+    expect((await request("GET", "/api/v1/agents/service-tokens", { userId: admin.id })).body.teams).toEqual([
+      { id: finance!.id, name: "Finance" },
+    ]);
+
+    expect(
+      (
+        await request("PUT", `/api/v1/agents/service-tokens/${admin.id}/teams`, {
+          userId: admin.id,
+          body: { teamIds: [] },
+        })
+      ).status,
+    ).toBe(404);
+    const summaries = (await db.select().from(auditLog)).map((entry) => entry.summary);
+    expect(summaries).toEqual(
+      expect.arrayContaining([
+        "Created the service token “HR bot” with the teams “HR”",
+        "Set the teams of the service token “HR bot” to “Finance”, “HR”",
+        "Removed every team from the service token “HR bot”",
+      ]),
+    );
+  });
 });
 
 describe("the knowledge API", () => {
+  it("reads only what every member may read without teams", async () => {
+    const { secret } = await newToken();
+    const response = await request("POST", SEARCH, {
+      token: secret,
+      headers: BOT,
+      body: { query: "salary bands" },
+    });
+    expect(response.body.results).toEqual([]);
+  });
+
   it("searches with a service token from another server", async () => {
     const { id, secret } = await newToken();
     const response = await request("POST", SEARCH, {

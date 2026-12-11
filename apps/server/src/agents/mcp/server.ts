@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { config } from "../../config";
 import { registerTools, type ModuleTools, type ToolContext } from "./tools";
 
-export const INSTRUCTIONS = `This server connects you to an organization's Hub: its shared knowledge (the Logbook's decisions, updates and learnings so far) and its people. Everything here is visible to every member of the organization.
+export const INSTRUCTIONS = `This server connects you to an organization's Hub: its shared knowledge (the Logbook's decisions, updates and learnings so far) and its people. You read what your person may read: most of it every member may read, some only their teams; keep what is only for a team within it.
 
 Finding: use search for a question or topic (it searches by words and by meaning), then read whole documents with fetch. find_people looks up colleagues and their teams.
 

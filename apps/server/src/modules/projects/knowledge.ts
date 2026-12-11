@@ -45,6 +45,8 @@ export const projectsKnowledge: KnowledgeSource = {
           team: row.team,
           ...(project.deadline ? { deadline: project.deadline } : {}),
         },
+        // Every member sees every project.
+        readers: "everyone",
       };
     }
     const assignee = alias(users, "assignee");
@@ -81,6 +83,7 @@ export const projectsKnowledge: KnowledgeSource = {
         priority: task.priority,
         ...(task.dueDate ? { due: task.dueDate } : {}),
       },
+      readers: "everyone",
     };
   },
 

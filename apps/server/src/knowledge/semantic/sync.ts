@@ -7,14 +7,17 @@ import { knowledgeDocuments, knowledgeVectorRemovals } from "../../db/schema";
 import { logger } from "../../logger";
 import { embed } from "./embeddings";
 import { recovered, reportFailure, SemanticError } from "./errors";
+import { EVERYONE } from "../readers";
 import { PASSAGES_VERSION, embeddingText, passagesOf } from "./passages";
 import {
   collectionExists,
   collectionName,
   createCollection,
+  createPayloadIndex,
   deleteCollection,
   deletePoints,
   pointId,
+  setPayload,
   upsertPoints,
   type Point,
 } from "./qdrant";
@@ -37,6 +40,7 @@ const SETTING = "semantic";
 type Due = {
   id: string;
   source: string;
+  readers: string[];
   ref: string | null;
   title: string;
   summary: string;
@@ -47,6 +51,23 @@ type Due = {
 };
 
 /**
+ * Points written before documents had readers have none; every document
+ * was for everyone then. They get `everyone` once, before any point with
+ * other readers is written, and the field its index.
+ */
+async function addReaders(semantic: SemanticConfig, name: string, signal: AbortSignal) {
+  await createPayloadIndex(semantic, name, "readers", "keyword", signal);
+  await setPayload(
+    semantic,
+    name,
+    { readers: [EVERYONE] },
+    { must: [{ is_empty: { key: "readers" } }] },
+    signal,
+  );
+  logger.info({ collection: name }, "semantic index: readers added to existing points");
+}
+
+/**
  * The collection is trusted only when the settings say the worker made it
  * for this model and Qdrant still has it; otherwise it starts over: a new
  * collection, every document due again.
@@ -55,9 +76,15 @@ async function collectionFor(db: Db, semantic: SemanticConfig, signal: AbortSign
   const name = collectionName(semantic.model);
   const stored = await getSetting(db, SETTING);
   if (stored?.collection === name && (await collectionExists(semantic, name, signal))) {
+    if (stored.readers !== true) await addReaders(semantic, name, signal);
     // On again after a pause: the removals and changes noted meanwhile follow.
-    if (stored.offSince !== undefined) {
-      await putSetting(db, SETTING, { collection: name, model: semantic.model, size: stored.size });
+    if (stored.offSince !== undefined || stored.readers !== true) {
+      await putSetting(db, SETTING, {
+        collection: name,
+        model: semantic.model,
+        size: stored.size,
+        readers: true,
+      });
     }
     return name;
   }
@@ -73,7 +100,12 @@ async function collectionFor(db: Db, semantic: SemanticConfig, signal: AbortSign
   if (stored) await deleteSetting(db, SETTING);
   await deleteCollection(semantic, name, signal);
   await createCollection(semantic, name, probe!.length, signal);
-  await putSetting(db, SETTING, { collection: name, model: semantic.model, size: probe!.length });
+  await putSetting(db, SETTING, {
+    collection: name,
+    model: semantic.model,
+    size: probe!.length,
+    readers: true,
+  });
   logger.info({ collection: name, size: probe!.length }, "semantic index created");
   return name;
 }
@@ -95,9 +127,16 @@ async function removeVectors(db: Db, semantic: SemanticConfig, collection: strin
   }
 }
 
+/**
+ * What Qdrant holds of a document. Its readers count unless they are
+ * everyone (as for every document before readers existed), so a change of
+ * who may read it writes its points again.
+ */
 function hashOf(semantic: SemanticConfig, document: Due, texts: string[]): string {
+  const forEveryone = document.readers.length === 1 && document.readers[0] === EVERYONE;
+  const parts = [semantic.model, PASSAGES_VERSION, document.source, texts];
   return createHash("sha256")
-    .update(JSON.stringify([semantic.model, PASSAGES_VERSION, document.source, texts]))
+    .update(JSON.stringify(forEveryone ? parts : [...parts, document.readers]))
     .digest("hex");
 }
 
@@ -116,6 +155,7 @@ async function dueDocuments(db: Db): Promise<Due[]> {
     .select({
       id: knowledgeDocuments.id,
       source: knowledgeDocuments.source,
+      readers: knowledgeDocuments.readers,
       ref: knowledgeDocuments.ref,
       title: knowledgeDocuments.title,
       summary: knowledgeDocuments.summary,
@@ -170,7 +210,7 @@ async function embedDue(db: Db, semantic: SemanticConfig, collection: string, si
       const points: Point[] = texts.map((_, passage) => ({
         id: pointId(document.id, passage),
         vector: vectors[next + passage]!,
-        payload: { document_id: document.id, source: document.source, passage },
+        payload: { document_id: document.id, source: document.source, readers: document.readers, passage },
       }));
       next += texts.length;
       await upsertPoints(semantic, collection, points, signal);

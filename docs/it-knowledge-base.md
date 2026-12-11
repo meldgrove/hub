@@ -12,8 +12,8 @@ record.
 
 ## Which pages
 
-Everything in the Hub's search is visible to every member, so the Hub keeps
-only the pages every member may read:
+The IT knowledge base offers its pages in search to every member, so the
+Hub keeps only the pages every member may read:
 
 - public pages,
 - pages for one of the groups in `ITKB_GROUPS`, the site's group for all
