@@ -209,6 +209,26 @@ describe("convertNotionExport", () => {
     ]);
   });
 
+  it("leaves out pages whose address would be too long, with the pages below them", () => {
+    const entries: ExportEntry[] = [];
+    let folder = "";
+    for (let depth = 0; depth < 7; depth += 1) {
+      const title = `Level ${depth} ${"word ".repeat(15).trim()}`;
+      const name = `${title} ${String(depth).padStart(32, "0")}`;
+      entries.push(entry(`${folder}${name}.md`, `# ${title}\n`));
+      folder = `${folder}${name}/`;
+    }
+    const result = convert(entries);
+    expect(result.pages.every((page) => page.path.length <= 400)).toBe(true);
+    expect(result.pages).toHaveLength(5);
+    expect(result.skipped).toEqual([
+      {
+        source: expect.stringContaining("Level 5"),
+        reason: expect.stringContaining("longer than 400 characters"),
+      },
+    ]);
+  });
+
   it("reports pages with HTML and files that are not in the export", () => {
     const result = convert([
       entry(`Notes ${"1".repeat(32)}.md`, "# Notes\n\n<span style='color:red'>Red</span> [x](missing.pdf)\n"),

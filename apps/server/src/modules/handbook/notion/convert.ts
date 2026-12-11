@@ -8,7 +8,13 @@ import {
   parsePageFile,
   type SpaceSchema,
 } from "@hub/shared/handbook/page";
-import { MAX_PATH_DEPTH, MAX_SLUG_LENGTH, pageUrl, slugify } from "@hub/shared/handbook/paths";
+import {
+  MAX_PATH_DEPTH,
+  MAX_PATH_LENGTH,
+  MAX_SLUG_LENGTH,
+  pageUrl,
+  slugify,
+} from "@hub/shared/handbook/paths";
 import { parseMarkdown } from "../pages/analyze";
 import { destinationRange, linkTarget } from "../git/import";
 
@@ -257,7 +263,7 @@ function idsOf(nodes: Node[]) {
   return byId;
 }
 
-/** Page paths from titles; one top page becomes `home`. Too deep: skipped with what is below. */
+/** Page paths from titles; one top page becomes `home`. Too deep or long: skipped with what is below. */
 function assignPaths(roots: Node[], skipped: ImportNote[]) {
   const place = (nodes: Node[], parent: string | null, taken: Set<string>) => {
     for (const node of nodes) {
@@ -269,10 +275,13 @@ function assignPaths(roots: Node[], skipped: ImportNote[]) {
       }
       taken.add(slug);
       const path = parent === null ? slug : `${parent}/${slug}`;
-      if (path.split("/").length > MAX_PATH_DEPTH) {
+      if (path.split("/").length > MAX_PATH_DEPTH || path.length > MAX_PATH_LENGTH) {
         skipped.push({
           source: node.source,
-          reason: `Nested more than ${MAX_PATH_DEPTH} levels deep (with the pages below it)`,
+          reason:
+            path.length > MAX_PATH_LENGTH
+              ? `Its address would be longer than ${MAX_PATH_LENGTH} characters (with the pages below it)`
+              : `Nested more than ${MAX_PATH_DEPTH} levels deep (with the pages below it)`,
         });
         continue;
       }
