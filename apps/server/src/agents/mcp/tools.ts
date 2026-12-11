@@ -32,18 +32,32 @@ export type ToolContext = {
   signal: AbortSignal;
 };
 
-function ok(data: Record<string, unknown>): CallToolResult {
+/**
+ * Tools a module adds to the MCP server (`mcp` in its `ServerModule`). They
+ * are offered while the module is active, act as the app's person and
+ * record each call with `withActivity`.
+ */
+export type ModuleTools = {
+  /** A paragraph for the server's instructions: what the tools are for. */
+  instructions: string;
+  register(server: McpServer, context: ToolContext): void;
+};
+
+/** A successful answer: JSON, as text and as `structuredContent`. */
+export function ok(data: Record<string, unknown>): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };
 }
 
-function failure(message: string): CallToolResult {
+/** A refusal the app shows its person or acts on. */
+export function failure(message: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text: message }] };
 }
 
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
+export const READ = { readOnlyHint: true, openWorldHint: false } as const;
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
 
+/** The core tools: search, fetch and find_people. */
 export function registerTools(server: McpServer, context: ToolContext) {
   const db = getDb();
 
@@ -52,7 +66,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "Search",
       description:
-        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, and pages of the IT knowledge base. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
+        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, pages of the IT knowledge base, and projects and tasks. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
       inputSchema: {
         query: z
           .string()

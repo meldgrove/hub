@@ -3,8 +3,9 @@
 Meldgrove Hub is a self-hosted start page for small organisations: each
 person's day at a glance (meetings, important emails, open tasks, important
 decisions, a morning brief), people and teams from the identity provider,
-and the Logbook (updates, decisions, learnings and the consent process;
-`docs/logbook.md`). It is a modular monolith: admins can turn modules off
+the Logbook (updates, decisions, learnings and the consent process;
+`docs/logbook.md`) and Projects (tasks that people and their AI apps work
+on; `docs/projects.md`). It is a modular monolith: admins can turn modules off
 (`docs/modules.md`). User documentation is in `docs/`; contributor setup is
 in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`; the
 domain language and the decisions that shape the Hub are in
@@ -42,7 +43,7 @@ apps/server/src/
                    (the worker's index job), search.ts (by words and meaning), semantic/ (Qdrant, embeddings),
                    excerpt.ts (what a bot reads of a long document)
   agents/          AI apps: oauth/ (authorization server: clients, flow, routes, rate limits), mcp/ (the
-                   /mcp endpoint and its tools), credentials.ts (hashed tokens, agent access), apps.ts;
+                   /mcp endpoint, its tools and ModuleTools for modules), credentials.ts (hashed tokens, agent access), apps.ts;
                    bots: service-tokens.ts, knowledge-api.ts (POST /api/v1/knowledge/search);
                    activity.ts (the log of what apps and bots asked)
   worker/          scheduled jobs: the directory sync, the index for search and the jobs of the modules
@@ -53,6 +54,8 @@ apps/server/src/
     brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
     logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
     itkb/          the IT knowledge base: its site's pages (hooks.ts: the signed webhook, pages.ts, knowledge.ts)
+    projects/      projects and tasks: rules.ts (who, undo), commands.ts (every change, its event),
+                   queries.ts, tools.ts (MCP tools), knowledge.ts
 apps/web/src/      web app; modules/<id>/index.ts declares each module's pages, sidebar entries and cards
                    (app/modules.ts: WebModule); modules/index.ts lists them; ui/ the components
 packages/shared/src/  contracts, roles, locale
@@ -83,6 +86,9 @@ packages/shared/src/  contracts, roles, locale
   `console.*`, no `any`.
 - **Sentry** gets no personal data: `redactErrorReport` and `redactLog`
   decide what reports and logs keep; no session replays.
+- **Projects:** every change goes through `commands.ts` and records an
+  event with the AI app that made it (`Changer.app`); AI apps never delete
+  or archive. The rules are pure functions in `modules/projects/rules.ts`.
 - **Logbook:** nothing is deleted (database triggers refuse it, except for
   never-submitted drafts); every change is an event in `logbook_events`.
   The process rules are pure functions in `modules/logbook/rules.ts`; the

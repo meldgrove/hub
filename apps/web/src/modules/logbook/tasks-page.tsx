@@ -2,8 +2,8 @@ import { CheckCircle2 } from "lucide-react";
 import type { Task } from "@hub/shared/api/proposals";
 import { Badge } from "@/ui/components/badge";
 import { Card, CardContent } from "@/ui/components/card";
-import { Page, PageHeader } from "@/ui/components/page";
 import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
+import { TasksSection } from "@/components/tasks-section";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useTasks } from "./api";
@@ -17,13 +17,13 @@ function TaskLabel({ task }: { task: Task }) {
   return <>{t(`task_${task.kind}`)}</>;
 }
 
-export function TasksPage() {
+/** The Logbook's section on My tasks: proposals waiting for the person. */
+export function LogbookTasks() {
   const t = useT(messages);
   const format = useFormatter();
   const tasks = useTasks();
   return (
-    <Page className="max-w-4xl">
-      <PageHeader title={t("tasksTitle")} description={t("tasksDescription")} />
+    <TasksSection title={t("title")}>
       {tasks.isPending ? (
         <LoadingState />
       ) : tasks.isError ? (
@@ -55,6 +55,6 @@ export function TasksPage() {
           ))}
         </ul>
       )}
-    </Page>
+    </TasksSection>
   );
 }

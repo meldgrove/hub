@@ -5,6 +5,7 @@ import type { Me } from "@hub/shared/api/users";
 import { ModulesContext, type WebModule } from "@/app/modules";
 import { renderWithProviders, stubFetch } from "@/test-utils";
 import { OverviewPage } from "./overview-page";
+import { MyTasksPage } from "./tasks-page";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -58,5 +59,39 @@ describe("OverviewPage", () => {
   it("says so when every module with cards is off", async () => {
     renderPage([]);
     expect(await screen.findByText("Nothing here yet")).toBeInTheDocument();
+  });
+});
+
+describe("MyTasksPage", () => {
+  const withTasks: WebModule[] = [
+    { id: "logbook", name: labels, description: labels, tasks: [{ id: "lb", Component: card("Proposals") }] },
+    {
+      id: "projects",
+      name: labels,
+      description: labels,
+      tasks: [{ id: "pr", Component: card("Project tasks") }],
+    },
+  ];
+
+  function renderTasks(active: Me["modules"]) {
+    stubFetch({ body: me(active) });
+    return renderWithProviders(
+      <ModulesContext.Provider value={withTasks}>
+        <Suspense fallback={null}>
+          <MyTasksPage />
+        </Suspense>
+      </ModulesContext.Provider>,
+    );
+  }
+
+  it("shows the sections of the active modules only", async () => {
+    renderTasks(["projects"]);
+    expect(await screen.findByText("Project tasks")).toBeInTheDocument();
+    expect(screen.queryByText("Proposals")).not.toBeInTheDocument();
+  });
+
+  it("says so when no module with tasks is on", async () => {
+    renderTasks([]);
+    expect(await screen.findByText("No module with tasks is on")).toBeInTheDocument();
   });
 });

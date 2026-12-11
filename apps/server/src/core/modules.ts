@@ -10,6 +10,7 @@ import {
 import type { DbOrTx } from "../db/client";
 import type { AppEnv } from "../http/env";
 import type { KnowledgeSource } from "../knowledge/source";
+import type { ModuleTools } from "../agents/mcp/tools";
 import { getSetting, putSetting } from "./settings";
 
 /** A job the worker repeats every `minutes`, first after `firstDelayMs`. */
@@ -41,6 +42,8 @@ type Parts = {
    * are left out of search.
    */
   knowledge?: KnowledgeSource;
+  /** Tools for AI apps (MCP), offered while the module is active. */
+  mcp?: ModuleTools;
 };
 
 /**

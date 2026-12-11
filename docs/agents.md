@@ -5,7 +5,9 @@ and read the Hub for them ([Bots](#bots) covers the knowledge API for bots
 such as Crew). The Hub is an MCP server (Model Context
 Protocol) with its own sign-in: each person connects their app once and can
 disconnect it at any time. Apps act as their person: they read what every
-member may read, never more, and change nothing.
+member may read, never more. They change only projects' tasks and comments,
+as their person and with the same rights ([Projects](projects.md#ai-apps));
+people see and undo each change.
 
 The address to add in an app is `<APP_URL>/mcp` (Streamable HTTP), shown on
 **My settings → AI apps**.
@@ -41,11 +43,16 @@ where the browser returns to. Connected apps are listed under **My settings
 | `fetch`       | One document in full by its `id`: `id`, `title`, `text`, `url`, `metadata` (source, type, ref, status, date, facts such as the team).        |
 | `find_people` | Colleagues with access by name or email address, with their teams.                                                                           |
 
-All tools are read-only (`readOnlyHint`). They read only what every member
+These tools are read-only (`readOnlyHint`). They read only what every member
 may read: the shared index ([Search](architecture.md#search)) leaves out
 Logbook drafts, IT knowledge base pages only for some groups, and the
 documents of modules that are off. A result's `url` opens it in the Hub,
 or on its own site for an IT knowledge base page.
+
+Modules add their own tools while they are on: Projects adds
+`list_projects`, `get_project`, `list_tasks`, `get_task`, `create_task`,
+`update_task` and `add_comment` ([Projects](projects.md#ai-apps)). No tool
+deletes anything.
 
 ## Who may use an app
 
@@ -139,11 +146,12 @@ tokens do not work at `/mcp`.
 
 ## Activity log
 
-The Hub records what AI apps and bots ask: every `search`, `fetch` and
-`find_people` call over MCP, and every search of the knowledge API. Admins
-see it under **Administration → AI activity**: when, who (the person an app
-acted for, or the bot's name), which app, the search words, the document
-ID or the name looked up, the number of results (or "Failed" when the
+The Hub records what AI apps and bots ask: every tool call over MCP
+(`search`, `fetch`, `find_people` and the tools of modules, such as
+`create_task`), and every search of the knowledge API. Admins see it under
+**Administration → AI activity**: when, who (the person an app acted for,
+or the bot's name), which app, the search words, the document ID, the name
+looked up or the project or task (`P-3`, `T-12`), the number of results (or "Failed" when the
 request broke) and the time taken. It never keeps what the results said.
 Admins can search the log for a person, an app or words. A slow database
 never holds up AI apps and bots: an answer waits at most one second for its
@@ -154,7 +162,8 @@ do not fit then are dropped with a warning in the server log.
 Entries are kept `ACTIVITY_LOG_DAYS` days (default 90); the hourly cleanup
 removes older ones. With `0`, the Hub records nothing and removes what it
 had. The consent screen tells people that admins can see what the app
-searches for and opens, while the log is on.
+searches for, opens and changes, while the log is on. What an app changed
+is also in the project's history ([Projects](projects.md#history-and-undo)).
 
 The log holds personal data (who asked what). Mention it in the
 organisation's privacy notice, and choose the shortest period that serves

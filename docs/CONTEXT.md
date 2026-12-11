@@ -22,7 +22,7 @@ My settings, the administration, the AI model, sign-in.
 
 **Module that can be turned off**: one listed in `MODULES`
 (`packages/shared/src/api/modules.ts`): Connections, the morning brief, the
-Logbook and the IT knowledge base.
+Logbook, the IT knowledge base and Projects.
 
 **Enabled**: the admin's switch for a module (Administration → Modules).
 New modules start enabled.
@@ -99,6 +99,35 @@ records admins' changes), usage, tracking.
 (the `itkb` module). The Hub keeps only the pages every member may read.
 _Avoid_: knowledge base alone (too close to the shared index).
 
+**Module tools** (`mcp` in a `ServerModule`): the tools a module adds to the
+MCP server, offered while it is active (Projects: `create_task` and more).
+
+### Projects
+
+**Project**: work with a goal, an owner, members and tasks, shown as
+`P-<number>`. Every member sees every project. _Avoid_: initiative, board.
+
+**Task**: one piece of work in a project, shown as `T-<number>`, with a
+status (to do, in progress, blocked, done), an assignee and a due date. A
+Logbook "task" on My tasks is something a proposal asks of a person; a
+project task is work. **Archived**: taken out of its project, never
+deleted. _Avoid_: ticket, issue, to-do.
+
+**Instructions for AI**: what an AI app reads first when it works on a
+project. _Avoid_: prompt, system prompt.
+
+**History**: every change to a project, its tasks and comments: who, when,
+before and after, and the AI app that made it ("AI for Ada, via Claude").
+_Avoid_: audit log (that records admins' changes), activity (that is what
+AI apps asked).
+
+**Undo**: a new change that reverts one change of a task, while nobody
+changed the same fields since. _Avoid_: rollback, revert (in texts for
+people).
+
+**My tasks**: one page with what the modules ask of the signed-in person
+(`tasks` in a `WebModule`): open project tasks and Logbook proposals.
+
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With
@@ -167,6 +196,9 @@ for everything risks a tangle; many small services bring the old cost back.
   or follow a process of their own (the Logbook's consent process).
 - Shown in the Hub, not rebuilt: what good tools already do (tasks and
   project management in Notion, the calendar in Google). The Hub reads them.
+  _Amended 2026-12-11: projects and tasks move into the Hub (see the next
+  decision); the calendar stays in Google, and each person's Notion tasks
+  still show on the overview._
 - Separate apps: AI agents and bots with their own runtime (an AI chat in
   the Hub talks to them), backups (kept apart on purpose), and apps for
   people outside the organisation.
@@ -185,3 +217,39 @@ turned off or moved out.
 are a function call, not glue between apps. A module must keep working
 when the modules it uses are off. Adding a module: see
 [Architecture](architecture.md#modules).
+
+### 2026-12-11: Projects and tasks move into the Hub
+
+**Context.** The modular-monolith decision kept tasks and project
+management in Notion, read by the Hub. The Hub is to become the
+organisation's app and, in the long term, replace Notion for project
+management. People want to do real project work with AI help: their AI app
+should read a project and change its tasks, not only find context. Notion's
+data is per person (each person's own connection), so an AI app on the Hub
+cannot change it for the organisation, has no shared history of who changed
+what, and cannot be undone in one place.
+
+**Decision.** Projects, tasks, comments and their history are a module of
+the Hub (`projects`), which admins can turn off:
+
+- Every member sees every project; its owner, members and admins change
+  it, and a task's assignee changes that task. No private projects.
+- AI apps change tasks over MCP as their person, through module tools
+  (`mcp` in the `ServerModule`). They never delete or archive.
+- Every change is an event with the AI app that made it; people undo a
+  change of a task while nobody changed the same fields since.
+- Bulk changes are capped instead of drafted: one task per tool call, at
+  most 50 changes by AI apps per person per hour.
+- Projects and tasks are documents in the shared index.
+
+**Alternatives.** Keep Notion and let AI apps write there: per-person
+tokens, no shared history or undo, and the Hub's people and permissions do
+not apply. Drafts of bulk changes that a person approves: safer for large
+plans, but a second workflow (a draft store, a review page) before the
+basics exist; the cap keeps a runaway app small, and undo fixes the rest.
+
+**Consequences.** The "What goes where" of the modular monolith is amended:
+project management belongs in the Hub. Each person's Notion tasks still
+show on the overview while organisations move over; import from Notion,
+notifications, boards and templates are follow-ups. Other modules can add
+tools for AI apps the same way.

@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { config } from "../../config";
+import { activeModules, type ServerModule } from "../../core/modules";
 import { getDb } from "../../db/client";
 import type { AppEnv } from "../../http/env";
 import { AppError } from "../../http/errors";
@@ -33,7 +34,8 @@ function rpcError(
   return c.json({ jsonrpc: "2.0", error, id: null }, status, headers);
 }
 
-export function mcpRoutes() {
+/** `modules`: every module; the tools of the active ones are offered. */
+export function mcpRoutes(modules: readonly ServerModule[]) {
   const mcp = new Hono<AppEnv>();
   mcp.use("*", publicCors);
 
@@ -54,7 +56,11 @@ export function mcpRoutes() {
         "WWW-Authenticate": `Bearer resource_metadata="${config().APP_URL}/.well-known/oauth-protected-resource/mcp"`,
       });
     }
-    const server = createMcpServer({ agent, signal: c.req.raw.signal });
+    const active = await activeModules(getDb());
+    const tools = modules.flatMap((module) =>
+      module.mcp && (module.core || active.has(module.id)) ? [module.mcp] : [],
+    );
+    const server = createMcpServer({ agent, signal: c.req.raw.signal }, tools);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

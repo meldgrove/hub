@@ -13,6 +13,9 @@ decisions.
 - **Logbook**: updates, decisions and learnings in one timeline with
   full-text search, and proposals decided in a consent process (feedback,
   Go or objection, then the decider publishes).
+- **Projects**: projects with tasks, comments and the history of every
+  change; My tasks gathers what waits for each person. AI apps read
+  projects and change tasks for their person, and people undo any change.
 - **People and teams** from Keycloak groups (read through the Admin API) or
   from the groups claim of any OpenID Connect provider.
 - **Roles from your sign-in**: member and admin, from groups. Signing out at
@@ -22,12 +25,12 @@ decisions.
   embedding model of your choice, including the pages of an IT knowledge
   base that its site sends to the Hub.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
-  (MCP, with sign-in), so the AI can search and read it for them; they can
-  disconnect it at any time. Bots such as Crew search with service tokens
+  (MCP, with sign-in), so the AI can search and read it, and work on
+  project tasks, for them; they can disconnect it at any time. Bots such as Crew search with service tokens
   that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
-  (connected accounts, morning brief, Logbook, IT knowledge base); the data
-  stays.
+  (connected accounts, morning brief, Logbook, IT knowledge base, Projects);
+  the data stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
 
@@ -70,5 +73,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   deadlines.
 - [IT knowledge base](docs/it-knowledge-base.md): which pages the Hub
   keeps, how the site sends them.
+- [Projects](docs/projects.md): projects and tasks, who may change what,
+  history and undo, the tools for AI apps.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.

@@ -7,7 +7,8 @@ import { createApp } from "../http/app";
 /** Empties every table between tests. */
 export async function resetDatabase() {
   await getDb().execute(sql`
-    truncate table logbook_responses, logbook_versions, logbook_proposals, logbook_events, logbook_addenda,
+    truncate table project_events, project_comments, project_tasks, project_members, projects,
+      logbook_responses, logbook_versions, logbook_proposals, logbook_events, logbook_addenda,
       logbook_revisions, logbook_outcomes, logbook_decisions, logbook_participants, logbook_relations,
       logbook_entry_tags, logbook_entry_teams, logbook_entries, logbook_tags,
       knowledge_queue, knowledge_documents, knowledge_vector_removals, itkb_pages,

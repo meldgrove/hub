@@ -358,8 +358,6 @@ export const messages = defineMessages({
     system: "The Logbook",
 
     // Tasks
-    tasksTitle: "My tasks",
-    tasksDescription: "What's waiting for you in the Logbook.",
     noTasks: "Nothing waiting for you",
     noTasksHint: "Proposals that need your feedback, Go or decision appear here.",
     task_draft: "Finish and submit your draft",
@@ -762,8 +760,6 @@ export const messages = defineMessages({
     event_proposal_withdrawn: "Zurückgezogen",
     system: "Das Logbuch",
 
-    tasksTitle: "Meine Aufgaben",
-    tasksDescription: "Was im Logbuch auf dich wartet.",
     noTasks: "Nichts wartet auf dich",
     noTasksHint: "Vorschläge, die dein Feedback, dein Go oder deine Entscheidung brauchen, erscheinen hier.",
     task_draft: "Entwurf fertigstellen und einreichen",
