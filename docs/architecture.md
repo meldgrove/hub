@@ -268,8 +268,8 @@ core searches it.
   but search leaves them out.
 - **API**: `GET /api/v1/search?q=&limit=` (members) returns the results;
   `GET /api/v1/search/documents/<source>:<key>` one document with its text.
-  The web app's search (⌘K) shows documents above people, and "Show all
-  results" opens `/search`.
+  The web app's search (⌘K) shows documents above people (a person opens
+  an email to them), and "Show all results" opens `/search`.
 
 ## AI apps
 
@@ -423,8 +423,8 @@ session of the person with that `sub` (`users.directory_id`).
 ## Web app
 
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
-(`overview` with My tasks, `people`, `profile`, `admin`, `connections`,
-`brief`, `logbook`, `projects`, `handbook`); see [Modules](#modules).
+(`overview` with My tasks, `profile`, `admin`, `connections`, `brief`,
+`logbook`, `projects`, `handbook`); see [Modules](#modules).
 The Handbook's pages (`/handbook/<space>/<path>`, `/admin/handbook`) load
 lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
 of the main bundle; its editors take the whole window (the module's

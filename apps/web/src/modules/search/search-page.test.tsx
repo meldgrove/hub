@@ -63,7 +63,7 @@ describe("SearchPage", () => {
     expect(url.searchParams.get("q")).toBe("laptop");
   });
 
-  it("asks for a query first, and offers people when nothing matches", async () => {
+  it("asks for a query first, and says when nothing matches", async () => {
     stubFetch({ body: { items: [], semantic: false } });
     const { unmount } = renderWithRouter(<SearchPage q="" onSearch={vi.fn()} />);
     expect(await screen.findByText("What are you looking for?")).toBeInTheDocument();
@@ -71,9 +71,6 @@ describe("SearchPage", () => {
 
     renderWithRouter(<SearchPage q="zed" onSearch={vi.fn()} />);
     expect(await screen.findByText("Nothing matches “zed”")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Search people for “zed”" })).toHaveAttribute(
-      "href",
-      "/people?q=zed",
-    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 });

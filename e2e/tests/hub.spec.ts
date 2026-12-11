@@ -25,25 +25,33 @@ test("a member's first visit takes the browser's time zone and language", async 
   await page.context().close();
 });
 
-test("members find people and their teams; the admin pages stay closed", async ({ browser }) => {
+test("members find people and their teams in search; the admin pages stay closed", async ({ browser }) => {
   const page = await signIn(browser, "oscar");
   await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
   await expect(sidebar(page).getByRole("link", { name: "Access" })).toHaveCount(0);
 
-  await sidebar(page).getByRole("link", { name: "People" }).click();
-  // Ada is in the admins group, Fiona in a subgroup of Engineering and in Finance.
-  const fiona = page.getByRole("main").getByRole("listitem").filter({ hasText: "Fiona Backend" });
-  await expect(fiona).toContainText("Engineering");
-  await expect(fiona).toContainText("Finance");
-  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Ada Admin" })).toContainText(
-    "Engineering",
+  // Ada is in the admins group, Fiona in a subgroup of Engineering and in Finance. The directory
+  // sync at start adds them before their first sign-in; the search asks only once per query.
+  await expect
+    .poll(
+      async () => (await apiCall<{ items: { teams: unknown[] }[] }>(page, "GET", "/people?q=Fiona")).items,
+    )
+    .toEqual([expect.objectContaining({ teams: [expect.anything(), expect.anything()] })]);
+  const results = async (query: string) => {
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("combobox").fill(query);
+    await expect(dialog.getByRole("status")).not.toHaveText("Searching…");
+    return dialog.getByRole("option");
+  };
+  await expect((await results("Fiona")).filter({ hasText: "Fiona Backend" })).toContainText(
+    "Engineering, Finance",
   );
-  await expect(page.getByText("Nora Nobody")).toHaveCount(0);
-
-  await page.getByRole("combobox", { name: "Team" }).selectOption({ label: "Finance" });
-  await expect(page).toHaveURL(/team=/);
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("main").getByRole("listitem")).toContainText("Fiona Backend");
+  await page.keyboard.press("Escape");
+  await expect((await results("Ada")).filter({ hasText: "Ada Admin" })).toContainText("Engineering");
+  await page.keyboard.press("Escape");
+  await expect((await results("Nora")).filter({ hasText: "Nora Nobody" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.goto("/admin/access");
   await expect(page.getByText("Not found")).toBeVisible();
@@ -62,7 +70,7 @@ test("a member switches the language and the time zone", async ({ browser }) => 
     .toBe("America/New_York");
   await page.getByRole("combobox", { name: "Language" }).selectOption("de");
   await expect(page.getByRole("heading", { name: "Meine Einstellungen" })).toBeVisible();
-  await expect(sidebar(page).getByRole("link", { name: "Personen" })).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "Übersicht" })).toBeVisible();
   await page.getByRole("combobox", { name: "Sprache" }).selectOption("en");
   await expect(page.getByRole("heading", { name: "My settings" })).toBeVisible();
   await page.context().close();

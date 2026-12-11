@@ -118,16 +118,7 @@ export function SearchPage(props: { q: string; onSearch: (q: string | undefined)
       ) : results.isError || !results.data ? (
         <ErrorState error={results.error} onRetry={() => void results.refetch()} />
       ) : results.data.items.length === 0 ? (
-        <EmptyState
-          icon={<FileSearch />}
-          title={t("empty", { q })}
-          description={t("emptyHint")}
-          action={
-            <Link to="/people" search={{ q }} className="text-sm underline underline-offset-4">
-              {t("people", { q })}
-            </Link>
-          }
-        />
+        <EmptyState icon={<FileSearch />} title={t("empty", { q })} description={t("emptyHint")} />
       ) : (
         <ul className="grid gap-3">
           {results.data.items.map((hit) => (

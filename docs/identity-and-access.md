@@ -7,7 +7,7 @@ decide their role and their teams; the Hub never edits either.
 
 | Role   | May                                                                            |
 | ------ | ------------------------------------------------------------------------------ |
-| Member | Use the Hub: the overview, people and teams, their own settings.               |
+| Member | Use the Hub: the overview, search with people and teams, their own settings.   |
 | Admin  | Also: see everyone's access, check and sync the directory, read the audit log. |
 
 Each role has a group (`GROUP_MEMBERS`, `GROUP_ADMINS`). Members of a group
@@ -22,8 +22,8 @@ for the first sign-in and as the way back in.
 Teams are the direct subgroups of `GROUP_TEAMS` (default `/teams`): with
 `/teams/Programs` and `/teams/Finance`, there are two teams. Someone in a
 deeper subgroup, such as `/teams/Programs/Berlin`, counts for `Programs`.
-A person can be in several teams. Teams appear on the People page, where
-everyone can filter by them. `GROUP_TEAMS=-` turns teams off.
+A person can be in several teams. Teams appear next to each person in the
+search and in My settings. `GROUP_TEAMS=-` turns teams off.
 
 ## Sign-in
 
@@ -68,9 +68,9 @@ without use) or when the person signs out of the Hub.
 
 The Hub reads the role groups and the teams through the Keycloak Admin API:
 every `DIRECTORY_SYNC_MINUTES` (default 15) for everyone, and at each sign-in
-for the person signing in. Everyone in the groups is listed on the People
-page right away, before their first sign-in; someone removed from the groups
-loses access at the next sync or sign-in.
+for the person signing in. Everyone in the groups can be found in the
+search right away, before their first sign-in; someone removed from the
+groups loses access at the next sync or sign-in.
 
 1. Create the groups, e.g. `/hub` (everyone who may use the Hub),
    `/hub-admins` and `/teams` with one subgroup per team, and set the

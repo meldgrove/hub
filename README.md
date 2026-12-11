@@ -1,8 +1,8 @@
 # Meldgrove Hub
 
 A self-hosted start page for a small organisation. Each person sees their
-day at a glance, and everyone shares one place for people, teams and
-decisions.
+day at a glance, and everyone shares one place for decisions, projects and
+pages.
 
 - **Overview**: today's meetings and important emails from Google, open
   tasks from Notion, and new important decisions. Each person connects
