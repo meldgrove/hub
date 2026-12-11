@@ -3,6 +3,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "./env";
+import { config } from "../config";
 import { AppError } from "./errors";
 import { errorResponse } from "./error-response";
 import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
@@ -57,6 +58,12 @@ export function createApp() {
   });
 
   const jsonLimit = bodyLimit({ maxSize: 512 * 1024 });
+  // Uploads (multipart, the Handbook's files) up to MAX_UPLOAD_MB, with room for the form around the file.
+  const uploadLimit = bodyLimit({ maxSize: (config().MAX_UPLOAD_MB + 1) * 1024 * 1024 });
+  const apiLimit: MiddlewareHandler<AppEnv> = (c, next) =>
+    c.req.header("content-type")?.toLowerCase().startsWith("multipart/form-data")
+      ? uploadLimit(c, next)
+      : jsonLimit(c, next);
   const authHandler: MiddlewareHandler<AppEnv> = async (c) => {
     // Replace any client-supplied value with the address the app trusts.
     const headers = new Headers(c.req.raw.headers);
@@ -113,7 +120,7 @@ export function createApp() {
   app.route("/api/v1/hooks", hookRoutes(MODULES));
 
   const api = new Hono<AppEnv>();
-  api.use("*", sameOrigin, jsonLimit, authenticate, moduleGate(MODULES, "/api/v1"));
+  api.use("*", sameOrigin, apiLimit, authenticate, moduleGate(MODULES, "/api/v1"));
   for (const module of MODULES) if (module.api) api.route("/", module.api);
   app.route("/api/v1", api);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));

@@ -168,6 +168,15 @@ describe("spaces API", () => {
     expect(await reads(lead.id)).toEqual(reader);
     expect(await reads(colleague.id)).toEqual(reader);
     expect(await reads(outsider.id)).toEqual(stranger);
+    // Its recent changes answer like those of a space that does not exist.
+    for (const space of ["office", "nothing"]) {
+      expect(
+        (await request("GET", `/api/v1/handbook/recent?space=${space}`, { userId: outsider.id })).status,
+      ).toBe(404);
+    }
+    expect(
+      (await request("GET", "/api/v1/handbook/recent?space=office", { userId: colleague.id })).status,
+    ).toBe(200);
     // Admins hold no more than others: not in the team, they do not read it.
     expect(await reads(admin.id)).toEqual(stranger);
 
@@ -236,6 +245,33 @@ describe("spaces API", () => {
       "space.access_changed",
       "space.archived",
     ]);
+  });
+
+  it("tells admins without draft access which pages block a change only as far as they see them", async () => {
+    const admin = await createUser({ isAdmin: true });
+    const owner = await createUser();
+    const space = await createSpace({ slug: "it", members: { [owner.id]: "owner" } });
+    await createPage(space, { title: "Laptop" });
+    await createPage(space, {
+      title: "Secret plan",
+      markdown: "---\ntitle: Secret plan\nstatus: draft\n---\n",
+    });
+    const required = {
+      properties: [{ key: "team", label: "Team", type: "text", required: true, help: "" }],
+    };
+    const byAdmin = await request("PATCH", "/api/v1/handbook/spaces/it", {
+      userId: admin.id,
+      body: required,
+    });
+    expect(byAdmin.status).toBe(422);
+    expect(byAdmin.body.error.message).toContain("Laptop");
+    expect(byAdmin.body.error.message).toContain("pages only the space's editors see");
+    expect(byAdmin.body.error.message).not.toContain("Secret plan");
+    const byOwner = await request("PATCH", "/api/v1/handbook/spaces/it", {
+      userId: owner.id,
+      body: required,
+    });
+    expect(byOwner.body.error.message).toContain("Laptop, Secret plan");
   });
 
   it("creates a space from a template with its page types, properties and starter pages", async () => {

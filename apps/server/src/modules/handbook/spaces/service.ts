@@ -250,19 +250,24 @@ export async function createSpace(db: Db, actor: Principal, input: SpaceCreate):
   });
 }
 
-/** Live pages that do not fit a schema (titles, at most 10). */
-async function pagesNotFitting(db: DbOrTx, spaceId: string, schema: SpaceSchema): Promise<string[]> {
+/**
+ * Live pages that do not fit a schema: the titles of those the viewer sees
+ * (at most 10), and whether others (drafts they may not see) do not fit.
+ */
+async function pagesNotFitting(db: DbOrTx, spaceId: string, schema: SpaceSchema, viewer: Visibility) {
   const rows = await db
-    .select({ title: pages.title, markdown: pages.markdown })
+    .select({ title: pages.title, markdown: pages.markdown, visible: sql<boolean>`(${viewer.livePages()})` })
     .from(pages)
     .where(and(eq(pages.spaceId, spaceId), isNull(pages.deletedAt)))
     .orderBy(asc(pages.path));
-  const failing: string[] = [];
+  const titles: string[] = [];
+  let hidden = false;
   for (const row of rows) {
-    if (!parsePageFile(row.markdown, schema).ok) failing.push(row.title);
-    if (failing.length >= 10) break;
+    if (parsePageFile(row.markdown, schema).ok) continue;
+    if (!row.visible) hidden = true;
+    else if (titles.length < 10) titles.push(row.title);
   }
-  return failing;
+  return { titles, hidden };
 }
 
 export async function updateSpace(db: Db, actor: Principal, context: SpaceContext, input: SpaceUpdate) {
@@ -279,9 +284,10 @@ export async function updateSpace(db: Db, actor: Principal, context: SpaceContex
     const problems = spaceSchemaProblems(schema);
     if (Object.keys(problems).length > 0) throw validationError(problems);
     if (input.properties !== undefined || input.pageTypes !== undefined) {
-      const failing = await pagesNotFitting(tx, space.id, schema);
-      if (failing.length > 0) {
-        const message = `These pages do not fit the new properties or page types: ${failing.join(", ")}. Change them first.`;
+      const failing = await pagesNotFitting(tx, space.id, schema, spaceVisibility(context));
+      if (failing.titles.length > 0 || failing.hidden) {
+        const named = [...failing.titles, ...(failing.hidden ? ["pages only the space's editors see"] : [])];
+        const message = `These pages do not fit the new properties or page types: ${named.join(", ")}. Change them first.`;
         throw validationError({ properties: message }, message);
       }
     }

@@ -7,7 +7,7 @@ import { pages, spaces } from "../schema";
 import type { AppEnv } from "../../../http/env";
 import { queryOf } from "../../../http/middleware";
 import { principalOf } from "../principal";
-import { getSpace } from "../spaces/access";
+import { spaceContext } from "../spaces/access";
 import { visibilityOf } from "../spaces/visibility";
 import { pageSummary, pageSummaryColumns, recentRevisions } from "../pages/views";
 
@@ -41,7 +41,8 @@ router.get("/tags/:tag/pages", async (c) => {
 router.get("/recent", async (c) => {
   const principal = principalOf(c);
   const query = queryOf(c, recentQuerySchema);
-  const spaceId = query.space ? (await getSpace(getDb(), query.space)).id : undefined;
+  // A space they may not read answers like one that does not exist.
+  const spaceId = query.space ? (await spaceContext(getDb(), principal, query.space)).space.id : undefined;
   return c.json({ items: await recentRevisions(getDb(), principal, { spaceId, limit: query.limit }) });
 });
 

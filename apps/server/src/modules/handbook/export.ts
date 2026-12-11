@@ -62,7 +62,8 @@ export async function exportSpace(db: DbOrTx, context: SpaceContext): Promise<Re
       : await db
           .select({ id: files.id, name: files.name, storageKey: files.storageKey })
           .from(files)
-          .where(sql`${files.id} = any(${sql.param(ids)}::uuid[])`)
+          // Only the space's own uploads: another space's are for its readers (routes/files.ts).
+          .where(and(eq(files.spaceId, space.id), sql`${files.id} = any(${sql.param(ids)}::uuid[])`))
           .orderBy(asc(files.id));
   for (const upload of uploads) {
     entries.push({

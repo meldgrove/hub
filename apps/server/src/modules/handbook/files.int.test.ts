@@ -5,7 +5,16 @@ import { asc, sql } from "drizzle-orm";
 import { config } from "../../config";
 import { getDb } from "../../db/client";
 import { files } from "./schema";
-import { createPage, createSpace, createUser, request, resetDatabase } from "../../test/handbook";
+import { unzipSync } from "fflate";
+import {
+  createPage,
+  createSpace,
+  createTeam,
+  createUser,
+  request,
+  resetDatabase,
+  testApp,
+} from "../../test/handbook";
 import { pruneUnusedUploads } from "./files";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
@@ -104,5 +113,59 @@ describe("unused uploads", () => {
     const start = performance.now();
     expect(await pruneUnusedUploads(getDb())).toBe(500);
     expect(performance.now() - start).toBeLessThan(2_000);
+  });
+});
+
+describe("uploads", () => {
+  beforeEach(resetDatabase);
+
+  const upload = async (userId: string, space: string, name: string, bytes: Uint8Array) => {
+    const form = new FormData();
+    form.append("file", new File([bytes.slice()], name, { type: "application/pdf" }));
+    return request("POST", `/api/v1/handbook/spaces/${space}/files`, { userId, form });
+  };
+
+  it("take files up to MAX_UPLOAD_MB, beyond the API's limit for JSON", async () => {
+    const editor = await createUser();
+    await createSpace({ slug: "it", members: { [editor.id]: "editor" } });
+    const big = await upload(editor.id, "it", "guide.pdf", new Uint8Array(3 * 1024 * 1024).fill(7));
+    expect(big.status).toBe(201);
+    expect(big.body.size).toBe(3 * 1024 * 1024);
+    const tooBig = await upload(
+      editor.id,
+      "it",
+      "huge.pdf",
+      new Uint8Array((config().MAX_UPLOAD_MB + 2) * 1024 * 1024),
+    );
+    expect(tooBig.status).toBe(413);
+  });
+
+  it("stay with the readers of their space: no download, and no export through another space", async () => {
+    const insider = await createUser();
+    const reader = await createUser();
+    const office = await createTeam("Office", [insider.id]);
+    const open = await createSpace({ slug: "it", members: { [insider.id]: "editor" } });
+    await createSpace({ slug: "office", teams: [office.id] });
+    const secret = await upload(
+      insider.id,
+      "office",
+      "salaries.pdf",
+      new TextEncoder().encode("%PDF secret"),
+    );
+    expect(secret.status).toBe(201);
+    // Someone who reads both spaces links the team's upload from a page for everyone.
+    await createPage(open, { title: "Links", body: `${secret.body.markdown}\n` });
+
+    expect((await request("GET", secret.body.url, { userId: reader.id })).status).toBe(404);
+    expect((await request("GET", secret.body.url, { userId: insider.id })).status).toBe(200);
+    const exported = async (userId: string) => {
+      const response = await testApp().request("/api/v1/handbook/spaces/it/export", {
+        headers: { "x-test-user": userId },
+      });
+      expect(response.status).toBe(200);
+      return Object.keys(unzipSync(new Uint8Array(await response.arrayBuffer()))).sort();
+    };
+    expect(await exported(reader.id)).toEqual(["_space.yaml", "links.md"]);
+    expect(await exported(insider.id)).toEqual(["_space.yaml", "links.md"]);
   });
 });

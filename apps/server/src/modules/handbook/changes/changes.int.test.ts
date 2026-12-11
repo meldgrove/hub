@@ -5,6 +5,7 @@ import { changeSets, pageRevisions, pages, spaces } from "../schema";
 import {
   createPage,
   createSpace,
+  createTeam,
   createToken,
   createUser,
   request,
@@ -298,6 +299,37 @@ describe("change sets", () => {
       .orderBy(pageRevisions.number)
       .then((rows) => rows.slice(-1));
     expect(revision).toMatchObject({ via: "merge", clientName: "Claude", authorId: editor.id });
+  });
+
+  it("warns about links to pages the viewer may not see as if they did not exist", async () => {
+    const editor = await createUser();
+    const reader = await createUser();
+    const office = await createTeam("Office");
+    const it_ = await createSpace({ slug: "it", members: { [editor.id]: "editor" } });
+    await createPage(it_, { title: "Laptop" });
+    await createPage(it_, { title: "Plan", markdown: "---\ntitle: Plan\nstatus: draft\n---\n" });
+    const closed = await createSpace({ slug: "office", teams: [office.id] });
+    await createPage(closed, { title: "Rota" });
+    const number = (
+      await request("POST", "/api/v1/handbook/change-sets", {
+        userId: reader.id,
+        body: { space: "it", title: "Links" },
+      })
+    ).body.number;
+    const body = "[Laptop](laptop) [Plan](plan) [Rota](/handbook/office/rota) [Nothing](nothing)";
+    const put = await request("PUT", `/api/v1/handbook/change-sets/${number}/pages`, {
+      userId: reader.id,
+      body: { path: "links", markdown: file("Links", body) },
+    });
+    expect(put.status).toBe(200);
+    const warned = async (userId: string) =>
+      (await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId })).body.checks
+        .filter((check: { level: string }) => check.level === "warning")
+        .map((check: { message: string }) => check.message.match(/links to “([^”]+)”/)?.[1])
+        .sort();
+    expect(await warned(reader.id)).toEqual(["/handbook/office/rota", "nothing", "plan"]);
+    // Editors see the draft; nobody here reads the team's space.
+    expect(await warned(editor.id)).toEqual(["/handbook/office/rota", "nothing"]);
   });
 
   it("checks files, paths and links, closes and reopens", async () => {

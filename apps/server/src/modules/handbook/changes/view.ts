@@ -13,7 +13,7 @@ import type { DbOrTx } from "../../../db/client";
 import { changeSetEvents, changeSets, pages, redirects, spaces } from "../schema";
 import type { Principal } from "../principal";
 import { schemaOf, type SpaceRow } from "../spaces/access";
-import { visibilityOf } from "../spaces/visibility";
+import { visibilityOf, type Visibility } from "../spaces/visibility";
 import { bodyOf, revisionMarkdown, type PageRow } from "../pages/core";
 import { pageLinksOf } from "../pages/analyze";
 import {
@@ -94,9 +94,15 @@ export async function itemStates(db: DbOrTx, items: ItemRow[]): Promise<ItemStat
 
 /**
  * The checks of a change set against the space as it is now. Errors block
- * merging; warnings do not.
+ * merging; warnings do not. `viewer`: what the person reading the checks
+ * sees; a link to a page they may not see warns like one to a missing page.
  */
-export async function computeChecks(db: DbOrTx, space: SpaceRow, states: ItemState[]): Promise<Check[]> {
+export async function computeChecks(
+  db: DbOrTx,
+  space: SpaceRow,
+  states: ItemState[],
+  viewer?: Visibility,
+): Promise<Check[]> {
   const checks: Check[] = [];
   const error = (state: ItemState | null, message: string) =>
     checks.push({
@@ -109,9 +115,12 @@ export async function computeChecks(db: DbOrTx, space: SpaceRow, states: ItemSta
     checks.push({ level: "warning", pageId: state.item.pageId, path: state.targetPath, message });
 
   const livePages = await db
-    .select({ id: pages.id, path: pages.path, parentId: pages.parentId })
+    .select({ id: pages.id, path: pages.path, parentId: pages.parentId, status: pages.status })
     .from(pages)
     .where(and(eq(pages.spaceId, space.id), isNull(pages.deletedAt)));
+  const liveById = new Map(livePages.map((page) => [page.id, page]));
+  const sees = async (page: { spaceId: string; status: string; path: string } | undefined) =>
+    page !== undefined && (!viewer || (await viewer.canSeePage(db, page)));
   const touched = new Set(states.map((state) => state.item.pageId));
   const deleted = new Set(
     states.filter((state) => state.item.action === "delete").map((state) => state.item.pageId),
@@ -174,8 +183,11 @@ export async function computeChecks(db: DbOrTx, space: SpaceRow, states: ItemSta
 
     for (const target of pageLinksOf(bodyOf(markdown), { space: space.slug, path: state.targetPath })) {
       if (target.space === space.slug) {
-        if (finalPaths.has(target.path) || (await redirectExists(db, space.id, target.path))) continue;
-      } else if (await liveInOtherSpace(db, target.space, target.path)) continue;
+        const id = finalPaths.get(target.path);
+        // A page of this change set, or a live one the viewer sees.
+        if (id && (touched.has(id) || (await sees(spaceRow(liveById.get(id), space.id))))) continue;
+        if (await sees(await redirectTarget(db, space.id, target.path))) continue;
+      } else if (await sees(await liveInOtherSpace(db, target.space, target.path))) continue;
       warning(
         state,
         `${name} links to “${target.space === space.slug ? target.path : `/handbook/${target.space}/${target.path}`}”, which would not exist`,
@@ -185,22 +197,27 @@ export async function computeChecks(db: DbOrTx, space: SpaceRow, states: ItemSta
   return checks;
 }
 
-async function redirectExists(db: DbOrTx, spaceId: string, path: string) {
+const spaceRow = (page: { status: string; path: string } | undefined, spaceId: string) =>
+  page && { spaceId, status: page.status, path: page.path };
+
+/** The live page an old path of the space leads to. */
+async function redirectTarget(db: DbOrTx, spaceId: string, path: string) {
   const [row] = await db
-    .select({ pageId: redirects.pageId })
+    .select({ spaceId: pages.spaceId, status: pages.status, path: pages.path })
     .from(redirects)
     .innerJoin(pages, eq(pages.id, redirects.pageId))
     .where(and(eq(redirects.spaceId, spaceId), eq(redirects.path, path), isNull(pages.deletedAt)));
-  return Boolean(row);
+  return row;
 }
 
+/** The live page at a path of another space. */
 async function liveInOtherSpace(db: DbOrTx, spaceSlug: string, path: string) {
   const [row] = await db
-    .select({ id: pages.id })
+    .select({ spaceId: pages.spaceId, status: pages.status, path: pages.path })
     .from(pages)
     .innerJoin(spaces, eq(spaces.id, pages.spaceId))
     .where(and(eq(spaces.slug, spaceSlug), eq(pages.path, path), isNull(pages.deletedAt)));
-  return Boolean(row);
+  return row;
 }
 
 export function itemView(state: ItemState, actors: Awaited<ReturnType<typeof actorsOf>>): ChangeSetItem {
@@ -280,7 +297,9 @@ export async function changeSetDetail(db: DbOrTx, access: ChangeSetAccess): Prom
   const { changeSet, context } = access;
   const items = await itemsOf(db, changeSet.id);
   const states = await itemStates(db, items);
-  const checks = ACTIVE.has(changeSet.status) ? await computeChecks(db, context.space, states) : [];
+  const checks = ACTIVE.has(changeSet.status)
+    ? await computeChecks(db, context.space, states, await visibilityOf(db, access.user))
+    : [];
   const events = await db
     .select()
     .from(changeSetEvents)
