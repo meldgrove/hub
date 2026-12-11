@@ -214,6 +214,7 @@ async function applyPlan(
       .update(gitSources)
       .set({
         commit: head.commit,
+        branch: head.branch,
         files: plan.files,
         skipped: plan.skipped,
         syncedAt: sql`now()`,
@@ -257,7 +258,12 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
     if (head.commit === source.commit) {
       await db
         .update(gitSources)
-        .set({ checkedAt: sql`now()`, error: null, syncRequestedAt: answeredRequest(startedAt) })
+        .set({
+          branch: head.branch,
+          checkedAt: sql`now()`,
+          error: null,
+          syncRequestedAt: answeredRequest(startedAt),
+        })
         .where(eq(gitSources.spaceId, spaceId));
       return { status: "unchanged" };
     }

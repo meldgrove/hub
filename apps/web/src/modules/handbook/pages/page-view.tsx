@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   ChevronRight,
+  ExternalLink,
   FileCode,
   FilePlus2,
   FileQuestion,
@@ -561,6 +562,19 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
                   <History />
                 </Link>
               </Button>
+              {page.gitFileUrl ? (
+                <Button variant="ghost" size="icon" className="rounded-full" asChild>
+                  <a
+                    href={page.gitFileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={t("fileOnGitHub")}
+                    title={t("fileOnGitHub")}
+                  >
+                    <ExternalLink />
+                  </a>
+                </Button>
+              ) : null}
               <Button
                 variant="ghost"
                 size="icon"

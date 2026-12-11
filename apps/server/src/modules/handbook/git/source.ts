@@ -5,6 +5,7 @@ import type { Db, DbOrTx } from "../../../db/client";
 import { audit } from "../../../core/audit";
 import { validationError } from "../../../http/errors";
 import { gitSources } from "../schema";
+import { encodePath } from "./import";
 import type { Principal } from "../principal";
 import { isGitSpace, requireAbility, type SpaceContext, type SpaceRow } from "../spaces/access";
 
@@ -19,11 +20,15 @@ export type GitSourceRow = typeof gitSources.$inferSelect;
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
 
+/** The repository on GitHub (or GitHub Enterprise Server). */
+const repositoryUrl = (repository: string) =>
+  `${config().github?.webUrl ?? githubWebUrl(config().GITHUB_API_URL)}/${repository}`;
+
 /** A space's repository and sync, as the API shows it; errors and skipped files only for those who manage it. */
 export function gitSourceView(row: GitSourceRow, manager: boolean): GitSource {
   return {
     repository: row.repository,
-    url: `${config().github?.webUrl ?? githubWebUrl(config().GITHUB_API_URL)}/${row.repository}`,
+    url: repositoryUrl(row.repository),
     directory: row.directory,
     include: row.include,
     exclude: row.exclude,
@@ -33,6 +38,22 @@ export function gitSourceView(row: GitSourceRow, manager: boolean): GitSource {
     syncedAt: iso(row.syncedAt),
     ...(manager ? { error: row.error, skipped: row.skipped } : {}),
   };
+}
+
+/**
+ * The file a page of a space from GitHub comes from, on GitHub, on the
+ * default branch: where people change it. Null for a folder's page without
+ * a file of its own, and until a sync has seen the branch.
+ */
+export async function gitFileUrl(db: DbOrTx, spaceId: string, path: string): Promise<string | null> {
+  const { rows } = await db.execute<{ repository: string; branch: string | null; file: string }>(sql`
+    select source.repository, source.branch, file.key as file
+    from ${gitSources} source, jsonb_each(source.files) file
+    where source.space_id = ${spaceId} and file.value->>'path' = ${path}
+    limit 1`);
+  const [row] = rows;
+  if (!row?.branch) return null;
+  return `${repositoryUrl(row.repository)}/blob/${encodePath(row.branch)}/${encodePath(row.file)}`;
 }
 
 /** The sources of these spaces, by space ID. */
@@ -90,6 +111,7 @@ export async function putGitSettings(db: Db, actor: Principal, context: SpaceCon
         .set({
           ...input,
           commit: null,
+          branch: null,
           files: {},
           skipped: [],
           syncRequestedAt: sql`now()`,

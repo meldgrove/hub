@@ -61,6 +61,8 @@ export const pageSchema = pageSummarySchema.extend({
   draft: z.object({ baseRevision: z.number().int(), updatedAt: z.string() }).nullable(),
   /** Open change sets that change this page. */
   changeSets: z.array(z.object({ number: z.number().int(), title: z.string(), status: z.string() })),
+  /** Its file on GitHub, where people change it: pages of a space from GitHub that come from a file. */
+  gitFileUrl: z.string().nullable(),
   abilities: abilitiesSchema,
 });
 export type Page = z.infer<typeof pageSchema>;
