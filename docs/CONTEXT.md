@@ -177,6 +177,8 @@ Connector, webhooks and SCIM existed mostly to join their data. Much more is
 planned for the Hub: tasks, project management, a meetings log, the
 Handbook, the Library, tickets, AI chat and search across all of it. One app
 for everything risks a tangle; many small services bring the old cost back.
+_Amended 2026-12-11: the Library stays a separate app for now (see "The
+Handbook becomes a module; the Library stays separate")._
 
 **Decision.** One app, divided into modules with walls between them:
 
@@ -253,3 +255,71 @@ project management belongs in the Hub. Each person's Notion tasks still
 show on the overview while organisations move over; import from Notion,
 notifications, boards and templates are follow-ups. Other modules can add
 tools for AI apps the same way.
+
+### 2026-12-11: The Handbook becomes a module; the Library stays separate
+
+**Context.** The Handbook (spaces of Markdown pages with history, change
+sets and edit locks) and the Library (a shared library of external reading
+with AI-drafted source notes) are separate apps with their own sign-in,
+tokens, search and servers. The Hub is to hold the organisation's knowledge
+and, in the long term, replace Notion's wiki pages. Moving apps in raises
+two worries: the Hub gets slow (large editors in the browser, heavy work in
+the web process), and risky work (reading untrusted files from outside)
+runs next to all of the Hub's data. Technical teams keep their
+documentation in git repositories, where they and their AI tools work with
+pull requests; that content should still be found and read in the Hub.
+Some content is only for some teams, but the shared index holds only what
+every member may read.
+
+**Decision.** The Handbook becomes a module of the Hub (`handbook`); the
+Library stays a separate app.
+
+- **Ported, not rebuilt.** The Handbook keeps its spaces, pages, revisions,
+  change sets, edit locks with three-way merge, editor and export. Its own
+  sign-in, OAuth server, personal tokens, administration and search are
+  dropped for the Hub's: AI apps connect over OAuth only, and its tools join
+  the Hub's MCP server as module tools.
+- **One editor at a time.** No live co-editing: a lock, automatic merging of
+  overlapping saves, and AI apps write only into change sets that an editor
+  of the space merges. The editors load only when someone edits, so the rest
+  of the Hub stays as fast as before.
+- **Spaces and access.** One space per team (owned by the team's lead), plus
+  a few spaces for everyone. Access is set per space: everyone, or chosen
+  teams. Drafts stay with the space's editors.
+- **Git knowledge bases.** A git repository can be a read-only space: the
+  Hub shows its Markdown pages (tree, links between pages, images, a link
+  to edit at the source) and keeps them in search. One GitHub App with
+  read-only access to chosen repositories updates a space on every push to
+  its default branch, and checks all of them every night. A page's own
+  visibility field is respected. The IT knowledge base becomes such a space;
+  the `itkb` module and its webhook are then removed.
+- **Search with access.** Each document in the shared index carries who may
+  read it (everyone, or teams), and every search filters by it, also by
+  meaning. AI apps read what their person may read. Service tokens read what
+  every member may read; an admin can add teams to a token, with a warning
+  that the bot may repeat what it reads wherever it answers.
+- **Notion's pages move in area by area.** An AI app writes them into a
+  change set, the space's owner reviews and merges it. Notion's databases go
+  to Projects or another home, not into the Handbook.
+- **The Library stays separate.** Reading files from outside (PDF, Word, web
+  pages, email) is heavy and risky for the rest, the condition under which
+  a module moves out, and the Library is not in use yet. It is tried as it
+  is first. When teams use it, its webhook (published notes for everyone or
+  for a team, with the team's group ID) feeds the shared index through a
+  hook, with the same access per document.
+
+**Alternatives.** Live co-editing like Notion: a sync server and a much
+larger editor, and harder to keep Markdown history and AI change sets. Access
+per page: flexible, but pages get shared or hidden by accident. Only shared
+content in search: simpler, but team spaces and their AI apps could not find
+their own pages. Polling repositories with a key each: works with any git
+host, but needs a key per repository and lags behind pushes. Moving the
+Library in with its file reading in a locked-down helper: possible later,
+once it is used.
+
+**Consequences.** The shared index, search, the knowledge API and the MCP
+server learn access per document before the Handbook's team spaces arrive;
+"Shared index" and "Service token" above change with it. Uploads of the
+Handbook need file storage in the Hub. The Handbook's own repository and
+installations retire once the module is live; the Library keeps its own
+server, sign-in and updates for now.
