@@ -1,10 +1,10 @@
 import { createRoute, notFound, redirect } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
+import type { ModuleId } from "@hub/shared/api/modules";
 import { hasRole, type Role } from "@hub/shared/roles";
 import { ApiError } from "@/lib/api";
 import { meQuery } from "@/hooks/use-me";
 import { AppLayout } from "@/components/layout/app-layout";
-import { OverviewPage } from "@/modules/overview/overview-page";
 import { rootRoute } from "./root";
 
 /**
@@ -36,9 +36,15 @@ export function requireRole(role: Role) {
   };
 }
 
-/** The start page: the day at a glance. */
-export const homeRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/",
-  component: OverviewPage,
-});
+/** `beforeLoad` of a module's pages: "not found" while an admin has turned it off. */
+export function requireModule(id: ModuleId) {
+  return async ({ context }: { context: { queryClient: QueryClient } }) => {
+    const me = await context.queryClient.ensureQueryData(meQuery);
+    if (!me.modules.includes(id)) throw notFound();
+  };
+}
+
+/** The parent of every page of a module that can be turned off. */
+export function moduleRoute(id: ModuleId) {
+  return createRoute({ getParentRoute: () => appRoute, id: `module-${id}`, beforeLoad: requireModule(id) });
+}

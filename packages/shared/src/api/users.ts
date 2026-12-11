@@ -2,6 +2,7 @@ import { z } from "zod";
 import { idSchema, pageQuerySchema } from "./common";
 import { roleSchema } from "../roles";
 import { localeSchema, timeZoneSchema } from "../locale";
+import { moduleIdSchema } from "./modules";
 
 /** A team: a subgroup of the teams group at the identity provider. */
 export const teamSchema = z.object({ id: idSchema, name: z.string() });
@@ -17,6 +18,8 @@ export const meSchema = z.object({
   /** Null until the person or their browser sets one (the first visit takes the browser's). */
   timeZone: z.string().nullable(),
   teams: z.array(teamSchema),
+  /** The modules that are active (`api/modules.ts`); the rest of the Hub is always on. */
+  modules: z.array(moduleIdSchema),
 });
 export type Me = z.infer<typeof meSchema>;
 

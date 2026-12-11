@@ -1,7 +1,6 @@
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { LayoutDashboard } from "lucide-react";
-import { hasRole } from "@hub/shared/roles";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@/ui/components/app-frame";
 import { useMe } from "@/hooks/use-me";
@@ -10,11 +9,11 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { useAuthConfig } from "@/lib/auth-config";
 import { queryClient } from "@/lib/query";
-import { browserLocale, browserTimeZone, useT } from "@/i18n";
-import { breadcrumbsFor, NAVIGATION, navMessages } from "@/app/navigation";
+import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
+import { useModules } from "@/app/modules";
+import { breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
 import { useRoleLabel } from "@/lib/labels";
-import { messages as settingsMessages } from "@/modules/profile/messages";
-import { useUpdateMe } from "@/modules/profile/api";
+import { useUpdateMe } from "@/hooks/use-update-me";
 
 const DEFAULT_APP_NAME = "Hub";
 
@@ -46,7 +45,8 @@ function useFirstVisitDefaults() {
 export function AppLayout() {
   const me = useMe();
   const t = useT(navMessages);
-  const ts = useT(settingsMessages);
+  const locale = useLocale();
+  const modules = useModules();
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const roleLabel = useRoleLabel();
@@ -57,15 +57,10 @@ export function AppLayout() {
     document.title = appName;
   }, [appName]);
 
-  const nav: NavGroup[] = NAVIGATION.filter((group) => hasRole(me.role, group.role)).map((group) => ({
-    label: t(group.key),
-    items: group.items
-      .filter((item) => !item.role || hasRole(me.role, item.role))
-      .map((item) => ({ label: t(item.key), href: item.to, shortcut: item.shortcut })),
-  }));
+  const nav: NavGroup[] = navigationFor(modules, me.role, locale);
   const breadcrumbs =
     pathname === "/settings"
-      ? [{ label: ts("title") }]
+      ? [{ label: t("settings") }]
       : breadcrumbsFor(
           pathname,
           nav.flatMap((group) => group.items),

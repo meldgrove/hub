@@ -1,13 +1,17 @@
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query";
+import { ModulesContext } from "@/app/modules";
 import { rootRoute } from "@/routes/root";
-import { appRoute, homeRoute } from "@/routes/app";
+import { appRoute } from "@/routes/app";
 import { signInRoute } from "@/routes/sign-in";
-import { appRoutes } from "@/modules";
+import { MODULES } from "@/modules";
 import { LoadingState } from "@/ui/components/states";
 
-const routeTree = rootRoute.addChildren([signInRoute, appRoute.addChildren([homeRoute, ...appRoutes])]);
+const routeTree = rootRoute.addChildren([
+  signInRoute,
+  appRoute.addChildren(MODULES.flatMap((module) => module.routes ?? [])),
+]);
 
 /** The app's router; tests pass a memory history and their own query client. */
 export function createAppRouter(options: { history?: RouterHistory; queryClient?: QueryClient } = {}) {
@@ -19,6 +23,8 @@ export function createAppRouter(options: { history?: RouterHistory; queryClient?
     defaultPreloadStaleTime: 0,
     defaultPendingComponent: () => <LoadingState />,
     scrollRestoration: true,
+    // Every page can read the modules (`useModules`), without importing them.
+    Wrap: ({ children }) => <ModulesContext.Provider value={MODULES}>{children}</ModulesContext.Provider>,
   });
 }
 

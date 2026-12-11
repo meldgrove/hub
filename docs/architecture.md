@@ -11,19 +11,75 @@ One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
   `/api/auth` (Better Auth), the back-channel logout endpoint, health checks
   under `/-/`, and the built web app.
 - **worker**: scheduled jobs: syncs roles and teams from Keycloak
-  (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`; writes the
-  morning briefs that are due and deletes old ones, every five minutes;
-  keeps the readiness of Logbook proposals current as deadlines pass, every
-  five minutes.
+  (`DIRECTORY=keycloak`) every `DIRECTORY_SYNC_MINUTES`, and runs the jobs
+  of the modules: writes the morning briefs that are due and deletes old
+  ones, every five minutes; keeps the readiness of Logbook proposals current
+  as deadlines pass, every five minutes. A module that is off skips its runs.
 - **migrate**: applies the Drizzle migrations under an advisory lock.
 - **all**: web and worker in one process.
 
 `node --import dist/instrument.mjs` starts Sentry before the app loads, so
 HTTP, Hono, database and outgoing calls can be traced.
 
+## Modules
+
+The Hub is a modular monolith: one app, one database, one deploy, divided
+into modules with clear walls between them.
+
+- **Core** (always on): `meta` (the app's sign-in settings, the signed-in
+  person, the module switches), `people` (people, teams, the directory and
+  the audit log), `ai` (the installation's AI model), and on the web
+  `overview`, `profile` (My settings) and `admin`.
+- **Modules an admin can turn off** (`MODULES` in
+  `packages/shared/src/api/modules.ts`): `connections` (each person's Google
+  and Notion), `brief` (the morning brief; needs `connections`,
+  `MODULE_REQUIRES`) and `logbook`.
+
+Each module lives in one folder on each side and declares what it adds:
+
+- `apps/server/src/modules/<id>/index.ts`: a `ServerModule` (`core/modules.ts`)
+  with its API routes (`api`) and scheduled jobs (`jobs`); its tables are in
+  `schema.ts` next to it. `modules/index.ts` lists every module; only
+  `http/app.ts` and the worker read that list.
+- `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
+  its pages (`routes`), sidebar entries (`nav`, `admin`), overview cards
+  (`overview`) and cards on My settings (`settings`). `modules/index.ts`
+  lists them; `router.tsx` hands the list to the app (`ModulesContext`), and
+  the frame, the overview and My settings show the parts of the active
+  modules (`useModules`).
+
+Rules (`scripts/check-modules.mjs` checks them in `npm run lint`):
+
+- A module uses another module only through that module's `index.ts`, which
+  exports what the module offers others (the brief reads the day through
+  `connections` and new decisions through `logbook`). Never import another
+  module's files or tables.
+- Code outside `modules/` does not use modules; only the composition points
+  read the list. Tests may set up data through any module.
+- Each module owns the first segments of its API paths (`/logbook/...`,
+  Connections `/connections/...` and `/overview/...`); two modules with the
+  same segment fail at start (`http/module-gate.ts`).
+
+On and off: `settings.modules` stores the modules an admin turned off (no
+row: every module is on, also new ones). A module is active when it is on
+and every module it needs is active (`activeModules`). For a module that is
+not active, the API answers 404 (`module_off`) for its paths, its jobs skip
+their runs, `/me` leaves it out of `modules`, and the web app hides its
+pages, sidebar entries and cards (`moduleRoute`/`requireModule` in
+`routes/app.tsx`). Its data stays; turned on again, everything is back.
+Administration → Modules (`PUT /api/v1/modules/<id>`) switches them; the audit
+log records each change.
+
+Adding a module: add its id to `MODULES` (and `MODULE_REQUIRES` if it needs
+another), create both folders with an `index.ts`, its tables in
+`schema.ts`, and add it to both `modules/index.ts` lists. Its pages are
+children of `moduleRoute("<id>")`.
+
 ## Data
 
-PostgreSQL holds everything.
+PostgreSQL holds everything. The core tables are in
+`apps/server/src/db/schema/`; each module's tables in its own `schema.ts`
+(`drizzle.config.ts` reads both).
 
 - `users` (+ Better Auth's `sessions`, `accounts`, `verifications`):
   everyone the sign-in or the directory sync knows, with their `role`
@@ -39,7 +95,7 @@ PostgreSQL holds everything.
   the model, tokens; writing, ready or failed), kept 30 days.
   `brief_preferences`: when each person wants it (no row: the default).
 - `settings`: the last directory sync, the AI model (its key encrypted), the
-  Logbook's periods and time zone.
+  modules that are off, the Logbook's periods and time zone.
 - `audit_log`: directory syncs and changes by admins.
 - `logbook_*`: the Logbook (`docs/logbook.md`). `logbook_entries` holds every
   entry (number `LB-<n>`, type, status, impact, owning team, a weighted
@@ -66,7 +122,7 @@ and checks the role on every request.
 
 ## Connected accounts
 
-`connections/` connects each person's own Google and Notion accounts
+`modules/connections/` connects each person's own Google and Notion accounts
 (OAuth; Google with PKCE and offline access) and reads them for the
 overview: `google.ts` and `notion.ts` call the providers, `store.ts` keeps
 the tokens and refreshes them (under a row lock, once more when a provider
@@ -82,8 +138,9 @@ carry response bodies.
 `ai/` talks to the installation's model: `openai.ts` (Mistral, OpenAI and
 OpenAI-compatible APIs) and `anthropic.ts` ask for a JSON object (structured
 output where the API has it); `generateJson` validates the reply and asks
-once more with the problem when it does not fit. `brief/` writes the brief:
-`write.ts` reads the person's sources (`connections/sources.ts`),
+once more with the problem when it does not fit. `modules/brief/` writes the
+brief: `write.ts` reads the person's sources through the Connections module,
+and new decisions through the Logbook while it is active,
 `prompt.ts` turns them into data with short IDs ("m1", "e1") and the prompt,
 and maps the IDs in the reply back to the items' links, so links never come
 from the model. `store.ts` claims a person's brief for a day with one
@@ -103,13 +160,14 @@ session of the person with that `sub` (`users.directory_id`).
 
 ## Web app
 
-`apps/web/src/modules/<area>` holds each area's routes, pages, queries and
-texts (`overview`, `connections`, `logbook`, `people`, `admin`, `profile`).
+`apps/web/src/modules/<id>` holds each module's pages, queries and texts
+(`overview`, `people`, `profile`, `admin`, `connections`, `brief`,
+`logbook`); see [Modules](#modules).
 The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
 allows: each entry and proposal comes with the viewer's permissions, and the
 forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the
-signed-in person and gates pages by role (`requireRole`); the server checks
-access again on every request. `src/ui/` holds the components (shadcn/ui
+signed-in person and gates pages by role (`requireRole`) and module
+(`requireModule`); the server checks access again on every request. `src/ui/` holds the components (shadcn/ui
 with the Meldgrove theme) and the app frame. Texts come in English and
 German (`defineMessages`); `<UIProvider>` in the root route sets the
 person's language.

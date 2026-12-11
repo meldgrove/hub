@@ -4,7 +4,8 @@ Meldgrove Hub is a self-hosted start page for small organisations: each
 person's day at a glance (meetings, important emails, open tasks, important
 decisions, a morning brief), people and teams from the identity provider,
 and the Logbook (updates, decisions, learnings and the consent process;
-`docs/logbook.md`). User documentation is in `docs/`; contributor setup is
+`docs/logbook.md`). It is a modular monolith: admins can turn modules off
+(`docs/modules.md`). User documentation is in `docs/`; contributor setup is
 in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`.
 
 ## Stack
@@ -29,21 +30,31 @@ apps/server/src/
   main.ts          entry; APP_ROLE selects the processes
   instrument.ts    starts Sentry before the app loads (node --import)
   config.ts        every environment variable (zod); read only via config()
-  db/schema/       Drizzle schema (auth.ts, app.ts, logbook.ts); db/client.ts, db/migrate.ts
+  db/schema/       the core tables (auth.ts, app.ts); db/client.ts, db/migrate.ts
   auth/            Better Auth, session → principal, back-channel logout
   directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
-  connections/     each person's Google and Notion: OAuth, tokens (store.ts), reading the overview (sources.ts)
   ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
-  brief/           the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
-  worker/          scheduled jobs (directory sync, morning briefs, Logbook readiness)
-  http/            app factory, middleware (requireUser/requireAdmin), errors
-  modules/         one file per API area; larger areas get a folder (logbook/)
-apps/web/src/      web app; modules/<area> holds each area's pages; ui/ the components
+  core/            crypto, settings, audit, time; modules.ts: ServerModule, which modules are active
+  worker/          scheduled jobs: the directory sync and the jobs of the modules
+  http/            app factory, middleware (requireUser/requireAdmin), errors, module-gate.ts (404 while a module is off)
+  modules/         index.ts lists every module. Core: meta.ts, people.ts, ai.ts.
+                   Modules admins can turn off, a folder each with index.ts, routes.ts, schema.ts:
+    connections/   each person's Google and Notion: OAuth, tokens (store.ts), reading their day (sources.ts)
+    brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
+    logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
+apps/web/src/      web app; modules/<id>/index.ts declares each module's pages, sidebar entries and cards
+                   (app/modules.ts: WebModule); modules/index.ts lists them; ui/ the components
 packages/shared/src/  contracts, roles, locale
 ```
 
 ## Rules
 
+- **Modules** (`docs/architecture.md`, Modules): new features go into a
+  module, on both sides. A module uses another one only through its
+  `index.ts` and never touches its tables; code outside `modules/` does not
+  use modules. `npm run lint` checks this (`scripts/check-modules.mjs`). A
+  module that can be turned off must still work when the modules it uses
+  are off (check `moduleActive`), and keeps its data when it is off itself.
 - **Contracts first.** Change a request or response in
   `packages/shared/src/api/` and use it on both sides; routes validate input
   with it (`jsonBody`, `queryOf`).
@@ -68,7 +79,8 @@ packages/shared/src/  contracts, roles, locale
 
 ## Database
 
-Change the schema in `apps/server/src/db/schema/`, then run
+Change the schema in `apps/server/src/db/schema/` (core) or the module's
+`schema.ts`, then run
 `npm run db:generate` and commit the migration. CI fails when they differ.
 
 ## Tests
@@ -77,8 +89,8 @@ Change the schema in `apps/server/src/db/schema/`, then run
   (`*.int.test.ts`) use the PostgreSQL of `compose.dev.yaml` and
   `src/test/helpers.ts` (`resetDatabase`, `createUser`, `request`).
 - API tests sign in with `vi.mock("../auth/resolve", () => import("../test/resolve-mock"))`.
-- External services in tests: stub `fetch` (see `modules/connections.int.test.ts`).
-  The AI model: `setAiClientFactoryForTests` (see `modules/brief.int.test.ts`); never a real model in tests.
+- External services in tests: stub `fetch` (see `modules/connections/connections.int.test.ts`).
+  The AI model: `setAiClientFactoryForTests` (see `modules/brief/brief.int.test.ts`); never a real model in tests.
   Never call real services in tests.
 - End-to-end tests (`e2e/`) run a real browser against the built app and
   Keycloak.

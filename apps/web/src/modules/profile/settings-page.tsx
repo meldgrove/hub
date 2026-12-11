@@ -16,24 +16,10 @@ import { errorMessage } from "@/lib/api";
 import { useRoleLabel } from "@/lib/labels";
 import { REPOSITORY_URL } from "@/lib/repository";
 import { useTheme } from "@/lib/theme";
-import { BriefSettingsCard } from "@/modules/brief/brief-settings-card";
-import { ConnectionsCard } from "@/modules/connections/connections-card";
-import { useUpdateMe } from "./api";
+import { useModules } from "@/app/modules";
+import { useUpdateMe } from "@/hooks/use-update-me";
+import { timeZones } from "@/lib/time-zones";
 import { LANGUAGE_NAMES, messages } from "./messages";
-
-/** Every time zone the browser knows, with the person's own one even if it does not. */
-export function timeZones(current: string | null): string[] {
-  let zones: string[];
-  try {
-    zones = Intl.supportedValuesOf("timeZone");
-  } catch {
-    zones = [];
-  }
-  // Intl lists UTC under no name of its own in some browsers.
-  const all = new Set([...zones, "UTC"]);
-  if (current) all.add(current);
-  return [...all].sort((a, b) => a.localeCompare(b));
-}
 
 function AccountCard({ me }: { me: Me }) {
   const t = useT(messages);
@@ -156,13 +142,15 @@ export function SettingsPage() {
   const t = useT(messages);
   const me = useMe();
   const { theme, setTheme } = useTheme();
+  const settings = useModules().flatMap((module) => module.settings ?? []);
   return (
     <Page className="max-w-3xl">
       <PageHeader title={t("title")} description={t("description")} />
       <AccountCard me={me} />
       <RegionCard me={me} />
-      <ConnectionsCard />
-      <BriefSettingsCard />
+      {settings.map(({ id, Component }) => (
+        <Component key={id} />
+      ))}
       <AppearanceCard value={theme} onChange={setTheme} />
       <KeyboardShortcutsCard />
       {/* The software's name, also when an installation renames the app. */}

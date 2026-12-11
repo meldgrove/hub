@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@hub/shared/api/users";
 import { renderWithProviders, stubFetch } from "@/test-utils";
-import { SettingsPage, timeZones } from "./settings-page";
+import { timeZones } from "@/lib/time-zones";
+import { SettingsPage } from "./settings-page";
 
 const member: Me = {
   id: "7d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a10",
@@ -15,11 +16,10 @@ const member: Me = {
   locale: "en",
   timeZone: "Europe/Berlin",
   teams: [{ id: "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d", name: "Programs" }],
+  modules: [],
 };
 
-// Connected accounts have their own test and requests.
-vi.mock("@/modules/connections/connections-card", () => ({ ConnectionsCard: () => null }));
-vi.mock("@/modules/brief/brief-settings-card", () => ({ BriefSettingsCard: () => null }));
+// The cards of the modules (connected accounts, the brief) have their own tests.
 
 afterEach(() => vi.unstubAllGlobals());
 

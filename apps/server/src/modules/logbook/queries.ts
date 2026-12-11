@@ -33,10 +33,9 @@ import {
   logbookRevisions,
   logbookTags,
   logbookVersions,
-  teams,
-  users,
-} from "../../db/schema";
-import { iso, isoRequired } from "../util";
+} from "./schema";
+import { teams, users } from "../../db/schema";
+import { iso, isoRequired } from "../../core/iso";
 import { mayAddAddendum, mayChangeImpact, ownerTeamIds } from "./entries";
 import { clipText } from "./text";
 import type { Actor } from "./rules";

@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { timelineQuerySchema, type TimelineQuery } from "@hub/shared/api/logbook";
-import { appRoute, requireRole } from "@/routes/app";
+import { moduleRoute, requireRole } from "@/routes/app";
 import { LogbookAdminPage } from "./admin-page";
 import { DecidePage } from "./decide-page";
 import { EntryPage } from "./entry-page";
@@ -14,8 +14,11 @@ import { TimelinePage } from "./timeline-page";
 
 const shape = timelineQuerySchema.shape;
 
+/** Every Logbook page: "not found" while the Logbook is turned off. */
+const logbookRoute = moduleRoute("logbook");
+
 const timelineRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook",
   beforeLoad: requireRole("member"),
   // A bad value in the address drops that filter instead of failing the page.
@@ -46,7 +49,7 @@ const timelineRoute = createRoute({
 });
 
 const newEntryRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/new",
   beforeLoad: requireRole("member"),
   validateSearch: z.object({
@@ -59,21 +62,21 @@ const newEntryRoute = createRoute({
 });
 
 const proposeRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/propose",
   beforeLoad: requireRole("member"),
   component: NewProposalPage,
 });
 
 const tasksRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/tasks",
   beforeLoad: requireRole("member"),
   component: TasksPage,
 });
 
 const entryRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/$ref",
   beforeLoad: requireRole("member"),
   component: function EntryRoute() {
@@ -83,7 +86,7 @@ const entryRoute = createRoute({
 });
 
 const editRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/$ref/edit",
   beforeLoad: requireRole("member"),
   component: function EditRoute() {
@@ -93,7 +96,7 @@ const editRoute = createRoute({
 });
 
 const historyRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/$ref/history",
   beforeLoad: requireRole("member"),
   component: function HistoryRoute() {
@@ -103,7 +106,7 @@ const historyRoute = createRoute({
 });
 
 const decideRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/logbook/$ref/decide",
   beforeLoad: requireRole("member"),
   component: function DecideRoute() {
@@ -113,20 +116,22 @@ const decideRoute = createRoute({
 });
 
 const adminRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => logbookRoute,
   path: "/admin/logbook",
   beforeLoad: requireRole("admin"),
   component: LogbookAdminPage,
 });
 
 export const routes: AnyRoute[] = [
-  timelineRoute,
-  newEntryRoute,
-  proposeRoute,
-  tasksRoute,
-  entryRoute,
-  editRoute,
-  historyRoute,
-  decideRoute,
-  adminRoute,
+  logbookRoute.addChildren([
+    timelineRoute,
+    newEntryRoute,
+    proposeRoute,
+    tasksRoute,
+    entryRoute,
+    editRoute,
+    historyRoute,
+    decideRoute,
+    adminRoute,
+  ]),
 ];

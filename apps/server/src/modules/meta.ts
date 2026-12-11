@@ -1,12 +1,16 @@
 import { Hono } from "hono";
 import { eq, sql } from "drizzle-orm";
+import { moduleIdSchema, moduleUpdateSchema, type ModuleList } from "@hub/shared/api/modules";
 import { meUpdateSchema, type AuthConfig, type Me } from "@hub/shared/api/users";
 import { config } from "../config";
+import { audit } from "../core/audit";
+import { activeModules, enableModule, moduleStates } from "../core/modules";
 import { getDb } from "../db/client";
 import { users } from "../db/schema";
 import { teamsOf } from "../directory/teams";
 import type { AppEnv } from "../http/env";
-import { jsonBody, requireUser } from "../http/middleware";
+import { notFound } from "../http/errors";
+import { jsonBody, requireAdmin, requireUser } from "../http/middleware";
 import type { UserPrincipal } from "../auth/principal";
 
 const router = new Hono<AppEnv>();
@@ -17,7 +21,8 @@ router.get("/auth-config", (c) => {
 });
 
 async function me(principal: UserPrincipal): Promise<Me> {
-  const teams = await teamsOf(getDb(), [principal.id]);
+  const db = getDb();
+  const [teams, modules] = await Promise.all([teamsOf(db, [principal.id]), activeModules(db)]);
   return {
     id: principal.id,
     email: principal.email,
@@ -27,6 +32,7 @@ async function me(principal: UserPrincipal): Promise<Me> {
     locale: principal.locale,
     timeZone: principal.timeZone,
     teams: teams.get(principal.id) ?? [],
+    modules: [...modules],
   };
 }
 
@@ -44,6 +50,33 @@ router.patch("/me", async (c) => {
     .set({ ...input, updatedAt: sql`now()` })
     .where(eq(users.id, principal.id));
   return c.json(await me({ ...principal, ...input }));
+});
+
+/** The modules admins can turn off, with their state. */
+router.get("/modules", async (c) => {
+  requireAdmin(c);
+  const body: ModuleList = { modules: await moduleStates(getDb()) };
+  return c.json(body);
+});
+
+/** Turns a module on or off for everyone. Its data stays either way. */
+router.put("/modules/:id", async (c) => {
+  const actor = requireAdmin(c);
+  const id = moduleIdSchema.safeParse(c.req.param("id"));
+  if (!id.success) throw notFound();
+  const { enabled } = await jsonBody(c, moduleUpdateSchema);
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    await enableModule(tx, id.data, enabled);
+    await audit(tx, actor, {
+      action: enabled ? "module.enabled" : "module.disabled",
+      entityType: "module",
+      entityId: id.data,
+      summary: `Module ${id.data} turned ${enabled ? "on" : "off"}`,
+    });
+  });
+  const body: ModuleList = { modules: await moduleStates(db) };
+  return c.json(body);
 });
 
 export default router;

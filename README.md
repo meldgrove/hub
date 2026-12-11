@@ -18,6 +18,8 @@ decisions.
 - **Roles from your sign-in**: member and admin, from groups. Signing out at
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
+- **Modules**: admins turn off what their organisation does not use
+  (connected accounts, morning brief, Logbook); the data stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
 
@@ -46,6 +48,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
 - [Configuration](docs/configuration.md): every environment variable.
 - [Identity and access](docs/identity-and-access.md): roles, teams, Keycloak
   and other providers, back-channel logout.
+- [Modules](docs/modules.md): what each module adds, turning modules off.
 - [Connected accounts](docs/connected-accounts.md): Google and Notion, what
   the Hub reads, how to set them up.
 - [Morning brief](docs/morning-brief.md): what the AI model sees, how to

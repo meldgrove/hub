@@ -1,58 +1,48 @@
-import type { Role } from "@hub/shared/roles";
+import { hasRole, type Role } from "@hub/shared/roles";
+import type { Locale } from "@/i18n";
 import { defineMessages } from "@/i18n";
+import type { NavGroup, NavItem } from "@/ui/components/app-frame";
+import type { ModuleLink, WebModule } from "./modules";
 
 export const navMessages = defineMessages({
-  en: {
-    hub: "Hub",
-    overview: "Overview",
-    logbook: "Logbook",
-    people: "People",
-    admin: "Administration",
-    access: "Access",
-    ai: "AI model",
-    logbookSettings: "Logbook settings",
-    audit: "Audit log",
-  },
-  de: {
-    hub: "Hub",
-    overview: "Übersicht",
-    logbook: "Logbuch",
-    people: "Personen",
-    admin: "Verwaltung",
-    access: "Zugriff",
-    ai: "KI-Modell",
-    logbookSettings: "Logbuch-Einstellungen",
-    audit: "Protokoll",
-  },
+  en: { hub: "Hub", admin: "Administration", settings: "My settings", people: "People" },
+  de: { hub: "Hub", admin: "Verwaltung", settings: "Meine Einstellungen", people: "Personen" },
 });
 
-export type NavKey = keyof typeof navMessages.en;
-/** `shortcut`: "G then this letter" opens the page (main pages only, each letter once). */
-export type NavItem = { key: NavKey; to: string; role?: Role; shortcut?: string };
-export type NavGroup = { key: NavKey; items: NavItem[]; role: Role };
+const itemsOf = (links: ModuleLink[], role: Role | null, locale: Locale): NavItem[] =>
+  links
+    .filter((link) => !link.role || hasRole(role, link.role))
+    .sort((a, b) => a.order - b.order)
+    .map((link) => ({ label: link.label[locale], href: link.to, shortcut: link.shortcut }));
 
-/** The sidebar, as text. Each group and item shows from its role up; the server checks access too. */
-export const NAVIGATION: NavGroup[] = [
-  {
-    key: "hub",
-    role: "member",
-    items: [
-      { key: "overview", to: "/", shortcut: "o" },
-      { key: "logbook", to: "/logbook", shortcut: "l" },
-      { key: "people", to: "/people", shortcut: "p" },
-    ],
-  },
-  {
-    key: "admin",
-    role: "admin",
-    items: [
-      { key: "access", to: "/admin/access" },
-      { key: "ai", to: "/admin/ai" },
-      { key: "logbookSettings", to: "/admin/logbook" },
-      { key: "audit", to: "/admin/audit" },
-    ],
-  },
-];
+/**
+ * The sidebar: the main group from the modules' `nav`, then Administration
+ * from their `admin` (admins only). The server checks access too.
+ */
+export function navigationFor(modules: readonly WebModule[], role: Role | null, locale: Locale): NavGroup[] {
+  const t = navMessages[locale];
+  const groups: NavGroup[] = [
+    {
+      label: t.hub,
+      items: itemsOf(
+        modules.flatMap((module) => module.nav ?? []),
+        role,
+        locale,
+      ),
+    },
+  ];
+  if (hasRole(role, "admin")) {
+    groups.push({
+      label: t.admin,
+      items: itemsOf(
+        modules.flatMap((module) => module.admin ?? []),
+        role,
+        locale,
+      ),
+    });
+  }
+  return groups.filter((group) => group.items.length > 0);
+}
 
 export type Crumb = { label: string; href?: string };
 

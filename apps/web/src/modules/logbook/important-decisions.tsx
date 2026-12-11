@@ -4,6 +4,7 @@ import { Button } from "@/ui/components/button";
 import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
+import { OverviewCard } from "@/components/overview-card";
 import { useImportantDecisions } from "./api";
 import { messages } from "./messages";
 import { EntryLink } from "./parts";
@@ -40,5 +41,20 @@ export function ImportantDecisions() {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The overview card around `ImportantDecisions`. */
+export function ImportantDecisionsCard() {
+  const t = useT(messages);
+  return (
+    <OverviewCard
+      id="overview-decisions"
+      title={t("importantTitle")}
+      hint={t("importantHint")}
+      icon={<Landmark />}
+    >
+      <ImportantDecisions />
+    </OverviewCard>
   );
 }

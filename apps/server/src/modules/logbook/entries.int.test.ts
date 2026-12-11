@@ -10,15 +10,8 @@ import {
 } from "@hub/shared/api/logbook";
 import { proposalDraftSchema } from "@hub/shared/api/proposals";
 import { getDb } from "../../db/client";
-import {
-  auditLog,
-  logbookEntries,
-  logbookOutcomes,
-  logbookRevisions,
-  logbookTags,
-  teams,
-  userTeams,
-} from "../../db/schema";
+import { auditLog, teams, userTeams } from "../../db/schema";
+import { logbookEntries, logbookOutcomes, logbookRevisions, logbookTags } from "./schema";
 import { AppError } from "../../http/errors";
 import { createUser, resetDatabase } from "../../test/helpers";
 import { addAddendum, changeImpact, createNote, editNote, logDecision } from "./entries";

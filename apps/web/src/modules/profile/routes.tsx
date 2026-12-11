@@ -3,7 +3,7 @@ import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { CONNECT_RESULTS, PROVIDERS } from "@hub/shared/api/connections";
 import { appRoute, requireRole } from "@/routes/app";
-import { useConnectResult } from "@/modules/connections/connections-card";
+import { useConnectResult } from "@/modules/connections";
 import { SettingsPage } from "./settings-page";
 
 const settingsRoute = createRoute({
