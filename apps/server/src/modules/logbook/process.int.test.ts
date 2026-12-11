@@ -15,10 +15,8 @@ import {
   logbookParticipants,
   logbookResponses,
   logbookVersions,
-  teams,
-  users,
-  userTeams,
-} from "../../db/schema";
+} from "./schema";
+import { teams, users, userTeams } from "../../db/schema";
 import { AppError } from "../../http/errors";
 import { createUser, resetDatabase } from "../../test/helpers";
 import { logDecision } from "./entries";

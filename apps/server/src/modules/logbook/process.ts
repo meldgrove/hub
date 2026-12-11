@@ -20,7 +20,7 @@ import {
   logbookRelations,
   logbookResponses,
   logbookVersions,
-} from "../../db/schema";
+} from "./schema";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { addWorkingDays, dateIn } from "./calendar";
 import {

@@ -1,0 +1,77 @@
+import type { Hono } from "hono";
+import { sql } from "drizzle-orm";
+import {
+  MODULE_REQUIRES,
+  MODULES,
+  moduleIdSchema,
+  type ModuleId,
+  type ModuleState,
+} from "@hub/shared/api/modules";
+import type { DbOrTx } from "../db/client";
+import type { AppEnv } from "../http/env";
+import { getSetting, putSetting } from "./settings";
+
+/** A job the worker repeats every `minutes`, first after `firstDelayMs`. */
+export type Job = {
+  task: string;
+  /** The Sentry cron monitor. */
+  monitor: string;
+  minutes: number;
+  firstDelayMs: number;
+  run: () => Promise<unknown>;
+};
+
+type Parts = {
+  /** Routes under /api/v1. Each module owns the first path segments of its routes. */
+  api?: Hono<AppEnv>;
+  /** Scheduled jobs. A module that is off skips its runs. */
+  jobs?: Job[];
+};
+
+/**
+ * A part of the Hub (`docs/architecture.md`, Modules). Core modules are
+ * always on; admins can turn off the others (`MODULES`).
+ */
+export type ServerModule = Parts & ({ id: ModuleId; core?: false } | { id: string; core: true });
+
+const KEY = "modules";
+
+/** The modules an admin turned off. Unknown ids (a module that was removed) are ignored. */
+async function turnedOff(db: DbOrTx): Promise<Set<ModuleId>> {
+  const value = await getSetting(db, KEY);
+  const off = Array.isArray(value?.off) ? value.off : [];
+  return new Set(off.flatMap((id) => (moduleIdSchema.safeParse(id).success ? [id as ModuleId] : [])));
+}
+
+function statesFrom(off: Set<ModuleId>): ModuleState[] {
+  const active = (id: ModuleId): boolean =>
+    !off.has(id) && (MODULE_REQUIRES[id] ?? []).every((needed) => active(needed));
+  return MODULES.map((id) => ({ id, enabled: !off.has(id), active: active(id) }));
+}
+
+/** Every module that can be turned off, with the admin's choice and whether it is active. */
+export async function moduleStates(db: DbOrTx): Promise<ModuleState[]> {
+  return statesFrom(await turnedOff(db));
+}
+
+/** The active modules: enabled, with every module they need active too. */
+export async function activeModules(db: DbOrTx): Promise<Set<ModuleId>> {
+  const states = await moduleStates(db);
+  return new Set(states.filter((state) => state.active).map((state) => state.id));
+}
+
+export async function moduleActive(db: DbOrTx, id: ModuleId): Promise<boolean> {
+  return (await activeModules(db)).has(id);
+}
+
+/** Turns a module on or off. Its data stays either way. */
+export async function enableModule(db: DbOrTx, id: ModuleId, enabled: boolean) {
+  await db.transaction(async (tx) => {
+    // Two admins at once: the second one reads the first one's choice.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub:modules'))`);
+    const off = await turnedOff(tx);
+    if (enabled) off.delete(id);
+    else off.add(id);
+    await putSetting(tx, KEY, { off: MODULES.filter((module) => off.has(module)) });
+  });
+}

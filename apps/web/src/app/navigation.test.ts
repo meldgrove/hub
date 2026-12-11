@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { breadcrumbsFor, NAVIGATION, navMessages } from "./navigation";
+import { MODULES } from "@/modules";
+import { breadcrumbsFor, navigationFor } from "./navigation";
 
 const items = [
   { label: "Overview", href: "/" },
@@ -23,17 +24,32 @@ describe("breadcrumbsFor", () => {
   });
 });
 
-describe("NAVIGATION", () => {
-  it("uses each shortcut once", () => {
-    const shortcuts = NAVIGATION.flatMap((group) => group.items.flatMap((item) => item.shortcut ?? []));
-    expect(new Set(shortcuts).size).toBe(shortcuts.length);
+describe("navigationFor", () => {
+  const labels = (groups: ReturnType<typeof navigationFor>) =>
+    groups.map((group) => [group.label, group.items.map((item) => item.label)]);
+
+  it("orders the entries of every module, and shows Administration to admins only", () => {
+    expect(labels(navigationFor(MODULES, "admin", "en"))).toEqual([
+      ["Hub", ["Overview", "Logbook", "People"]],
+      ["Administration", ["Access", "AI model", "Modules", "Logbook settings", "Audit log"]],
+    ]);
+    expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
+      ["Hub", ["Übersicht", "Logbuch", "Personen"]],
+    ]);
   });
 
-  it("has a German text for every item", () => {
-    for (const group of NAVIGATION) {
-      for (const key of [group.key, ...group.items.map((item) => item.key)]) {
-        expect(navMessages.de[key]).toBeTruthy();
-      }
-    }
+  it("leaves out the entries of modules that are off", () => {
+    const active = MODULES.filter((module) => module.id !== "logbook");
+    expect(labels(navigationFor(active, "admin", "en"))).toEqual([
+      ["Hub", ["Overview", "People"]],
+      ["Administration", ["Access", "AI model", "Modules", "Audit log"]],
+    ]);
+  });
+
+  it("uses each shortcut once", () => {
+    const shortcuts = navigationFor(MODULES, "admin", "en").flatMap((group) =>
+      group.items.flatMap((item) => item.shortcut ?? []),
+    );
+    expect(shortcuts).toEqual(["o", "l", "p"]);
   });
 });

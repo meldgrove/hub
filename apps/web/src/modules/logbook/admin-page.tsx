@@ -24,7 +24,7 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
 import { useSchemaResolver } from "@/lib/validation";
-import { timeZones } from "@/modules/profile/settings-page";
+import { timeZones } from "@/lib/time-zones";
 import { useAct, useAdminTags, useProcessSettings } from "./api";
 import { FormDialog } from "./form-dialog";
 import { problemOf, SelectField, TextInputField } from "./form-fields";

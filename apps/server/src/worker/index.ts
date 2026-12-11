@@ -4,16 +4,27 @@ import { isDatabaseUnavailable, retryWhileUnavailable } from "../db/outage";
 import { logger } from "../logger";
 import { monitored } from "../error-reporting";
 import { directory } from "../directory";
-import { BRIEF_JOB_MINUTES, runBriefs } from "../brief/schedule";
 import { getDb } from "../db/client";
-import { refreshReadiness } from "../modules/logbook/process";
+import { moduleActive, type Job, type ServerModule } from "../core/modules";
+import { MODULES } from "../modules";
 
 /** How often the worker touches WORKER_HEARTBEAT_FILE. */
 const HEARTBEAT_MS = 5_000;
 
 export type Stop = () => Promise<void>;
 
-type Schedule = { task: string; monitor: string; minutes: number; firstDelayMs: number };
+/** The jobs of the modules. A module that is off skips its runs; turned on again, the next run works. */
+export function moduleJobs(modules: ServerModule[]): Job[] {
+  return modules.flatMap((module) =>
+    (module.jobs ?? []).map((job) => {
+      if (module.core) return job;
+      const id = module.id;
+      return { ...job, run: async () => ((await moduleActive(getDb(), id)) ? job.run() : "module off") };
+    }),
+  );
+}
+
+type Schedule = Omit<Job, "run">;
 
 /**
  * Repeats a job every `minutes`, first after `firstDelayMs`, with Sentry
@@ -48,8 +59,8 @@ function every({ task, monitor, minutes, firstDelayMs }: Schedule, job: () => Pr
 
 /**
  * The worker: runs the scheduled jobs (the directory sync with
- * DIRECTORY=keycloak, the morning briefs, the Logbook's readiness to decide
- * as deadlines pass). It survives a database restart: a job logs warnings
+ * DIRECTORY=keycloak, and the jobs of the modules: the morning briefs, the
+ * Logbook's readiness to decide as deadlines pass). It survives a database restart: a job logs warnings
  * and tries again with backoff (`db/outage.ts`).
  */
 export function startWorker(): Stop {
@@ -75,24 +86,7 @@ export function startWorker(): Stop {
       ),
     );
   }
-  stops.push(
-    every(
-      {
-        task: "morning-briefs",
-        monitor: "hub-morning-briefs",
-        minutes: BRIEF_JOB_MINUTES,
-        firstDelayMs: 30_000,
-      },
-      () => runBriefs(),
-    ),
-  );
-  // Proposals become ready to decide when their objection deadline passes.
-  stops.push(
-    every(
-      { task: "logbook-readiness", monitor: "hub-logbook-readiness", minutes: 5, firstDelayMs: 5_000 },
-      () => refreshReadiness(getDb()),
-    ),
-  );
+  for (const { run, ...schedule } of moduleJobs(MODULES)) stops.push(every(schedule, run));
   logger.info({ directory: mode }, "worker started");
 
   return async () => {

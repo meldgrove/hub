@@ -4,6 +4,7 @@ import { appRoute, requireRole } from "@/routes/app";
 import { AccessPage } from "./access-page";
 import { AiPage } from "./ai-page";
 import { AuditPage } from "./audit-page";
+import { ModulesPage } from "./modules-page";
 
 const accessRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -52,4 +53,11 @@ const aiRoute = createRoute({
   component: AiPage,
 });
 
-export const routes: AnyRoute[] = [accessRoute, aiRoute, auditRoute];
+const modulesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/admin/modules",
+  beforeLoad: requireRole("admin"),
+  component: ModulesPage,
+});
+
+export const routes: AnyRoute[] = [accessRoute, aiRoute, modulesRoute, auditRoute];

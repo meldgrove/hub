@@ -10,12 +10,13 @@ import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
-import { API_MODULES } from "../modules";
-import health from "../modules/health";
+import { MODULES } from "../modules";
+import health from "./health";
 import { logger } from "../logger";
 import { getDb } from "../db/client";
 import { endSessions, LogoutTokenError, verifyLogoutToken } from "../auth/backchannel";
 import { errorReportingSources, tracingMiddleware } from "../error-reporting";
+import { moduleGate } from "./module-gate";
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -134,8 +135,8 @@ export function createApp() {
   });
 
   const api = new Hono<AppEnv>();
-  api.use("*", sameOrigin, jsonLimit, authenticate);
-  for (const module of API_MODULES) api.route("/", module);
+  api.use("*", sameOrigin, jsonLimit, authenticate, moduleGate(MODULES, "/api/v1"));
+  for (const module of MODULES) if (module.api) api.route("/", module.api);
   app.route("/api/v1", api);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
 

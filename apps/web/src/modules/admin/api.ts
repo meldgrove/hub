@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { AiSettings, AiSettingsUpdate } from "@hub/shared/api/brief";
 import type { CheckResult } from "@hub/shared/api/common";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
+import type { ModuleId, ModuleList } from "@hub/shared/api/modules";
 import type { auditListSchema, User } from "@hub/shared/api/users";
 import { api } from "@/lib/api";
 
@@ -98,4 +99,26 @@ export function useRemoveAiSettings() {
 /** Sends the saved model a tiny request. */
 export function useCheckAi() {
   return useMutation({ mutationFn: () => api.post<CheckResult>("/ai/check") });
+}
+
+/** The modules admins can turn off, with their state. */
+export function useModuleStates() {
+  return useQuery({
+    queryKey: ["modules"] as const,
+    queryFn: ({ signal }) => api.get<ModuleList>("/modules", undefined, signal),
+  });
+}
+
+/** Turns a module on or off for everyone. */
+export function useEnableModule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: ModuleId; enabled: boolean }) =>
+      api.put<ModuleList>(`/modules/${id}`, { enabled }),
+    onSuccess: async (list) => {
+      client.setQueryData(["modules"], list);
+      // The sidebar, the overview and the pages follow the active modules in /me.
+      await client.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
 }

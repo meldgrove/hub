@@ -1,14 +1,11 @@
-import type { ReactNode } from "react";
-import { CalendarDays, CheckSquare, Landmark, Mail } from "lucide-react";
+import { LayoutDashboard } from "lucide-react";
 import { Page, PageHeader } from "@/ui/components/page";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
+import { EmptyState } from "@/ui/components/states";
+import { useModules, type OverviewPart } from "@/app/modules";
 import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
-import { BriefCard } from "@/modules/brief/brief-card";
-import { ImportantDecisions } from "@/modules/logbook/important-decisions";
 import { messages } from "./messages";
-import { Emails, ManageAccountsLink, Meetings, Tasks } from "./sources";
 
 type Key = "greetingMorning" | "greetingDay" | "greetingEvening";
 
@@ -22,26 +19,9 @@ export function greetingFor(now: Date, timeZone?: string): Key {
   return "greetingDay";
 }
 
-function Section(props: { id: string; title: string; hint: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <Card role="region" aria-labelledby={props.id}>
-      <CardHeader>
-        <CardTitle>
-          <h2 id={props.id} className="flex items-center gap-2">
-            <span className="text-muted-foreground [&_svg]:size-4" aria-hidden>
-              {props.icon}
-            </span>
-            {props.title}
-          </h2>
-        </CardTitle>
-        <CardDescription>{props.hint}</CardDescription>
-      </CardHeader>
-      <CardContent>{props.children}</CardContent>
-    </Card>
-  );
-}
+const render = (parts: OverviewPart[]) => parts.map(({ id, Component }) => <Component key={id} />);
 
-/** The start page: the day at a glance. */
+/** The start page: the day at a glance, from the cards of the active modules. */
 export function OverviewPage() {
   const t = useT(messages);
   const me = useMe();
@@ -49,33 +29,23 @@ export function OverviewPage() {
   const timeZone = useTimeZone();
   const now = new Date();
   const firstName = (me.name || me.email).split(/\s+/)[0] ?? "";
+  const parts = useModules().flatMap((module) => module.overview ?? []);
+  const at = (place: OverviewPart["place"]) => parts.filter((part) => part.place === place);
+  const header = at("header");
+  const top = at("top");
+  const grid = at("grid");
   return (
     <Page>
       <PageHeader
         title={t(greetingFor(now, timeZone), { name: firstName })}
         description={format.day(now.toISOString())}
-        actions={<ManageAccountsLink />}
+        actions={header.length > 0 ? render(header) : undefined}
       />
-      <BriefCard />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Section
-          id="overview-meetings"
-          title={t("meetings")}
-          hint={t("meetingsHint")}
-          icon={<CalendarDays />}
-        >
-          <Meetings />
-        </Section>
-        <Section id="overview-emails" title={t("emails")} hint={t("emailsHint")} icon={<Mail />}>
-          <Emails />
-        </Section>
-        <Section id="overview-tasks" title={t("tasks")} hint={t("tasksHint")} icon={<CheckSquare />}>
-          <Tasks timeZone={timeZone} />
-        </Section>
-        <Section id="overview-decisions" title={t("decisions")} hint={t("decisionsHint")} icon={<Landmark />}>
-          <ImportantDecisions />
-        </Section>
-      </div>
+      {render(top)}
+      {grid.length > 0 ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{render(grid)}</div> : null}
+      {top.length + grid.length === 0 ? (
+        <EmptyState icon={<LayoutDashboard />} title={t("empty")} description={t("emptyText")} />
+      ) : null}
     </Page>
   );
 }

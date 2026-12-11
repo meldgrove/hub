@@ -1,5 +1,5 @@
 import type { DbOrTx } from "../../db/client";
-import { logbookEvents } from "../../db/schema";
+import { logbookEvents } from "./schema";
 
 /** What can happen to an entry; the history page names each. */
 export type EventAction =

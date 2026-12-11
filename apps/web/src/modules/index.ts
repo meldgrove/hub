@@ -1,8 +1,23 @@
-import type { AnyRoute } from "@tanstack/react-router";
-import { routes as admin } from "./admin/routes";
-import { routes as logbook } from "./logbook/routes";
-import { routes as people } from "./people/routes";
-import { routes as profile } from "./profile/routes";
+import type { WebModule } from "@/app/modules";
+import { adminModule } from "./admin";
+import { briefModule } from "./brief";
+import { connectionsModule } from "./connections";
+import { logbookModule } from "./logbook";
+import { overviewModule } from "./overview";
+import { peopleModule } from "./people";
+import { profileModule } from "./profile";
 
-/** Routes of every module inside the signed-in app (the overview is the home route). Add new modules here. */
-export const appRoutes: AnyRoute[] = [...logbook, ...people, ...admin, ...profile];
+/**
+ * Every module of the Hub, in the order of their cards. Only `router.tsx`
+ * reads this list; it hands it to the app (`ModulesContext`), and modules
+ * use each other through their `index.ts` (`docs/architecture.md`).
+ */
+export const MODULES: readonly WebModule[] = [
+  overviewModule,
+  peopleModule,
+  profileModule,
+  adminModule,
+  connectionsModule,
+  briefModule,
+  logbookModule,
+];

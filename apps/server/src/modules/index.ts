@@ -1,9 +1,20 @@
-import brief from "./brief";
-import connections from "./connections";
-import logbook from "./logbook/routes";
+import type { ServerModule } from "../core/modules";
+import ai from "./ai";
+import { briefModule } from "./brief";
+import { connectionsModule } from "./connections";
+import { logbookModule } from "./logbook";
 import meta from "./meta";
-import overview from "./overview";
 import people from "./people";
 
-/** Routers mounted under /api/v1. */
-export const API_MODULES = [meta, people, connections, overview, brief, logbook];
+/**
+ * Every module of the Hub. Only `http/app.ts` and the worker read this list;
+ * modules use each other through their `index.ts` (`docs/architecture.md`).
+ */
+export const MODULES: ServerModule[] = [
+  { id: "meta", core: true, api: meta },
+  { id: "people", core: true, api: people },
+  { id: "ai", core: true, api: ai },
+  connectionsModule,
+  briefModule,
+  logbookModule,
+];

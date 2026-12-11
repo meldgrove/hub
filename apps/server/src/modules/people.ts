@@ -18,7 +18,7 @@ import { conflict } from "../http/errors";
 import { queryOf, requireAdmin, requireUser } from "../http/middleware";
 import { directory, isEnvironmentAdmin } from "../directory";
 import { teamsOf } from "../directory/teams";
-import { iso, isoRequired } from "./util";
+import { iso, isoRequired } from "../core/iso";
 
 const router = new Hono<AppEnv>();
 

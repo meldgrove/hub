@@ -19,10 +19,8 @@ import {
   logbookRelations,
   logbookRevisions,
   logbookTags,
-  teams,
-  users,
-  userTeams,
-} from "../../db/schema";
+} from "./schema";
+import { teams, users, userTeams } from "../../db/schema";
 import { forbidden, notFound, validationError } from "../../http/errors";
 import { recordEvent, type EventAction } from "./events";
 import { processToday } from "./settings";

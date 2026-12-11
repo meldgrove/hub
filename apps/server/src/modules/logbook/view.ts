@@ -8,9 +8,9 @@ import {
   logbookProposals,
   logbookResponses,
   logbookVersions,
-  users,
-} from "../../db/schema";
-import { iso, isoRequired } from "../util";
+} from "./schema";
+import { users } from "../../db/schema";
+import { iso, isoRequired } from "../../core/iso";
 import { submissionGaps } from "./process";
 import { personName } from "./queries";
 import {

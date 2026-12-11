@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client";
-import { logbookTags } from "../../db/schema";
+import { logbookTags } from "./schema";
 import type { Actor } from "../../auth/principal";
 import { audit } from "../../core/audit";
 import { notFound } from "../../http/errors";

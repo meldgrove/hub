@@ -7,8 +7,8 @@ import {
   logbookProposals,
   logbookResponses,
   logbookVersions,
-  users,
-} from "../../db/schema";
+} from "./schema";
+import { users } from "../../db/schema";
 import { dateIn } from "./calendar";
 import { getProcessSettings } from "./settings";
 import type { ProposalSnapshot, ProposalStatus, RequestedRole } from "./rules";
