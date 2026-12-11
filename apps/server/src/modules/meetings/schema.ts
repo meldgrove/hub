@@ -27,11 +27,16 @@ export const meetings = pgTable(
     startsAt: timestamptz("starts_at").notNull(),
     endsAt: timestamptz("ends_at").notNull(),
     notes: text("notes").notNull().default(""),
+    /** The meeting's transcript, plain text (trimmed; empty when there is none). */
+    transcript: text("transcript").notNull().default(""),
+    /** When the transcript last changed: a change based on an older one is refused. */
+    transcriptUpdatedAt: timestamptz("transcript_updated_at"),
     /** Who started the log: they may delete it. */
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id),
     createdAt: createdAt(),
+    /** When the title or notes last changed (the transcript has its own). */
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (table) => [

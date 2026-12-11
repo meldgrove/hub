@@ -7,6 +7,7 @@ import {
   manualLogSchema,
   meetingSettingsInputSchema,
   meetingTaskInputSchema,
+  transcriptChangeSchema,
 } from "@hub/shared/api/meetings";
 import type { UserPrincipal } from "../../auth/principal";
 import { audit } from "../../core/audit";
@@ -20,6 +21,7 @@ import {
   addDecision,
   addTask,
   changeLog,
+  changeTranscript,
   createManualLog,
   deleteLog,
   dismissDraft,
@@ -112,6 +114,12 @@ router.put("/meetings/logs/:id", async (c) => {
   const principal = requireUser(c);
   const change = await jsonBody(c, logChangeSchema);
   return c.json(await changeLog(getDb(), writerOf(principal), idParam(c), change));
+});
+
+router.put("/meetings/logs/:id/transcript", async (c) => {
+  const principal = requireUser(c);
+  const change = await jsonBody(c, transcriptChangeSchema);
+  return c.json(await changeTranscript(getDb(), writerOf(principal), idParam(c), change));
 });
 
 router.delete("/meetings/logs/:id", async (c) => {

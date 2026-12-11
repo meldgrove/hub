@@ -74,6 +74,8 @@ const log = (overrides: Partial<MeetingLog> = {}): MeetingLog => ({
   startsAt: "2026-12-10T09:00:00.000Z",
   endsAt: "2026-12-10T10:00:00.000Z",
   notes: "We go with the smaller venue.",
+  transcript: "",
+  transcriptUpdatedAt: null,
   fromCalendar: true,
   attendees: [
     { name: "Kim", email: "kim@example.org", personId: KIM, internal: true },
@@ -207,5 +209,66 @@ describe("a meeting log", () => {
     // The decision waits for its own confirmation.
     expect(screen.getByText("Anna sends the quote by Friday.")).toBeInTheDocument();
     expect(calls.filter((call) => call.path.endsWith("/decisions"))).toEqual([]);
+  });
+
+  it("takes a pasted transcript from the meeting's people and shows it to readers on request", async () => {
+    const calls = fakeApi({
+      [`GET /api/v1/meetings/logs/${LOG}`]: log({ canEdit: true }),
+      "GET /api/v1/people": { items: [], teams: [] },
+      [`PUT /api/v1/meetings/logs/${LOG}/transcript`]: { changed: true },
+    });
+    // The save waits until the test lets it through.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") await gate;
+      return answer(url, init);
+    });
+    const view = renderWithRouter(<LogPage id={LOG} />);
+    const field = await screen.findByRole("textbox", { name: "Transcript" });
+    await userEvent.click(field);
+    await userEvent.paste("Kim: The smaller venue is enough.");
+    await userEvent.click(screen.getByRole("button", { name: "Save transcript" }));
+    // Nothing can be typed while it saves.
+    await waitFor(() => expect(field).toHaveAttribute("readonly"));
+    release();
+    await waitFor(() => expect(field).not.toHaveAttribute("readonly"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "PUT",
+        path: `/api/v1/meetings/logs/${LOG}/transcript`,
+        body: { transcript: "Kim: The smaller venue is enough.", updatedAt: null },
+      }),
+    );
+    view.unmount();
+    vi.unstubAllGlobals();
+
+    fakeApi({
+      [`GET /api/v1/meetings/logs/${LOG}`]: log({
+        transcript: "Kim: The smaller venue is enough.",
+        transcriptUpdatedAt: "2026-12-10T10:07:00.000Z",
+        history: [
+          {
+            at: "2026-12-10T10:07:00.000Z",
+            actor: { id: KIM, name: "Kim" },
+            app: null,
+            action: "transcript.changed",
+            before: null,
+            after: "Kim: The smaller venue is enough.",
+          },
+        ],
+      }),
+    });
+    renderWithRouter(<LogPage id={LOG} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show the transcript" }));
+    expect(screen.getByText("Kim: The smaller venue is enough.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Transcript" })).not.toBeInTheDocument();
+    // The history names the change without repeating the transcript.
+    await userEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(
+      within(screen.getByRole("list", { name: "History" })).getByText(/changed the transcript/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/The smaller venue is enough/)).toHaveLength(1);
   });
 });

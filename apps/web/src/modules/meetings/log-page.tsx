@@ -7,6 +7,7 @@ import {
   NOTES_MAX,
   TASK_TITLE_MAX,
   TITLE_MAX,
+  TRANSCRIPT_MAX,
   type LogEvent,
   type MeetingLog,
   type MeetingTask,
@@ -102,6 +103,7 @@ function NotesEditor({ log, act }: { log: MeetingLog; act: Act }) {
         <Input
           id="meeting-title"
           value={title}
+          readOnly={pending}
           required
           maxLength={TITLE_MAX}
           onChange={(event) => {
@@ -115,6 +117,7 @@ function NotesEditor({ log, act }: { log: MeetingLog; act: Act }) {
         <Textarea
           id="meeting-notes"
           value={notes}
+          readOnly={pending}
           rows={12}
           maxLength={NOTES_MAX}
           placeholder={t("notesPlaceholder")}
@@ -131,6 +134,85 @@ function NotesEditor({ log, act }: { log: MeetingLog; act: Act }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+function TranscriptEditor({ log, act }: { log: MeetingLog; act: Act }) {
+  const t = useT(messages);
+  const [text, setText] = useState(log.transcript);
+  const [base, setBase] = useState(log.transcriptUpdatedAt);
+  const [dirty, setDirty] = useState(false);
+  const [pending, setPending] = useState(false);
+  // A transcript someone else saved shows while nothing is pasted here.
+  if (!dirty && base !== log.transcriptUpdatedAt) {
+    setText(log.transcript);
+    setBase(log.transcriptUpdatedAt);
+  }
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    await attempt(async () => {
+      const { changed } = await act<{ changed: boolean }>("put", `/logs/${log.id}/transcript`, {
+        transcript: text,
+        updatedAt: base,
+      });
+      setDirty(false);
+      toast.success(changed ? t("transcriptSaved") : t("noChanges"));
+    });
+    setPending(false);
+  };
+  return (
+    <form className="grid gap-4" onSubmit={(event) => void save(event)}>
+      <Textarea
+        aria-label={t("transcript")}
+        value={text}
+        // What is typed while saving would be replaced by the saved text.
+        readOnly={pending}
+        rows={8}
+        maxLength={TRANSCRIPT_MAX}
+        placeholder={t("transcriptPlaceholder")}
+        className="max-h-[32rem]"
+        onChange={(event) => {
+          setText(event.target.value);
+          setDirty(true);
+        }}
+      />
+      <div>
+        <Button type="submit" variant="outline" disabled={pending || !dirty}>
+          {pending ? <Spinner /> : null}
+          {t("saveTranscript")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The transcript: pasted by the meeting's people, collapsed for everyone else. */
+function Transcript({ log, act }: { log: MeetingLog; act: Act }) {
+  const t = useT(messages);
+  if (log.canEdit)
+    return (
+      <Section title={t("transcript")} hint={t("transcriptHint")}>
+        <TranscriptEditor log={log} act={act} />
+      </Section>
+    );
+  if (!log.transcript) return null;
+  return (
+    <Section title={t("transcript")}>
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" className="group -ml-3">
+            <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+            {t("showTranscript")}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <p className="mt-3 max-h-[32rem] overflow-y-auto text-sm break-words whitespace-pre-wrap">
+            {log.transcript}
+          </p>
+        </CollapsibleContent>
+      </Collapsible>
+    </Section>
   );
 }
 
@@ -567,16 +649,19 @@ function HistoryItem({ event }: { event: LogEvent }) {
   const t = useT(messages);
   const format = useFormatter();
   const action = event.action.replace(".", "_") as "log_created";
+  // Long texts (the notes, the transcript) show their earlier version folded away; short ones inline.
+  const long =
+    event.action === "log.changed" || event.action === "draft.used" || event.action === "transcript.changed";
   return (
     <li className="grid gap-1 border-b pb-3 last:border-0">
       <p className="text-sm">
         <span className="font-medium">{event.actor?.name ?? "?"}</span> {t(`action_${action}`)}
         {event.app ? <span className="text-muted-foreground"> ({t("via", { app: event.app })})</span> : null}
-        {event.action !== "log.changed" && event.action !== "draft.used" && (event.after ?? event.before) ? (
+        {!long && (event.after ?? event.before) ? (
           <span className="text-muted-foreground">: {event.after ?? event.before}</span>
         ) : null}
       </p>
-      {event.before && (event.action === "log.changed" || event.action === "draft.used") ? (
+      {event.before && long ? (
         <details className="text-sm">
           <summary className="text-muted-foreground cursor-pointer">{t("before")}</summary>
           <p className="mt-1 break-words whitespace-pre-wrap">{event.before}</p>
@@ -684,6 +769,7 @@ export function LogPage({ id }: { id: string }) {
       {log.canSuggest ? <Suggest log={log} act={act} /> : null}
       <Decisions log={log} act={act} />
       <Tasks log={log} act={act} />
+      <Transcript log={log} act={act} />
       <History log={log} />
     </Page>
   );

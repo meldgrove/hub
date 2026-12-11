@@ -12,6 +12,8 @@ import { sourceStateSchema } from "./overview";
 
 export const TITLE_MAX = 200;
 export const NOTES_MAX = 50_000;
+/** About three hours of talk; the API takes at most 512 KiB a request. */
+export const TRANSCRIPT_MAX = 200_000;
 export const DECISION_MAX = 1_000;
 export const TASK_TITLE_MAX = 200;
 export const ATTENDEES_MAX = 100;
@@ -129,6 +131,7 @@ export type MeetingDraft = z.infer<typeof meetingDraftSchema>;
 export const LOG_ACTIONS = [
   "log.created",
   "log.changed",
+  "transcript.changed",
   "decision.added",
   "decision.removed",
   "task.added",
@@ -139,7 +142,7 @@ export const LOG_ACTIONS = [
 ] as const;
 export type LogAction = (typeof LOG_ACTIONS)[number];
 
-/** A change of a log. `before` and `after` keep the texts (notes, a decision, a task). */
+/** A change of a log. `before` and `after` keep the texts (notes, the transcript, a decision, a task). */
 export const logEventSchema = z.object({
   at: z.string(),
   actor: personRefSchema.nullable(),
@@ -156,6 +159,10 @@ export const meetingLogSchema = z.object({
   startsAt: z.string(),
   endsAt: z.string(),
   notes: z.string(),
+  /** The meeting's transcript, plain text, as pasted; empty when there is none. */
+  transcript: z.string(),
+  /** Send it back with a change of the transcript (null: there was none yet). */
+  transcriptUpdatedAt: z.string().nullable(),
   fromCalendar: z.boolean(),
   attendees: z.array(attendeeSchema),
   decisions: z.array(meetingDecisionSchema),
@@ -164,7 +171,7 @@ export const meetingLogSchema = z.object({
   drafts: z.array(meetingDraftSchema),
   writtenBy: personRefSchema.nullable(),
   createdAt: z.string(),
-  /** Send it back with a change: a change made meanwhile is refused instead of overwritten. */
+  /** Send it back with a change of the title or notes: a change made meanwhile is refused instead of overwritten. */
   updatedAt: z.string(),
   canEdit: z.boolean(),
   canDelete: z.boolean(),
@@ -207,6 +214,14 @@ export const logChangeSchema = z.object({
   updatedAt: z.string(),
 });
 export type LogChange = z.infer<typeof logChangeSchema>;
+
+/** The transcript, plain text. Empty removes it. */
+export const transcriptChangeSchema = z.object({
+  transcript: z.string().trim().max(TRANSCRIPT_MAX),
+  /** The `transcriptUpdatedAt` the change is based on. */
+  updatedAt: z.string().nullable(),
+});
+export type TranscriptChange = z.infer<typeof transcriptChangeSchema>;
 
 export const decisionInputSchema = z.object({ text: requiredText(DECISION_MAX) });
 export type DecisionInput = z.infer<typeof decisionInputSchema>;

@@ -5,6 +5,7 @@ import type {
   LogChange,
   ManualLog,
   MeetingTaskInput,
+  TranscriptChange,
 } from "@hub/shared/api/meetings";
 import { moduleActive } from "../../core/modules";
 import type { DbOrTx } from "../../db/client";
@@ -190,6 +191,38 @@ export async function changeLog(
   });
 }
 
+/**
+ * Replaces the transcript. `updatedAt` must be the transcript's own (null
+ * when there was none): a transcript someone saved meanwhile is not overwritten.
+ */
+export async function changeTranscript(
+  db: DbOrTx,
+  who: Writer,
+  id: string,
+  change: TranscriptChange,
+): Promise<{ changed: boolean }> {
+  return db.transaction(async (tx) => {
+    const log = await editableLog(tx, who, id);
+    const base = change.updatedAt === null ? null : new Date(change.updatedAt).toISOString();
+    if ((log.transcriptUpdatedAt?.toISOString() ?? null) !== base) {
+      throw conflict(
+        "Someone changed the transcript meanwhile. Copy your text, then reload the page.",
+        "changed",
+      );
+    }
+    if (log.transcript === change.transcript) return { changed: false };
+    await tx
+      .update(meetings)
+      .set({ transcript: change.transcript, transcriptUpdatedAt: sql`now()` })
+      .where(eq(meetings.id, id));
+    await record(tx, who, id, "transcript.changed", {
+      before: log.transcript || null,
+      after: change.transcript || null,
+    });
+    return { changed: true };
+  });
+}
+
 export async function addDecision(db: DbOrTx, who: Writer, id: string, input: DecisionInput) {
   return db.transaction(async (tx) => {
     await editableLog(tx, who, id);
@@ -333,7 +366,7 @@ export async function skipMeeting(db: DbOrTx, personId: string, calendarKey: str
       .for("update");
     if (log) {
       const written = await tx.execute<{ written: boolean }>(sql`
-        select (m.notes <> ''
+        select (m.notes <> '' or m.transcript <> ''
           or exists (select 1 from ${meetingDecisions} d where d.meeting_id = m.id)
           or exists (select 1 from ${meetingTasks} t where t.meeting_id = m.id)) as written
         from ${meetings} m where m.id = ${log.id}`);

@@ -43,6 +43,7 @@ async function knownMeetings(db: DbOrTx, keys: string[]) {
         id: meetings.id,
         key: meetings.calendarKey,
         notes: meetings.notes,
+        transcript: sql<boolean>`${meetings.transcript} <> ''`,
         decisions: count(meetingDecisions),
         tasks: count(meetingTasks),
         drafts: count(meetingDrafts),
