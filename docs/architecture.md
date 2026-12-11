@@ -462,8 +462,12 @@ for one repository with read access to its contents, kept until shortly
 before it ends; then the default branch's head, its tree and the blobs.
 `import.ts` turns the tree into pages with pure functions (which files,
 page paths, the filters, frontmatter, links) and names the files it still
-has to download; images of the pages point at the Hub (with their `#part`,
-such as an SVG fragment), and each file's state notes the images its page
+has to download: only those whose blob changed since the last sync, and none
+for the same commit. `IMPORT_VERSION` there names what the import makes of
+a file; raise it when that changes, and each space reads all its files once
+more at its next sync (`lastImport`). Images of the pages point at the Hub
+(with their `#part`, such as an SVG fragment), and each file's state notes
+the images its page
 shows and their blobs from the tree. `images.ts` serves them
 (`GET /api/v1/handbook/spaces/<space>/git/raw/<path>`): only an image that
 a page the person sees shows, read from GitHub at the synced commit, with

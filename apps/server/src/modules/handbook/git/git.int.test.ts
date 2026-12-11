@@ -19,7 +19,7 @@ import { handbookKnowledge } from "../knowledge";
 import { gitSources, pageLinks, pageRevisions, pages, spaces } from "../schema";
 import { resetGitHubForTests } from "./github";
 import { signatureOf } from "./hooks";
-import type { TreeEntry } from "./import";
+import { IMPORT_VERSION, type TreeEntry } from "./import";
 import { syncGitSpaces } from "./sync";
 
 vi.mock("../../../auth/resolve", () => import("../../../test/resolve-mock"));
@@ -622,27 +622,39 @@ describe("spaces from GitHub", () => {
     expect(await syncGitSpaces()).toEqual({});
   });
 
-  it("reads a file skipped before reasons had codes once more, even for the same commit", async () => {
+  it("reads every file again after a change of the import, also for the same commit", async () => {
     github.push({ ...FIRST, "docs/broken.md": "---\ntitle: [unclosed\n---\n\nText.\n" });
     const { space, owner } = await createGitSpace();
     await syncGitSpaces();
     const synced = await sourceOf(space.id);
+    expect(synced.importVersion).toBe(IMPORT_VERSION);
     expect(synced.skipped).toEqual([
       expect.objectContaining({ file: "docs/broken.md", code: "frontmatter_invalid" }),
     ]);
+    const revisions = async () =>
+      (await getDb().select({ revision: pages.revision }).from(pages).where(eq(pages.spaceId, space.id)))
+        .map((page) => page.revision)
+        .sort();
+    const before = await revisions();
 
-    // As an older version stored it: the reason in English only.
+    // As an older import stored it: the reason in English only.
     const legacy = synced.skipped.map(({ file, reason }) => ({ file, reason }));
-    await getDb().update(gitSources).set({ skipped: legacy }).where(eq(gitSources.spaceId, space.id));
+    await getDb()
+      .update(gitSources)
+      .set({ skipped: legacy, importVersion: IMPORT_VERSION - 1 })
+      .where(eq(gitSources.spaceId, space.id));
     await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id });
     github.downloads = [];
     expect(await syncGitSpaces()).toEqual({ synced: 1 });
-    expect(github.downloads).toEqual(["docs/broken.md"]);
+    expect(github.downloads.sort()).toEqual(Object.keys(synced.files).sort());
     const after = await sourceOf(space.id);
+    expect(after.importVersion).toBe(IMPORT_VERSION);
     expect(after.skipped).toEqual(synced.skipped);
     expect(after.files).toEqual(synced.files);
+    // The same Markdown: no page got a new revision.
+    expect(await revisions()).toEqual(before);
 
-    // Every reason has its code now: the same commit is left alone again.
+    // The current import synced this commit: it is left alone again.
     await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id });
     expect(await syncGitSpaces()).toEqual({ unchanged: 1 });
   });

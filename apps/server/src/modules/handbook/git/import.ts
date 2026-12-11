@@ -409,6 +409,33 @@ export function rewriteLinks(
   return { body: result, targets: [...targets].sort(), images: [...served].sort() };
 }
 
+/**
+ * The version of the import: what a file becomes as a page (its Markdown,
+ * links, images, why it is skipped). Raise it with every such change: the
+ * next sync of each space reads all its files again, also for the same
+ * commit, without a migration that asks for it.
+ */
+export const IMPORT_VERSION = 1;
+
+/**
+ * What a sync starts from. A space the current import synced: its file
+ * states, and nothing to do for the same commit (`upToDate`). A space an
+ * older import synced (or none yet): no file states, so every file is read
+ * again.
+ */
+export function lastImport(
+  source: {
+    commit: string | null;
+    importVersion: number;
+    files: Record<string, GitFileState>;
+    skipped: GitSkipped[];
+  },
+  commit: string,
+): { upToDate: boolean; previous: Record<string, GitFileState>; previousSkipped: GitSkipped[] } {
+  if (source.importVersion !== IMPORT_VERSION) return { upToDate: false, previous: {}, previousSkipped: [] };
+  return { upToDate: source.commit === commit, previous: source.files, previousSkipped: source.skipped };
+}
+
 export type ImportInput = {
   space: string;
   /** Where people open the repository (https://github.com). */
@@ -490,11 +517,9 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
         }
       : {};
   const previousFolders = withAncestors(Object.keys(input.previous).map((path) => posix.dirname(path)));
-  // Files skipped before reasons had codes are read again, so their reason gets one.
-  const uncoded = new Set(input.previousSkipped.flatMap((item) => (item.code ? [] : [item.file])));
   const changed = files.filter(
     (entry) =>
-      (entry.sha !== input.previous[entry.path]?.sha || uncoded.has(entry.path)) &&
+      entry.sha !== input.previous[entry.path]?.sha &&
       !input.contents.has(entry.path) &&
       (entry.size ?? 0) <= MAX_PAGE_CHARACTERS,
   );

@@ -18,7 +18,7 @@ import { gitSources, pages, spaces } from "../schema";
 import type { GitSourceRow } from "./source";
 import { schemaOf, type SpaceRow } from "../spaces/access";
 import { GitHubError, githubClient, type GitHubClient, type Head } from "./github";
-import { planImport, type ImportPlan, type TreeEntry } from "./import";
+import { IMPORT_VERSION, lastImport, planImport, type ImportPlan, type TreeEntry } from "./import";
 
 /*
  * Keeps spaces from GitHub in step with their repositories (docs/handbook.md,
@@ -217,6 +217,7 @@ async function applyPlan(
         branch: head.branch,
         files: plan.files,
         skipped: plan.skipped,
+        importVersion: IMPORT_VERSION,
         syncedAt: sql`now()`,
         checkedAt: sql`now()`,
         error: null,
@@ -257,8 +258,8 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
   try {
     const github = githubClient();
     const head = await github.head(source.repository);
-    // A reason stored without its code (before 0019) needs one more read of its file.
-    if (head.commit === source.commit && source.skipped.every((item) => item.code)) {
+    const last = lastImport(source, head.commit);
+    if (last.upToDate) {
       await db
         .update(gitSources)
         .set({
@@ -290,8 +291,8 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
         include: source.include,
         exclude: source.exclude,
         tree,
-        previous: source.files,
-        previousSkipped: source.skipped,
+        previous: last.previous,
+        previousSkipped: last.previousSkipped,
         livePaths: new Set(live.map((page) => page.path)),
         contents,
         schema: schemaOf(space),
