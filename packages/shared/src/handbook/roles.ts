@@ -36,8 +36,8 @@ export const SPACE_SOURCES = ["pages", "git"] as const;
 export const spaceSourceSchema = z.enum(SPACE_SOURCES);
 export type SpaceSource = z.infer<typeof spaceSourceSchema>;
 
-/** How the author of a change set worked: in the web app or through an AI app. */
-export const CHANNELS = ["web", "mcp"] as const;
+/** How the author of a change set worked: in the web app, through an AI app, or with a command on the server. */
+export const CHANNELS = ["web", "mcp", "cli"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export type Abilities = {

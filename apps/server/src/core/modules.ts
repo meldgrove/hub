@@ -24,6 +24,21 @@ export type Job = {
   run: (signal: AbortSignal) => Promise<unknown>;
 };
 
+/**
+ * A command for operators, run in the server's container
+ * (`node apps/server/dist/cli.mjs <module> <name> …`, docs/architecture.md,
+ * Commands). It acts as the person it names, with the same rules as the
+ * web app.
+ */
+export type Command = {
+  name: string;
+  /** The arguments, for the help: `<file> --space <space>`. */
+  usage: string;
+  summary: string;
+  /** `print` writes a line of the command's output. Errors end the command. */
+  run: (args: string[], print: (line: string) => void) => Promise<void>;
+};
+
 type Parts = {
   /** Routes under /api/v1. Each module owns the first path segments of its routes. */
   api?: Hono<AppEnv>;
@@ -44,6 +59,8 @@ type Parts = {
   knowledge?: KnowledgeSource;
   /** Tools for AI apps (MCP), offered while the module is active. */
   mcp?: ModuleTools;
+  /** Commands for operators; refused while the module is off. */
+  commands?: Command[];
 };
 
 /**

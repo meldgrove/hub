@@ -24,6 +24,14 @@ One Docker image, one Node.js entry point (`apps/server/src/main.ts`);
 `node --import dist/instrument.mjs` starts Sentry before the app loads, so
 HTTP, Hono, database and outgoing calls can be traced.
 
+**Commands** for operators run in the same image with the server's
+settings, as a separate entry point (`apps/server/src/cli.ts`, built to
+`dist/cli.mjs`): `node apps/server/dist/cli.mjs <module> <command>`, e.g.
+`docker compose exec web node apps/server/dist/cli.mjs handbook
+import-notion …`. Without arguments it lists them. Each acts as the person
+its `--as` names, with that person's rights; a module that is off refuses
+its commands.
+
 ## Modules
 
 The Hub is a modular monolith: one app, one database, one deploy, divided
@@ -47,9 +55,10 @@ Each module lives in one folder on each side and declares what it adds:
   with its API routes (`api`), routes for other apps (`hooks`, at
   `/api/v1/hooks/<id>`: server to server, outside the same-origin API, each
   checking its caller itself, such as a signature), scheduled jobs (`jobs`),
-  documents for search (`knowledge`) and tools for AI apps (`mcp`); its
+  documents for search (`knowledge`), tools for AI apps (`mcp`) and
+  commands for operators (`commands`, [Processes](#processes)); its
   tables are in `schema.ts` next to it. `modules/index.ts` lists every
-  module; only `http/app.ts` and the worker read that list.
+  module; only `http/app.ts`, the worker and `cli.ts` read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
   its pages (`routes`, or `rootRoutes` outside the frame), sidebar entries (`nav`, `admin`), overview cards
   (`overview`), cards on My settings (`settings`) and sections on My tasks
@@ -391,6 +400,16 @@ codes and the sync's own, listed as `GIT_SYNC_ERROR_CODES` in the shared
 contract), what it names (repository, GitHub's status) and the text in
 English; the web app says the code in the person's language, and any other
 code as a failed sync.
+
+`notion/` moves a Notion export into a space
+([Handbook](handbook.md#moving-pages-in-from-notion)), through the
+commands of `commands.ts`. `convert.ts` turns the export's files into page
+files with pure functions (the tree of pages and databases, paths, titles,
+links, callouts, databases as tables); `import.ts` reads the zip (fflate,
+at most 1 GB unpacked), stores the linked images and attachments as
+uploads (`files.ts`), and writes the pages into one change set through
+`changes/service.ts`, as the person named (channel `cli`, client "Notion
+import"), then asks for review. Nothing is live before an editor merges it.
 
 ## Back-channel logout
 
