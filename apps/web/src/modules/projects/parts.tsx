@@ -64,12 +64,13 @@ export function ProjectLink(props: { number: number; name: string; className?: s
 }
 
 /** T-12 Title, as a link to the task. */
-export function TaskLink(props: { number: number; title: string; className?: string }) {
+export function TaskLink(props: { number: number; title: string; className?: string; draggable?: boolean }) {
   const ref = formatTaskRef(props.number);
   return (
     <Link
       to="/projects/tasks/$ref"
       params={{ ref }}
+      draggable={props.draggable}
       className={props.className ?? "font-medium underline-offset-4 hover:underline"}
     >
       <span className="text-muted-foreground font-mono text-xs">{ref}</span> {props.title}
@@ -77,12 +78,34 @@ export function TaskLink(props: { number: number; title: string; className?: str
   );
 }
 
-/** A task in a list: title, status, priority, assignee, due date and comments. */
-export function TaskRow(props: { task: TaskSummary; showProject?: boolean; today: string }) {
+/** A task's project (optional), assignee, due date (red when overdue) and comments. */
+export function TaskMeta(props: { task: TaskSummary; showProject?: boolean; today: string }) {
   const t = useT(messages);
   const format = useFormatter();
   const { task } = props;
   const overdue = task.dueDate !== null && task.status !== "done" && task.dueDate < props.today;
+  return (
+    <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
+      {props.showProject ? <span>{task.project.name}</span> : null}
+      <span>{task.assignee?.name ?? t("nobody")}</span>
+      {task.dueDate ? (
+        <span className={overdue ? "text-destructive font-medium" : undefined}>
+          {t(overdue ? "overdue" : "due", { date: format.date(task.dueDate) })}
+        </span>
+      ) : null}
+      {task.comments > 0 ? (
+        <span className="inline-flex items-center gap-1" title={t("commentsCount", { count: task.comments })}>
+          <MessageSquare className="size-3" aria-hidden />
+          {task.comments}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** A task in a list: title, status, priority, assignee, due date and comments. */
+export function TaskRow(props: { task: TaskSummary; showProject?: boolean; today: string }) {
+  const { task } = props;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
       <div className="grid min-w-0 gap-0.5">
@@ -91,24 +114,7 @@ export function TaskRow(props: { task: TaskSummary; showProject?: boolean; today
           title={task.title}
           className="truncate text-sm font-medium hover:underline"
         />
-        <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
-          {props.showProject ? <span>{task.project.name}</span> : null}
-          <span>{task.assignee?.name ?? t("nobody")}</span>
-          {task.dueDate ? (
-            <span className={overdue ? "text-destructive font-medium" : undefined}>
-              {t(overdue ? "overdue" : "due", { date: format.date(task.dueDate) })}
-            </span>
-          ) : null}
-          {task.comments > 0 ? (
-            <span
-              className="inline-flex items-center gap-1"
-              title={t("commentsCount", { count: task.comments })}
-            >
-              <MessageSquare className="size-3" aria-hidden />
-              {task.comments}
-            </span>
-          ) : null}
-        </div>
+        <TaskMeta task={task} showProject={props.showProject} today={props.today} />
       </div>
       <div className="flex items-center gap-2">
         <PriorityBadge priority={task.priority} />

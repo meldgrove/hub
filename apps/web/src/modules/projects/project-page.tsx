@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bot, ListTodo, Pencil, Plus } from "lucide-react";
+import { Bot, Kanban, List, ListTodo, Pencil, Plus } from "lucide-react";
 import {
   formatProjectRef,
   TASK_FILTERS,
@@ -14,9 +14,11 @@ import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select"
 import { Page, PageHeader } from "@/ui/components/page";
 import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/components/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useProject, useProjectHistory, useProjectOptions, useProjectTasks } from "./api";
+import { TaskBoard } from "./board";
 import { messages } from "./messages";
 import { HistoryList, ProjectStatusBadge, TaskRow, today } from "./parts";
 import { TaskDialog } from "./task-dialog";
@@ -91,31 +93,55 @@ function Instructions({ project }: { project: ProjectDetail }) {
   );
 }
 
-function Tasks({ project }: { project: ProjectDetail }) {
+/** How the project page shows its tasks: a list with filters, or a board with a column per status. */
+export type TaskView = "list" | "board";
+
+function Tasks(props: { project: ProjectDetail; view: TaskView; onView: (view: TaskView) => void }) {
+  const { project, view } = props;
   const t = useT(messages);
   const ref = formatProjectRef(project.number);
   const [query, setQuery] = useState<TaskListQuery>({ status: "open" });
-  const tasks = useProjectTasks(ref, query);
+  const tasks = useProjectTasks(ref, query, view === "list");
   const people = useProjectOptions().data?.people ?? [];
   const day = today();
   return (
     <div className="grid gap-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
-          <NativeSelect
-            aria-label={t("status")}
-            value={query.status ?? ""}
-            onChange={(event) =>
-              setQuery({ ...query, status: (event.target.value || undefined) as TaskFilter | undefined })
-            }
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label={t("view")}
+            value={view}
+            onValueChange={(value) => {
+              if (value === "list" || value === "board") props.onView(value);
+            }}
           >
-            <NativeSelectOption value="">{t("filter_all")}</NativeSelectOption>
-            {TASK_FILTERS.map((value) => (
-              <NativeSelectOption key={value} value={value}>
-                {t(`filter_${value}`)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            <ToggleGroupItem value="list" className="px-3">
+              <List />
+              {t("viewList")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="board" className="px-3">
+              <Kanban />
+              {t("viewBoard")}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {view === "list" ? (
+            <NativeSelect
+              aria-label={t("status")}
+              value={query.status ?? ""}
+              onChange={(event) =>
+                setQuery({ ...query, status: (event.target.value || undefined) as TaskFilter | undefined })
+              }
+            >
+              <NativeSelectOption value="">{t("filter_all")}</NativeSelectOption>
+              {TASK_FILTERS.map((value) => (
+                <NativeSelectOption key={value} value={value}>
+                  {t(`filter_${value}`)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          ) : null}
           <NativeSelect
             aria-label={t("assignee")}
             value={query.assignee ?? ""}
@@ -142,7 +168,9 @@ function Tasks({ project }: { project: ProjectDetail }) {
           />
         ) : null}
       </div>
-      {tasks.isPending ? (
+      {view === "board" ? (
+        <TaskBoard project={project} assignee={query.assignee} />
+      ) : tasks.isPending ? (
         <LoadingState />
       ) : tasks.isError ? (
         <ErrorState error={tasks.error} onRetry={() => void tasks.refetch()} />
@@ -180,8 +208,13 @@ function ProjectHistory({ project, open }: { project: ProjectDetail; open: boole
   );
 }
 
-/** One project: goal, details, instructions for AI, tasks and the history of changes. */
-export function ProjectPage({ projectRef }: { projectRef: string }) {
+/** One project: goal, details, instructions for AI, tasks (list or board) and the history of changes. */
+export function ProjectPage(props: {
+  projectRef: string;
+  view?: TaskView;
+  onView?: (view: TaskView) => void;
+}) {
+  const { projectRef } = props;
   const t = useT(messages);
   const project = useProject(projectRef);
   const [tab, setTab] = useState("tasks");
@@ -231,7 +264,7 @@ export function ProjectPage({ projectRef }: { projectRef: string }) {
           <TabsTrigger value="history">{t("history")}</TabsTrigger>
         </TabsList>
         <TabsContent value="tasks" className="pt-3">
-          <Tasks project={data} />
+          <Tasks project={data} view={props.view ?? "list"} onView={props.onView ?? (() => undefined)} />
         </TabsContent>
         <TabsContent value="history" className="pt-3">
           <ProjectHistory project={data} open={tab === "history"} />

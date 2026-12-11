@@ -105,13 +105,18 @@ MCP server, offered while it is active (Projects: `create_task` and more).
 ### Projects
 
 **Project**: work with a goal, an owner, members and tasks, shown as
-`P-<number>`. Every member sees every project. _Avoid_: initiative, board.
+`P-<number>`. Every member sees every project. _Avoid_: initiative, board
+(that is a view of its tasks).
 
 **Task**: one piece of work in a project, shown as `T-<number>`, with a
 status (to do, in progress, blocked, done), an assignee and a due date. A
 Logbook "task" on My tasks is something a proposal asks of a person; a
 project task is work. **Archived**: taken out of its project, never
 deleted. _Avoid_: ticket, issue, to-do.
+
+**Board**: a project's tasks in a column per status; moving a card changes
+the task's status. A view of the tasks, like the list. _Avoid_: kanban (in
+texts for people), lane.
 
 **Instructions for AI**: what an AI app reads first when it works on a
 project. _Avoid_: prompt, system prompt.

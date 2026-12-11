@@ -39,11 +39,12 @@ export function useProject(ref: string) {
   });
 }
 
-export function useProjectTasks(ref: string, query: TaskListQuery) {
+export function useProjectTasks(ref: string, query: TaskListQuery, enabled = true) {
   return useQuery({
     queryKey: projectKeys.tasks(ref, query),
     queryFn: ({ signal }) => api.get<TaskList>(`/projects/${path(ref)}/tasks`, { ...query }, signal),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

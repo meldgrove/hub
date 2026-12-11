@@ -1,4 +1,5 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { moduleRoute, requireRole } from "@/routes/app";
 import { EditProjectPage, NewProjectPage } from "./project-form";
 import { ProjectPage } from "./project-page";
@@ -36,9 +37,22 @@ const projectRoute = createRoute({
   getParentRoute: () => projectsRoute,
   path: "/projects/$ref",
   beforeLoad: requireRole("member"),
+  // The board is ?view=board; anything else is the list.
+  validateSearch: z.object({ view: z.enum(["board"]).optional().catch(undefined) }),
   component: function ProjectRoute() {
     const { ref } = projectRoute.useParams();
-    return <ProjectPage key={ref} projectRef={ref} />;
+    const { view } = projectRoute.useSearch();
+    const navigate = projectRoute.useNavigate();
+    return (
+      <ProjectPage
+        key={ref}
+        projectRef={ref}
+        view={view ?? "list"}
+        onView={(next) =>
+          void navigate({ search: { view: next === "board" ? "board" : undefined }, replace: true })
+        }
+      />
+    );
   },
 });
 
