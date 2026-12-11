@@ -22,7 +22,8 @@ decisions.
   embedding model of your choice.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in), so the AI can search and read it for them; they can
-  disconnect it at any time.
+  disconnect it at any time. Bots such as Crew search with service tokens
+  that admins create.
 - **Modules**: admins turn off what their organisation does not use
   (connected accounts, morning brief, Logbook); the data stays.
 - English and German, per person, with their own time zone. Light and dark,
@@ -60,8 +61,9 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   the Hub reads, how to set them up.
 - [Morning brief](docs/morning-brief.md): what the AI model sees, how to
   set one up.
-- [AI apps](docs/agents.md): connecting Claude, Le Chat and ChatGPT, what
-  they may do, how the sign-in works.
+- [AI apps and bots](docs/agents.md): connecting Claude, Le Chat and
+  ChatGPT, what they may do, how the sign-in works; the knowledge API for
+  bots.
 - [Logbook](docs/logbook.md): entry types, the consent process, roles and
   deadlines.
 - [Architecture](docs/architecture.md): how it works inside.

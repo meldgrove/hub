@@ -198,6 +198,14 @@ async function byMeaning(
 
 export const documentIdOf = (row: Pick<Row, "source" | "key">) => `${row.source}:${row.key}`;
 
+/** A snippet without the marks around the words that matched. */
+export const withoutHighlights = (text: string) =>
+  text.replaceAll(HIGHLIGHT_START, "").replaceAll(HIGHLIGHT_END, "");
+
+/** A document's whole text: its summary, then its body. */
+export const documentText = (document: Pick<KnowledgeDocument, "summary" | "body">) =>
+  [document.summary, document.body].filter((part) => part.trim()).join("\n\n");
+
 function hitOf(row: Row, snippet: string | null): SearchHit {
   return {
     id: documentIdOf(row),
@@ -212,17 +220,20 @@ function hitOf(row: Row, snippet: string | null): SearchHit {
   };
 }
 
+/** A hit, and for one found by meaning the whole passage that matched (its snippet is cut short). */
+export type FoundHit = { hit: SearchHit; passage: string | null };
+
 /**
  * Search by words and, with QDRANT_URL, by meaning, fused into one list
  * (`fuse`): an exact reference (`LB-12`) and documents with every word
  * first. A document found by meaning shows its passage.
  */
-export async function searchKnowledge(
+export async function findKnowledge(
   db: DbOrTx,
   query: string,
   limit: number,
   signal: AbortSignal,
-): Promise<SearchResults> {
+): Promise<{ items: FoundHit[]; semantic: boolean }> {
   const hidden = await hiddenSources(db);
   const semantic = config().semantic !== null && !(await asksForExactly(db, query));
   const [words, meaning] = await Promise.all([
@@ -236,8 +247,46 @@ export async function searchKnowledge(
     (found) => found.row.id,
     (found) => found.precise,
     limit,
-  ).map(({ row, snippet }) => hitOf(row, passages.get(row.id) ?? snippet));
+  ).map(({ row, snippet }) => {
+    const passage = passages.get(row.id) ?? null;
+    return { hit: hitOf(row, passage ?? snippet), passage };
+  });
   return { items, semantic };
+}
+
+/** `findKnowledge` as the search page and AI apps get it. */
+export async function searchKnowledge(
+  db: DbOrTx,
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<SearchResults> {
+  const found = await findKnowledge(db, query, limit, signal);
+  return { items: found.items.map((item) => item.hit), semantic: found.semantic };
+}
+
+/**
+ * Where the bodies of some documents (IDs `<source>:<key>`) have the words
+ * of a query: up to three fragments each, marked like snippets. For excerpts
+ * of long documents (`excerptFor`), whose snippet may come from the summary
+ * while the answer is deep in the text. Documents without the words in
+ * their body are missing.
+ */
+export async function bodyMatches(db: DbOrTx, query: string, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const words = await searchWords(db, query);
+  const any =
+    words.length > 0 ? sql`(${sql.join(words.map(wordQuery), sql` || `)})` : sql`(${tsQuery(query)})`;
+  const options = `StartSel=${HIGHLIGHT_START}, StopSel=${HIGHLIGHT_END}, MaxWords=35, MinWords=12, ShortWord=2, MaxFragments=3, FragmentDelimiter=" … "`;
+  const id = sql<string>`${knowledgeDocuments.source} || ':' || ${knowledgeDocuments.key}`;
+  const rows = await db
+    .select({
+      id,
+      text: sql<string>`ts_headline(${LANGUAGES[0]}::regconfig, ${knowledgeDocuments.body}, ${any}, ${options})`,
+    })
+    .from(knowledgeDocuments)
+    .where(and(inArray(id, ids), sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`));
+  return new Map(rows.map((row) => [row.id, row.text]));
 }
 
 /** A document by its ID (`<source>:<key>`); null when the index has none or its module is off. */

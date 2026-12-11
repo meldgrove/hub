@@ -77,6 +77,13 @@ install.
 **Access token**: what an AI app sends with each request (`hub_at_…`); it
 acts as its person, with the role they have now. _Avoid_: API key.
 
+**Bot**: a program of the organisation that uses the Hub without a person,
+such as Crew. _Avoid_: AI app (that is a person's), agent.
+
+**Service token**: what a bot sends with each request (`hub_svc_…`); an
+admin creates it, it acts for no one and reads what every member may read.
+_Avoid_: API key, admin token.
+
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With

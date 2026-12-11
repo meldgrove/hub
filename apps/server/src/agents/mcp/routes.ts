@@ -5,7 +5,7 @@ import { config } from "../../config";
 import { getDb } from "../../db/client";
 import type { AppEnv } from "../../http/env";
 import { AppError } from "../../http/errors";
-import { resolveBearer } from "../credentials";
+import { bearerToken, resolveBearer } from "../credentials";
 import { publicCors } from "../oauth/routes";
 import type { AgentPrincipal } from "../principal";
 import { createMcpServer } from "./server";
@@ -31,12 +31,6 @@ function rpcError(
   headers: Record<string, string>,
 ) {
   return c.json({ jsonrpc: "2.0", error, id: null }, status, headers);
-}
-
-/** The token of `Authorization: Bearer <token>`, or null. */
-export function bearerToken(headers: Headers): string | null {
-  const match = /^Bearer\s+(\S+)\s*$/i.exec(headers.get("authorization") ?? "");
-  return match ? match[1]! : null;
 }
 
 export function mcpRoutes() {

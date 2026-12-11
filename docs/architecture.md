@@ -31,8 +31,8 @@ into modules with clear walls between them.
 - **Core** (always on): `meta` (the app's sign-in settings, the signed-in
   person, the module switches), `people` (people, teams, the directory and
   the audit log), `ai` (the installation's AI model), `search` (the shared
-  index, [Search](#search)), `agents` (the consent screen and connected AI
-  apps, [AI apps](#ai-apps)), and on the web `overview`, `profile` (My
+  index, [Search](#search)), `agents` (the consent screen, connected AI
+  apps and service tokens, [AI apps](#ai-apps)), and on the web `overview`, `profile` (My
   settings) and `admin`.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
@@ -118,8 +118,8 @@ PostgreSQL holds everything. The core tables are in
   documents whose vectors Qdrant still has.
 - `oauth_clients`, `oauth_grants`, `oauth_requests`, `credentials`: AI apps
   ([AI apps](#ai-apps)). The apps that registered, each person's consent
-  for an app, sign-ins in progress, and the apps' access and refresh tokens
-  (SHA-256 hashes only).
+  for an app, sign-ins in progress, the apps' access and refresh tokens, and
+  the service tokens of bots (SHA-256 hashes only).
 
 ## Sign-in, roles and teams
 
@@ -238,8 +238,16 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   `WWW-Authenticate: Bearer resource_metadata=…`, which starts the app's
   sign-in. Read-only tools on the shared index and the people list:
   `search` and `fetch` (the shape ChatGPT expects), `find_people`.
-- **Cleanup**: the worker removes expired sign-ins and tokens, and apps
-  nobody connected within three days, every hour.
+- **Knowledge API for bots** (`agents/knowledge-api.ts`,
+  `POST /api/v1/knowledge/search`): admins create service tokens
+  (`hub_svc_…`, `agents/service-tokens.ts`, Administration → Service tokens)
+  that act for no one and read what every member may read. Mounted before
+  the same-origin API (bearer tokens only, server to server). Each result
+  carries the text a bot answers from: the whole document, or its start and
+  the parts that matched (`knowledge/excerpt.ts`, ported from Connector).
+- **Cleanup**: the worker removes expired sign-ins and tokens of AI apps,
+  and apps nobody connected within three days, every hour. Service tokens
+  stay until an admin revokes them.
 
 ## Back-channel logout
 

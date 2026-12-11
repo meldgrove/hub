@@ -31,7 +31,10 @@ describe("navigationFor", () => {
   it("orders the entries of every module, and shows Administration to admins only", () => {
     expect(labels(navigationFor(MODULES, "admin", "en"))).toEqual([
       ["Hub", ["Overview", "Logbook", "People"]],
-      ["Administration", ["Access", "AI model", "Modules", "Logbook settings", "Audit log"]],
+      [
+        "Administration",
+        ["Access", "AI model", "Modules", "Service tokens", "Logbook settings", "Audit log"],
+      ],
     ]);
     expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
       ["Hub", ["Übersicht", "Logbuch", "Personen"]],
@@ -42,7 +45,7 @@ describe("navigationFor", () => {
     const active = MODULES.filter((module) => module.id !== "logbook");
     expect(labels(navigationFor(active, "admin", "en"))).toEqual([
       ["Hub", ["Overview", "People"]],
-      ["Administration", ["Access", "AI model", "Modules", "Audit log"]],
+      ["Administration", ["Access", "AI model", "Modules", "Service tokens", "Audit log"]],
     ]);
   });
 

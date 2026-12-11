@@ -43,3 +43,77 @@ export const connectedAppListSchema = z.object({
   mcpUrl: z.string(),
 });
 export type ConnectedAppList = z.infer<typeof connectedAppListSchema>;
+
+/*
+ * Service tokens: admins create them for bots such as Crew, which search the
+ * Hub's knowledge with them (`POST /api/v1/knowledge/search`).
+ */
+
+/** A service token, without its secret. */
+export const serviceTokenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** The first characters, to recognize it, e.g. `hub_svc_Ab3d…`. */
+  prefix: z.string(),
+  /** The admin who created it; null when that person is gone. */
+  createdBy: z.string().nullable(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  /** When it stops working; null: never. */
+  expiresAt: z.string().nullable(),
+});
+export type ServiceToken = z.infer<typeof serviceTokenSchema>;
+
+export const serviceTokenListSchema = z.object({
+  items: z.array(serviceTokenSchema),
+  /** Where bots search, e.g. https://hub.example.org/api/v1/knowledge/search */
+  searchUrl: z.string(),
+});
+export type ServiceTokenList = z.infer<typeof serviceTokenListSchema>;
+
+/** Days a new service token can work, at most (10 years). */
+export const MAX_TOKEN_DAYS = 3650;
+
+export const serviceTokenCreateSchema = z.object({
+  name: z.string().trim().min(1, "Add a name, e.g. the bot that uses it").max(80),
+  /** Days until it stops working; null: never. */
+  expiresInDays: z.number().int().min(1).max(MAX_TOKEN_DAYS).nullable().default(90),
+});
+export type ServiceTokenCreate = z.input<typeof serviceTokenCreateSchema>;
+
+/** A new service token. `secret` is shown once and never stored. */
+export const serviceTokenCreatedSchema = serviceTokenSchema.extend({ secret: z.string() });
+export type ServiceTokenCreated = z.infer<typeof serviceTokenCreatedSchema>;
+
+/*
+ * The knowledge API for bots (`Authorization: Bearer hub_svc_…`). The shape
+ * is Connector's, so bots that used Connector only change the address and
+ * the token.
+ */
+
+/** Longest text of a result, in characters. */
+export const MAX_KNOWLEDGE_TEXT = 4000;
+
+export const knowledgeSearchSchema = z.object({
+  query: z.string().trim().min(1).max(500),
+  limit: z.coerce.number().int().min(1).max(20).default(6),
+});
+export type KnowledgeSearch = z.input<typeof knowledgeSearchSchema>;
+
+export const knowledgeResultSchema = z.object({
+  /** The document's ID, e.g. `logbook:<entry id>`. */
+  id: z.string(),
+  title: z.string(),
+  /** The document in the Hub, for people to open. */
+  url: z.string(),
+  /** What the bot answers from: the whole text, or its start and the parts that matched (at most MAX_KNOWLEDGE_TEXT). */
+  text: z.string(),
+  /** Reference, kind and status, e.g. `LB-12 · decision · accepted`. */
+  section: z.string().nullable(),
+  source: z.string(),
+  date: z.string().nullable(),
+});
+export type KnowledgeResult = z.infer<typeof knowledgeResultSchema>;
+
+export const knowledgeResponseSchema = z.object({ results: z.array(knowledgeResultSchema) });
+export type KnowledgeResponse = z.infer<typeof knowledgeResponseSchema>;

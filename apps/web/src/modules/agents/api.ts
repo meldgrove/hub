@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ConnectedAppList, OauthDecisionResult, OauthRequest } from "@hub/shared/api/agents";
+import type {
+  ConnectedAppList,
+  OauthDecisionResult,
+  OauthRequest,
+  ServiceTokenCreate,
+  ServiceTokenCreated,
+  ServiceTokenList,
+} from "@hub/shared/api/agents";
 import { api } from "@/lib/api";
 
 export function useOauthRequest(id: string) {
@@ -35,5 +42,33 @@ export function useDisconnectApp() {
   return useMutation({
     mutationFn: (id: string) => api.delete(`/agents/apps/${id}`),
     onSettled: () => void client.invalidateQueries({ queryKey: appsQuery.queryKey }),
+  });
+}
+
+const tokensQuery = {
+  queryKey: ["service-tokens"] as const,
+  queryFn: ({ signal }: { signal?: AbortSignal }) =>
+    api.get<ServiceTokenList>("/agents/service-tokens", undefined, signal),
+};
+
+/** The service tokens of bots (admins), and the address bots search. */
+export function useServiceTokens() {
+  return useQuery(tokensQuery);
+}
+
+/** Creates a service token; the answer holds its secret, the only time it is shown. */
+export function useCreateServiceToken() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ServiceTokenCreate) => api.post<ServiceTokenCreated>("/agents/service-tokens", input),
+    onSettled: () => void client.invalidateQueries({ queryKey: tokensQuery.queryKey }),
+  });
+}
+
+export function useRevokeServiceToken() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/agents/service-tokens/${id}`),
+    onSettled: () => void client.invalidateQueries({ queryKey: tokensQuery.queryKey }),
   });
 }
