@@ -4,7 +4,7 @@ import { z } from "zod";
  * The modules an admin can turn off, in the order the Hub shows them. The
  * rest of the Hub (overview, people, settings, administration) is always on.
  */
-export const MODULES = ["connections", "brief", "logbook", "projects", "handbook"] as const;
+export const MODULES = ["connections", "brief", "logbook", "projects", "meetings", "handbook"] as const;
 export const moduleIdSchema = z.enum(MODULES);
 export type ModuleId = z.infer<typeof moduleIdSchema>;
 

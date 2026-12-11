@@ -335,6 +335,40 @@ export async function tasksWaitingFor(db: DbOrTx, personId: string): Promise<Tas
   return rows.map(toTask);
 }
 
+/**
+ * Where tasks stand, for other modules (Meetings): by id, with the number
+ * only when `viewerId` may open the task. Tasks that are gone are left out.
+ */
+export async function taskStates(
+  db: DbOrTx,
+  ids: string[],
+  viewerId: string,
+): Promise<Map<string, { number: number | null; done: boolean; assigneeId: string | null }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: projectTasks.id,
+      number: projectTasks.number,
+      projectId: projectTasks.projectId,
+      assigneeId: projectTasks.assigneeId,
+      createdBy: projectTasks.createdBy,
+      status: projectTasks.status,
+      archivedAt: projectTasks.archivedAt,
+    })
+    .from(projectTasks)
+    .where(inArray(projectTasks.id, ids));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        number: canSeeTask({ personId: viewerId }, row) ? row.number : null,
+        done: row.status === "done" || row.archivedAt !== null,
+        assigneeId: row.assigneeId,
+      },
+    ]),
+  );
+}
+
 /** The task T-<number>, if `viewerId` may see it. */
 export async function findTask(db: DbOrTx, number: number, viewerId: string) {
   const [row] = await db

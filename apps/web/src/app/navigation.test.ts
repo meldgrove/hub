@@ -40,16 +40,16 @@ describe("navigationFor", () => {
 
   it("orders the entries of every module, without the administration", () => {
     expect(labels(navigationFor(MODULES, "admin", "en"))).toEqual([
-      ["Hub", ["Overview", "My tasks", "Projects", "Logbook", "Handbook"]],
+      ["Hub", ["Overview", "My tasks", "Projects", "Meetings", "Logbook", "Handbook"]],
     ]);
     expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
-      ["Hub", ["Übersicht", "Meine Aufgaben", "Projekte", "Logbuch", "Handbuch"]],
+      ["Hub", ["Übersicht", "Meine Aufgaben", "Projekte", "Meetings", "Logbuch", "Handbuch"]],
     ]);
   });
 
   it("leaves out the entries of modules that are off", () => {
     const active = MODULES.filter(
-      (module) => module.id !== "logbook" && module.id !== "projects" && module.id !== "handbook",
+      (module) => !["logbook", "projects", "meetings", "handbook"].includes(module.id),
     );
     expect(labels(navigationFor(active, "admin", "en"))).toEqual([["Hub", ["Overview", "My tasks"]]]);
   });
@@ -58,7 +58,7 @@ describe("navigationFor", () => {
     const shortcuts = navigationFor(MODULES, "admin", "en").flatMap((group) =>
       group.items.flatMap((item) => item.shortcut ?? []),
     );
-    expect(shortcuts).toEqual(["o", "t", "j", "l", "h"]);
+    expect(shortcuts).toEqual(["o", "t", "j", "m", "l", "h"]);
   });
 });
 
@@ -73,6 +73,7 @@ describe("adminNavigationFor", () => {
       "Modules",
       "Service tokens",
       "Logbook settings",
+      "Meetings settings",
       "Handbook spaces",
       "AI activity",
       "Audit log",
@@ -82,7 +83,7 @@ describe("adminNavigationFor", () => {
   });
 
   it("leaves out the entries of modules that are off", () => {
-    const active = MODULES.filter((module) => module.id !== "logbook" && module.id !== "handbook");
+    const active = MODULES.filter((module) => !["logbook", "meetings", "handbook"].includes(module.id));
     expect(labels(adminNavigationFor(active, "admin", "de"))).toEqual([
       "Zugriff",
       "KI-Modell",

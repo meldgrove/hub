@@ -11,7 +11,9 @@ in a consent process. Everyone with access to the Hub reads every entry.
 | **Learning** | Something a team learned: from a retrospective, an experiment, ... |
 
 - **Log something** publishes right away. A logged decision documents a
-  decision made elsewhere (in a meeting, within someone's role).
+  decision made elsewhere (in a meeting, within someone's role). Small
+  decisions of a meeting stay in its [meeting log](meetings.md); **Add to
+  Logbook** there opens this form with the decision and a link to the log.
 - **New proposal** starts the consent process below. It ends in a decision,
   a rejection or a withdrawal.
 

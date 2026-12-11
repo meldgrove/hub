@@ -199,6 +199,110 @@ export async function googleMeetings(
   return meetings;
 }
 
+/** A calendar event as Meetings reads it: who is invited and how it repeats. */
+export type CalendarEntry = {
+  id: string;
+  /** The event's iCalendar UID: the same in every invited person's calendar. */
+  uid: string | null;
+  /** One event of a series. */
+  recurring: boolean;
+  /** For an event of a series: the start it has in the series, also when it was moved. */
+  originalStart: string | null;
+  title: string | null;
+  start: string;
+  end: string;
+  allDay: boolean;
+  /** Marked private or confidential. */
+  private: boolean;
+  /** The person's answer. */
+  response: string | null;
+  /** The people invited, without rooms and other resources. */
+  attendees: { email: string; name: string | null; self: boolean }[];
+  url: string | null;
+};
+
+type EntryEvent = Omit<CalendarEvent, "attendees"> & {
+  iCalUID?: string;
+  recurringEventId?: string;
+  originalStartTime?: { dateTime?: string; date?: string };
+  visibility?: string;
+  attendees?: {
+    email?: string;
+    displayName?: string;
+    self?: boolean;
+    resource?: boolean;
+    responseStatus?: string;
+  }[];
+};
+
+const ENTRY_FIELDS =
+  "id,status,summary,start,end,attendees(email,displayName,self,resource,responseStatus),htmlLink,eventType,iCalUID,recurringEventId,originalStartTime,visibility";
+
+function entryOf(event: EntryEvent): CalendarEntry | null {
+  if (event.status === "cancelled" || NOT_MEETINGS.has(event.eventType ?? "")) return null;
+  const start = event.start?.dateTime ?? event.start?.date;
+  const end = event.end?.dateTime ?? event.end?.date;
+  if (!start || !end) return null;
+  const attendees = (event.attendees ?? []).flatMap((attendee) =>
+    attendee.email && !attendee.resource
+      ? [
+          {
+            email: attendee.email.toLowerCase(),
+            name: attendee.displayName?.trim() || null,
+            self: attendee.self === true,
+          },
+        ]
+      : [],
+  );
+  return {
+    id: event.id,
+    uid: event.iCalUID ?? null,
+    recurring: Boolean(event.recurringEventId),
+    originalStart: event.originalStartTime?.dateTime ?? event.originalStartTime?.date ?? null,
+    title: event.summary?.trim() || null,
+    start,
+    end,
+    allDay: !event.start?.dateTime,
+    private: event.visibility === "private" || event.visibility === "confidential",
+    response: event.attendees?.find((attendee) => attendee.self)?.responseStatus ?? null,
+    attendees,
+    url: httpsUrl(event.htmlLink),
+  };
+}
+
+/** The events of the person's main calendar that overlap two instants (at most 250). */
+export async function googleCalendarEntries(
+  token: string,
+  range: { start: Date; end: Date },
+): Promise<CalendarEntry[]> {
+  const url = new URL(`${CALENDAR_API}/calendars/primary/events`);
+  url.search = new URLSearchParams({
+    timeMin: range.start.toISOString(),
+    timeMax: range.end.toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "250",
+    fields: `items(${ENTRY_FIELDS})`,
+  }).toString();
+  const answer = await providerJson<{ items?: EntryEvent[] }>(
+    "google",
+    await providerFetch("google", url.toString(), { headers: auth(token) }),
+  );
+  return (answer.items ?? []).flatMap((event) => entryOf(event) ?? []);
+}
+
+/** One event of the person's main calendar; null when it is not there (any more). */
+export async function googleCalendarEntry(token: string, eventId: string): Promise<CalendarEntry | null> {
+  const url = new URL(`${CALENDAR_API}/calendars/primary/events/${encodeURIComponent(eventId)}`);
+  url.search = new URLSearchParams({ fields: ENTRY_FIELDS }).toString();
+  const response = await providerFetch("google", url.toString(), { headers: auth(token) });
+  if (response.status === 404 || response.status === 410) {
+    await response.body?.cancel();
+    return null;
+  }
+  return entryOf(await providerJson<EntryEvent>("google", response));
+}
+
 /**
  * The emails the overview looks at: unread, from the last day, in none of the
  * bulk categories. Newsletters and automatic messages that slip through are

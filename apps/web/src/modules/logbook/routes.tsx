@@ -52,12 +52,19 @@ const newEntryRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/new",
   beforeLoad: requireRole("member"),
+  // Other modules open the form filled in, e.g. a decision from a meeting log.
   validateSearch: z.object({
     type: z.enum(["update", "learning", "decision"]).optional().catch(undefined),
+    title: z.string().max(200).optional().catch(undefined),
+    decision: z.string().max(5_000).optional().catch(undefined),
+    link: z
+      .url({ protocol: /^https?$/ })
+      .optional()
+      .catch(undefined),
   }),
   component: function NewEntryRoute() {
-    const { type } = newEntryRoute.useSearch();
-    return <NewEntryPage type={type} />;
+    const { type, title, decision, link } = newEntryRoute.useSearch();
+    return <NewEntryPage type={type} prefill={{ title, decision, link }} />;
   },
 });
 

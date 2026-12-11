@@ -143,6 +143,30 @@ people).
 (`tasks` in a `WebModule`): open tasks (in projects and the inbox) and
 Logbook proposals.
 
+### Meetings
+
+**Meeting log**: what came out of one meeting, shared by its people: notes,
+decisions and tasks. One per meeting of the calendar (by its calendar ID
+and start), or written with **New log**. _Avoid_: minutes, protocol,
+meeting notes (the notes are one part of it).
+
+**Written**: a log with notes, a decision or a task. Until then the
+meeting still waits to be logged. **Don't log**: someone of the meeting
+says it needs no log; nobody is asked again.
+
+**Decision** (of a meeting): one sentence in its log. Only the important
+ones go to the Logbook as well (**Add to Logbook**). _Avoid_: Logbook
+decision (that is an entry).
+
+**Draft**: notes an AI app wrote for a log; the meeting's people add it to
+the notes or dismiss it.
+
+**Series**: the meetings of one recurring calendar event. A log shows the
+series' previous log and its open tasks.
+
+**Internal**: someone of the organisation, by the email domains an admin
+set (or the Hub's people's). Everyone else is **external**.
+
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With

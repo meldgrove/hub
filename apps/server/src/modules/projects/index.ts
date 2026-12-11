@@ -12,3 +12,8 @@ export const projectsModule: ServerModule = {
   agenda: [projectsAgenda],
   mcp: projectsTools,
 };
+
+// For other modules.
+export { createInboxTask } from "./commands";
+export { taskStates } from "./queries";
+export type { Changer } from "./rules";

@@ -6,7 +6,14 @@ import { dayBounds, zoneOrUtc } from "../../core/time";
 import { getDb } from "../../db/client";
 import { AppError } from "../../http/errors";
 import { emailPicker } from "../brief";
-import { googleEmails, googleMeetings, missingGooglePermissions } from "./google";
+import {
+  googleCalendarEntries,
+  googleCalendarEntry,
+  googleEmails,
+  googleMeetings,
+  missingGooglePermissions,
+  type CalendarEntry,
+} from "./google";
 import { ProviderAccessError, ProviderError, ProviderPermissionError } from "./http";
 import { notionTasks } from "./notion";
 import {
@@ -69,6 +76,24 @@ export async function meetingsBetween(
 ): Promise<MeetingList> {
   const result = await read(person, "google", "calendar", (_, token) => googleMeetings(token, range));
   return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+}
+
+/** The events of the person's main calendar between two instants, for Meetings. */
+export async function calendarEntriesOf(
+  person: Person,
+  range: { start: Date; end: Date },
+): Promise<{ state: SourceState; items: CalendarEntry[] }> {
+  const result = await read(person, "google", "calendar", (_, token) => googleCalendarEntries(token, range));
+  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+}
+
+/** One event of the person's main calendar, for Meetings; null when it is not there. */
+export async function calendarEntryOf(
+  person: Person,
+  eventId: string,
+): Promise<{ state: SourceState; entry: CalendarEntry | null }> {
+  const result = await read(person, "google", "calendar", (_, token) => googleCalendarEntry(token, eventId));
+  return result.state === "ok" ? { state: "ok", entry: result.value } : { state: result.state, entry: null };
 }
 
 /** How many important emails the overview shows. */

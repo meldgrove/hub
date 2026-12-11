@@ -7,6 +7,7 @@ import { briefModule } from "./brief";
 import { connectionsModule } from "./connections";
 import { handbookModule } from "./handbook";
 import { logbookModule } from "./logbook";
+import { meetingsModule } from "./meetings";
 import meta from "./meta";
 import people from "./people";
 import { projectsModule } from "./projects";
@@ -27,6 +28,7 @@ export const MODULES: ServerModule[] = [
   briefModule,
   logbookModule,
   projectsModule,
+  meetingsModule,
   handbookModule,
 ];
 

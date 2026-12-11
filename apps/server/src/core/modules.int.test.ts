@@ -31,6 +31,7 @@ describe("modules", () => {
       { id: "brief", enabled: true, active: true },
       { id: "logbook", enabled: true, active: true },
       { id: "projects", enabled: true, active: true },
+      { id: "meetings", enabled: true, active: true },
       { id: "handbook", enabled: true, active: true },
     ]);
     expect((await request("GET", "/api/v1/me", { userId: member })).body.modules).toEqual([
@@ -38,6 +39,7 @@ describe("modules", () => {
       "brief",
       "logbook",
       "projects",
+      "meetings",
       "handbook",
     ]);
   });
@@ -52,14 +54,22 @@ describe("modules", () => {
       "brief",
       "logbook",
       "projects",
+      "meetings",
       "handbook",
     ]);
     expect(list.body.modules).toContainEqual({ id: "logbook", enabled: false, active: false });
-    expect([...(await activeModules(db))]).toEqual(["connections", "brief", "projects", "handbook"]);
+    expect([...(await activeModules(db))]).toEqual([
+      "connections",
+      "brief",
+      "projects",
+      "meetings",
+      "handbook",
+    ]);
     expect((await request("GET", "/api/v1/me", { userId: member })).body.modules).toEqual([
       "connections",
       "brief",
       "projects",
+      "meetings",
       "handbook",
     ]);
     expect((await request("POST", "/api/v1/hooks/itkb", { body: {} })).status).toBe(404);
@@ -104,6 +114,7 @@ describe("modules", () => {
       "connections",
       "brief",
       "projects",
+      "meetings",
       "handbook",
     ]);
     // The rest of the Hub works as before.
@@ -132,6 +143,7 @@ describe("modules", () => {
       { id: "brief", enabled: true, active: false },
       { id: "logbook", enabled: true, active: true },
       { id: "projects", enabled: true, active: true },
+      { id: "meetings", enabled: true, active: true },
       { id: "handbook", enabled: true, active: true },
     ]);
     for (const path of ["/api/v1/connections", "/api/v1/overview/meetings", "/api/v1/brief"]) {
