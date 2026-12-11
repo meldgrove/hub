@@ -43,7 +43,9 @@ where the browser returns to. Connected apps are listed under **My settings
 
 All tools are read-only (`readOnlyHint`). They read only what every member
 may read: the shared index ([Search](architecture.md#search)) leaves out
-Logbook drafts and the documents of modules that are off.
+Logbook drafts, IT knowledge base pages only for some groups, and the
+documents of modules that are off. A result's `url` opens it in the Hub,
+or on its own site for an IT knowledge base page.
 
 ## Who may use an app
 
@@ -119,6 +121,8 @@ number as text). The answer:
 ```
 
 It searches like the Hub's search (by words and, when set up, by meaning).
+`url` opens the document in the Hub, or its original on the IT knowledge
+base's site.
 `text` is what the bot answers from: the document's whole text (summary,
 then body) when it fits in 4,000 characters; otherwise its start and the
 parts the search matched, in the document's order, with "…" where text was

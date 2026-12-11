@@ -21,8 +21,8 @@ pages, sidebar entries and cards. _Avoid_: service, app, plugin, feature
 My settings, the administration, the AI model, sign-in.
 
 **Module that can be turned off**: one listed in `MODULES`
-(`packages/shared/src/api/modules.ts`): Connections, the morning brief and
-the Logbook.
+(`packages/shared/src/api/modules.ts`): Connections, the morning brief, the
+Logbook and the IT knowledge base.
 
 **Enabled**: the admin's switch for a module (Administration → Modules).
 New modules start enabled.
@@ -42,6 +42,11 @@ into another module's files or tables.
 composition points read it: `http/app.ts` and the worker on the server,
 `router.tsx` in the web app.
 
+**Hook**: a module's route for another app, server to server, at
+`/api/v1/hooks/<module id>` (the IT knowledge base's webhook). It checks
+its caller itself (a signature), since there is no session. _Avoid_:
+callback (that is a sign-in's return), integration.
+
 **Overview card**: what a module adds to the overview: next to the
 greeting (`header`), across the width (`top`) or in the two columns
 (`grid`). **Settings card**: what a module adds to My settings.
@@ -56,7 +61,9 @@ modules offer for search. Everything in it is visible to every member.
 _Avoid_: index (that is a module's `index.ts`), knowledge base.
 
 **Document**: one thing in the shared index, e.g. a Logbook entry. Its ID
-is `<source>:<key>`. _Avoid_: item, record, hit (a hit is a search result).
+is `<source>:<key>`. A document from outside the Hub (an IT knowledge base
+page) opens its original. _Avoid_: item, record, hit (a hit is a search
+result).
 
 **Source**: a module that offers documents (`knowledge` in its
 `ServerModule`).
@@ -87,6 +94,10 @@ _Avoid_: API key, admin token.
 **AI activity**: the log of what AI apps and bots asked (searches, opened
 documents, people looked up), never what they got. _Avoid_: audit log (that
 records admins' changes), usage, tracking.
+
+**IT knowledge base**: a site of Markdown pages that sends them to the Hub
+(the `itkb` module). The Hub keeps only the pages every member may read.
+_Avoid_: knowledge base alone (too close to the shared index).
 
 ### People and access
 

@@ -62,6 +62,16 @@ Without these, the overview says that the part is not set up.
 | `NOTION_CLIENT_ID`     | The OAuth client ID of the public Notion integration people connect Notion to. |
 | `NOTION_CLIENT_SECRET` | Its secret.                                                                    |
 
+## IT knowledge base
+
+The site of the IT knowledge base sends its pages to the Hub
+([IT knowledge base](it-knowledge-base.md)).
+
+| Variable              | Default | Description                                                                                                                    |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `ITKB_WEBHOOK_SECRET` |         | The secret the site signs its deliveries with, at least 32 characters. The webhook is off when unset.                          |
+| `ITKB_GROUPS`         |         | The site's groups whose pages every member may read (comma-separated), e.g. its group of all staff. Public pages always count. |
+
 ## Morning brief
 
 The AI model for the morning brief is set up in the app (**Administration →

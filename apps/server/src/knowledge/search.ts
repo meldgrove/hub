@@ -3,6 +3,7 @@ import { MODULES } from "@hub/shared/api/modules";
 import {
   HIGHLIGHT_END,
   HIGHLIGHT_START,
+  isExternalPath,
   MAX_SNIPPET,
   type KnowledgeDocument,
   type SearchHit,
@@ -197,6 +198,9 @@ async function byMeaning(
 }
 
 export const documentIdOf = (row: Pick<Row, "source" | "key">) => `${row.source}:${row.key}`;
+
+/** Where people open a document: its page in the Hub, or its original outside the Hub. */
+export const documentUrl = (path: string) => (isExternalPath(path) ? path : `${config().APP_URL}${path}`);
 
 /** A snippet without the marks around the words that matched. */
 export const withoutHighlights = (text: string) =>

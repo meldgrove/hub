@@ -19,13 +19,15 @@ decisions.
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
 - **Search** across the Hub by words, and by meaning with Qdrant and an
-  embedding model of your choice.
+  embedding model of your choice, including the pages of an IT knowledge
+  base that its site sends to the Hub.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in), so the AI can search and read it for them; they can
   disconnect it at any time. Bots such as Crew search with service tokens
   that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
-  (connected accounts, morning brief, Logbook); the data stays.
+  (connected accounts, morning brief, Logbook, IT knowledge base); the data
+  stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
 
@@ -66,5 +68,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   bots.
 - [Logbook](docs/logbook.md): entry types, the consent process, roles and
   deadlines.
+- [IT knowledge base](docs/it-knowledge-base.md): which pages the Hub
+  keeps, how the site sends them.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.

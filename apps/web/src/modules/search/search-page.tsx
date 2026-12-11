@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { FileSearch, Search, Sparkles } from "lucide-react";
-import type { SearchHit } from "@hub/shared/api/search";
+import { isExternalPath, type SearchHit } from "@hub/shared/api/search";
 import { useAllModules } from "@/app/modules";
 import { Page, PageHeader } from "@/ui/components/page";
 import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
@@ -27,9 +27,21 @@ function Result({ hit }: { hit: SearchHit }) {
       <CardContent className="grid gap-1.5 px-4">
         <div className="flex flex-wrap items-center gap-2">
           {hit.ref ? <span className="text-muted-foreground font-mono text-xs">{hit.ref}</span> : null}
-          <Link to={hit.path} className="font-medium underline-offset-4 hover:underline">
-            {hit.title}
-          </Link>
+          {isExternalPath(hit.path) ? (
+            // A document from outside the Hub opens its original.
+            <a
+              href={hit.path}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {hit.title}
+            </a>
+          ) : (
+            <Link to={hit.path} className="font-medium underline-offset-4 hover:underline">
+              {hit.title}
+            </Link>
+          )}
           <Badge variant="secondary">{source}</Badge>
           {hit.date ? (
             <time

@@ -1,7 +1,7 @@
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { LayoutDashboard } from "lucide-react";
-import type { SearchResults } from "@hub/shared/api/search";
+import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@/ui/components/app-frame";
 import { useMe } from "@/hooks/use-me";
@@ -67,8 +67,8 @@ export function AppLayout() {
           nav.flatMap((group) => group.items),
         );
 
-  // Search finds documents of the index (Logbook entries; by words and by
-  // meaning), then people by name, email or team.
+  // Search finds documents of the index (Logbook entries, IT knowledge base
+  // pages; by words and by meaning), then people by name, email or team.
   const find = async (query: string, signal: AbortSignal): Promise<SearchResult[]> => {
     const [documents, people] = await Promise.all([
       api
@@ -109,7 +109,12 @@ export function AppLayout() {
       nav={nav}
       pathname={pathname}
       link={AppLink}
-      navigate={(href) => void router.navigate({ to: href })}
+      navigate={(href) =>
+        // A document from outside the Hub (search) opens its original.
+        isExternalPath(href)
+          ? void window.open(href, "_blank", "noopener,noreferrer")
+          : void router.navigate({ to: href })
+      }
       user={{ name: me.name || me.email, email: me.email, detail: roleLabel(me.role), image: me.image }}
       theme={theme}
       onThemeChange={setTheme}

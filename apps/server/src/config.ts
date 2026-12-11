@@ -99,6 +99,17 @@ const schema = z
     /** Public Notion integration through which each person connects their own Notion; off when unset. */
     NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
     NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),
+    /**
+     * The IT knowledge base's webhook (`docs/it-knowledge-base.md`): the
+     * secret its site signs deliveries with; the webhook is off when unset.
+     */
+    ITKB_WEBHOOK_SECRET: optional(z.string().min(32).max(500)),
+    /**
+     * The site's groups whose pages every member of the Hub may read
+     * (comma-separated, e.g. the group of all staff). Public pages always
+     * count; pages only for other groups are left out.
+     */
+    ITKB_GROUPS: withDefault(z.string().max(2000), ""),
     /** The worker touches this file every few seconds, for container health checks. */
     WORKER_HEARTBEAT_FILE: optional(z.string()),
     /** Version of a release image, set by the image workflow; unset in images built from source. */
@@ -219,6 +230,8 @@ export type SemanticConfig = {
 
 export type Config = z.infer<typeof schema> & {
   adminEmails: string[];
+  /** ITKB_GROUPS as a list. */
+  itkbGroups: string[];
   /** Null when search by meaning is off. */
   semantic: SemanticConfig | null;
 };
@@ -244,6 +257,9 @@ export function config(): Config {
     ...value,
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     adminEmails: splitList(value.ADMIN_EMAILS),
+    itkbGroups: value.ITKB_GROUPS.split(",")
+      .map((group) => group.trim())
+      .filter(Boolean),
     semantic:
       value.QDRANT_URL && value.EMBEDDINGS_URL && value.EMBEDDINGS_MODEL
         ? {

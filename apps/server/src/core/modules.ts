@@ -26,6 +26,13 @@ export type Job = {
 type Parts = {
   /** Routes under /api/v1. Each module owns the first path segments of its routes. */
   api?: Hono<AppEnv>;
+  /**
+   * Routes for other apps under /api/v1/hooks/<module id>: server to
+   * server, without a session or the same-origin check, so each route
+   * checks its caller itself (a signature or a token). 404 while the module
+   * is off.
+   */
+  hooks?: Hono<AppEnv>;
   /** Scheduled jobs. A module that is off skips its runs. */
   jobs?: Job[];
   /**

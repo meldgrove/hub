@@ -37,13 +37,17 @@ into modules with clear walls between them.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
-  `MODULE_REQUIRES`) and `logbook`.
+  `MODULE_REQUIRES`), `logbook` and `itkb` (the IT knowledge base's pages,
+  [IT knowledge base](it-knowledge-base.md)).
 
 Each module lives in one folder on each side and declares what it adds:
 
 - `apps/server/src/modules/<id>/index.ts`: a `ServerModule` (`core/modules.ts`)
-  with its API routes (`api`), scheduled jobs (`jobs`) and documents for
-  search (`knowledge`); its tables are in `schema.ts` next to it. `modules/index.ts` lists every module; only
+  with its API routes (`api`), routes for other apps (`hooks`, at
+  `/api/v1/hooks/<id>`: server to server, outside the same-origin API, each
+  checking its caller itself, such as a signature), scheduled jobs (`jobs`)
+  and documents for search (`knowledge`); its tables are in `schema.ts`
+  next to it. `modules/index.ts` lists every module; only
   `http/app.ts` and the worker read that list.
 - `apps/web/src/modules/<id>/index.ts`: a `WebModule` (`app/modules.ts`) with
   its pages (`routes`, or `rootRoutes` outside the frame), sidebar entries (`nav`, `admin`), overview cards
@@ -67,7 +71,7 @@ Rules (`scripts/check-modules.mjs` checks them in `npm run lint`):
 On and off: `settings.modules` stores the modules an admin turned off (no
 row: every module is on, also new ones). A module is active when it is on
 and every module it needs is active (`activeModules`). For a module that is
-not active, the API answers 404 (`module_off`) for its paths, its jobs skip
+not active, the API answers 404 (`module_off`) for its paths and hooks, its jobs skip
 their runs, `/me` leaves it out of `modules`, and the web app hides its
 pages, sidebar entries and cards (`moduleRoute`/`requireModule` in
 `routes/app.tsx`). Its data stays; turned on again, everything is back.
@@ -110,6 +114,8 @@ PostgreSQL holds everything. The core tables are in
   `logbook_events` records every change. People are `users` with a role,
   teams are `teams`. Triggers refuse deletes (and changes to
   revisions, addenda and events), except for never-submitted drafts.
+- `itkb_pages`: the IT knowledge base's pages that every member may read,
+  as its site last sent them ([IT knowledge base](it-knowledge-base.md)).
 - `knowledge_*`: the shared index for search ([Search](#search)).
   `knowledge_documents` holds a copy of each document the modules offer
   (with a weighted full-text `search_vector` in simple, English and German,
@@ -148,6 +154,19 @@ person looks and stores nothing it read; Notion's task databases found so
 far are kept, because its search is not complete. Provider errors never
 carry response bodies.
 
+## IT knowledge base
+
+`modules/itkb/` takes the pages the knowledge base's site sends after each
+deploy ([IT knowledge base](it-knowledge-base.md)). `hooks.ts` is the
+webhook (`POST /api/v1/hooks/itkb`): it checks the HMAC-SHA256 signature
+over the timestamp and the raw body with `ITKB_WEBHOOK_SECRET` (five
+minutes of skew) before it reads the body, as Connector did. `pages.ts`
+stores a page only when every member may read it (public, or for a group in
+`ITKB_GROUPS`) and it may support answers, removes it otherwise, removes
+the pages an export no longer lists, and queues each change for the shared
+index in the same transaction. `knowledge.ts` offers the stored pages to
+search, with the page's address on the site as its path.
+
 ## Morning brief
 
 `ai/` talks to the installation's model: `openai.ts` (Mistral, OpenAI and
@@ -178,7 +197,9 @@ core searches it.
   every member, so a source leaves out what only some may see (Logbook
   drafts). In the transaction of every change the module calls
   `noteChanged(tx, "<module id>", key)`; the Logbook does it in
-  `recordEvent`, which every change of an entry calls.
+  `recordEvent`, which every change of an entry calls. A document from
+  outside the Hub (an IT knowledge base page) has the address of its
+  original as its path: search, AI apps and bots open the original.
 - **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
   document from its module and stores, updates or removes its copy in
   `knowledge_documents`. A queue row is removed only when it was not queued
