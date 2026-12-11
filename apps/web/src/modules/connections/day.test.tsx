@@ -29,6 +29,7 @@ describe("overview sources", () => {
             joinUrl: "https://meet.example.org/abc",
             url: "https://calendar.example.org/a",
             attendees: 3,
+            withOthers: true,
             response: "accepted",
           },
         ],

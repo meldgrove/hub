@@ -13,18 +13,14 @@ import {
 const meeting = {
   allDay: false,
   private: false,
-  response: "accepted",
-  attendees: [
-    { email: "kim@example.org", name: null, self: true },
-    { email: "lea@example.org", name: null, self: false },
-  ],
+  response: "accepted" as const,
+  withOthers: true,
 };
 
 describe("meetings to log", () => {
   it("are meetings with someone else, not all day, declined or private", () => {
     expect(isLoggable(meeting)).toBe(true);
-    expect(isLoggable({ ...meeting, attendees: meeting.attendees.slice(0, 1) })).toBe(false);
-    expect(isLoggable({ ...meeting, attendees: [] })).toBe(false);
+    expect(isLoggable({ ...meeting, withOthers: false })).toBe(false);
     expect(isLoggable({ ...meeting, allDay: true })).toBe(false);
     expect(isLoggable({ ...meeting, private: true })).toBe(false);
     expect(isLoggable({ ...meeting, response: "declined" })).toBe(false);

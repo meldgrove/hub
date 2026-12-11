@@ -6,7 +6,7 @@ import { dateIn, dayBounds, startOfDate, zoneOrUtc } from "../../core/time";
 import type { DbOrTx } from "../../db/client";
 import { users } from "../../db/schema";
 import { AppError, notFound } from "../../http/errors";
-import { calendarEntriesOf, calendarEntryOf, type CalendarEntry, type Person } from "../connections";
+import { calendarEventOf, calendarOf, type CalendarEvent, type Person } from "../connections";
 import { taskStates } from "../projects";
 import { skipMeeting, startLog, type Writer } from "./commands";
 import {
@@ -64,7 +64,7 @@ async function knownMeetings(db: DbOrTx, keys: string[]) {
 }
 
 /** The meetings of `entries` that ended and wait for their log, the latest first. */
-async function waiting(db: DbOrTx, entries: CalendarEntry[], now: Date): Promise<OpenMeeting[]> {
+async function waiting(db: DbOrTx, entries: CalendarEvent[], now: Date): Promise<OpenMeeting[]> {
   const ended = entries.filter((entry) => isLoggable(entry) && Date.parse(entry.end) <= now.getTime());
   const { logs, skipped } = await knownMeetings(db, ended.map(calendarKeyOf));
   return ended
@@ -90,7 +90,7 @@ async function waiting(db: DbOrTx, entries: CalendarEntry[], now: Date): Promise
 /** The person's meetings between two instants, or why they cannot be read. */
 async function calendar(db: DbOrTx, person: Person, start: Date, end: Date) {
   if (!(await moduleActive(db, "connections"))) return { state: "unavailable" as SourceState, items: [] };
-  return calendarEntriesOf(person, { start, end });
+  return calendarOf(person, { start, end });
 }
 
 /** The last log of a series before `start`, and how many of its tasks are open (as its log shows them). */
@@ -157,9 +157,10 @@ export async function unloggedMeetings(db: DbOrTx, person: Person, now = new Dat
 }
 
 /** A meeting of the person's calendar that may be logged, read again from the calendar. */
-async function loggableEntry(db: DbOrTx, person: Person, eventId: string): Promise<CalendarEntry> {
+async function loggableEntry(db: DbOrTx, person: Person, eventId: string): Promise<CalendarEvent> {
   if (!(await moduleActive(db, "connections"))) throw notFound("This meeting is not in your calendar");
-  const { state, entry } = await calendarEntryOf(person, eventId);
+  const { state, found } = await calendarEventOf(person, eventId);
+  const entry = found?.event ?? null;
   if (state !== "ok") {
     throw new AppError(
       409,

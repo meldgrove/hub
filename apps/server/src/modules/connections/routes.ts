@@ -28,7 +28,7 @@ import {
   saveConnection,
 } from "./store";
 import { prepFor } from "./prep";
-import { emailsOf, meetingOf, meetingsOf, tasksOf } from "./sources";
+import { calendarEventOf, emailsOf, meetingsOf, tasksOf } from "./sources";
 
 const router = new Hono<AppEnv>();
 
@@ -169,9 +169,9 @@ router.get("/overview/meetings/:id/prep", async (c) => {
   const principal = requireUser(c);
   const id = c.req.param("id");
   if (!EVENT_ID.test(id)) throw notFound("This meeting does not exist");
-  const found = await meetingOf(principal, id);
-  if (found.state !== "ok" || !found.value) throw notFound("This meeting cannot be read");
-  return c.json(await prepFor(principal.id, found.value.meeting, found.value.description, c.req.raw.signal));
+  const { found } = await calendarEventOf(principal, id);
+  if (!found || found.event.response === "declined") throw notFound("This meeting cannot be read");
+  return c.json(await prepFor(principal.id, found.event, found.description, c.req.raw.signal));
 });
 
 router.get("/overview/emails", async (c) => {

@@ -90,8 +90,8 @@ const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 /** The next meeting with others that has not ended: its prep is open. */
 function nextWithOthers(meetings: Meeting[], now: number): string | null {
   return (
-    meetings.find((meeting) => !meeting.allDay && meeting.attendees > 1 && Date.parse(meeting.end) > now)
-      ?.id ?? null
+    meetings.find((meeting) => !meeting.allDay && meeting.withOthers && Date.parse(meeting.end) > now)?.id ??
+    null
   );
 }
 
@@ -131,7 +131,7 @@ function MeetingRow({ meeting, next }: { meeting: Meeting; next: boolean }) {
         </Button>
       ) : null}
       {/* Under the meeting; on a phone across the whole row. */}
-      {meeting.attendees > 1 ? (
+      {meeting.withOthers ? (
         <div className="col-start-1 col-end-4 min-w-0 sm:col-start-2">
           <MeetingPrep id={meeting.id} open={next} eager />
         </div>

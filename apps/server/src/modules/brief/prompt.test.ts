@@ -13,6 +13,7 @@ const meeting = (overrides: Partial<Meeting> = {}): Meeting => ({
   joinUrl: "https://meet.example.org/abc",
   url: "https://calendar.example.org/event-1",
   attendees: 3,
+  withOthers: true,
   response: "needsAction",
   ...overrides,
 });

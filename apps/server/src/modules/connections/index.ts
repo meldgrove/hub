@@ -13,6 +13,6 @@ export const connectionsModule: ServerModule = {
 };
 
 // For other modules.
-export { calendarEntriesOf, calendarEntryOf, emailsOf, meetingsOf, tasksOf, type Person } from "./sources";
-export type { CalendarEntry, EmailCandidate } from "./google";
+export { calendarEventOf, calendarOf, emailsOf, meetingsOf, tasksOf, type Person } from "./sources";
+export type { CalendarEvent, EmailCandidate } from "./google";
 export { hasActiveConnection, withActiveConnection } from "./store";

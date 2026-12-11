@@ -2,7 +2,7 @@ import { plusDays } from "@hub/shared/api/agenda";
 import type { AgendaSource } from "../../agenda/source";
 import { dateIn, startOfDate } from "../../core/time";
 import { openTasksPerMeeting } from "./prep";
-import { emailsOf, meetingsBetween, tasksOf } from "./sources";
+import { calendarOf, emailsOf, tasksOf } from "./sources";
 
 /** A Notion due date (a date, or a date and time) as the person's calendar day. */
 function dayOf(due: string, timeZone: string): string {
@@ -74,7 +74,7 @@ export const calendarAgenda: AgendaSource = {
   id: "calendar",
   async read(person, window) {
     if (window.until <= window.today) return { state: "ok", items: [], rest: 0 };
-    const meetings = await meetingsBetween(person, {
+    const meetings = await calendarOf(person, {
       start: startOfDate(plusDays(window.today, 1), window.timeZone),
       end: startOfDate(plusDays(window.until, 1), window.timeZone),
       timeZone: window.timeZone,
@@ -84,7 +84,8 @@ export const calendarAgenda: AgendaSource = {
         ? meeting.start.slice(0, 10)
         : dateIn(new Date(meeting.start), window.timeZone);
       // Google also lists events that began earlier and still run (multi-day ones).
-      return meeting.url && due > window.today ? [{ meeting, due, url: meeting.url }] : [];
+      if (meeting.response === "declined" || !meeting.url || due <= window.today) return [];
+      return [{ meeting, due, url: meeting.url }];
     });
     const tasks = await openTasksPerMeeting(
       person.id,

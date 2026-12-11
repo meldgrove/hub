@@ -343,7 +343,19 @@ describe("the overview from the person's accounts", () => {
               id: "a",
               hangoutLink: "https://meet.google.com/abc",
               htmlLink: "https://calendar.google.com/event?eid=a",
-              attendees: [{ self: true, responseStatus: "needsAction" }, { responseStatus: "accepted" }],
+              attendees: [
+                { email: "me@example.org", self: true, responseStatus: "needsAction" },
+                { email: "ada@example.org", responseStatus: "accepted" },
+                { email: "room-1@resource.calendar.google.com", resource: true, responseStatus: "accepted" },
+              ],
+            }),
+            // Only a room besides the person: not a meeting with others.
+            event({
+              id: "room",
+              attendees: [
+                { email: "me@example.org", self: true, responseStatus: "accepted" },
+                { email: "room-1@resource.calendar.google.com", resource: true, responseStatus: "accepted" },
+              ],
             }),
             event({ id: "declined", attendees: [{ self: true, responseStatus: "declined" }] }),
             event({ id: "cancelled", status: "cancelled" }),
@@ -361,15 +373,28 @@ describe("the overview from the person's accounts", () => {
     const answer = await request("GET", "/api/v1/overview/meetings", { userId: user.id });
     expect(answer.status).toBe(200);
     expect(answer.body.state).toBe("ok");
-    expect(answer.body.items.map((item: { id: string }) => item.id)).toEqual(["a", "allday", "bad-link"]);
-    expect(answer.body.items[0]).toMatchObject({
-      joinUrl: "https://meet.google.com/abc",
-      attendees: 2,
-      response: "needsAction",
+    expect(answer.body.items.map((item: { id: string }) => item.id)).toEqual([
+      "a",
+      "room",
+      "allday",
+      "bad-link",
+    ]);
+    expect(answer.body.items[0]).toEqual({
+      id: "a",
+      title: expect.any(String),
+      start: expect.any(String),
+      end: expect.any(String),
       allDay: false,
+      location: null,
+      joinUrl: "https://meet.google.com/abc",
+      url: "https://calendar.google.com/event?eid=a",
+      attendees: 2,
+      withOthers: true,
+      response: "needsAction",
     });
-    expect(answer.body.items[1]).toMatchObject({ title: null, allDay: true });
-    expect(answer.body.items[2].joinUrl).toBeNull();
+    expect(answer.body.items[1]).toMatchObject({ attendees: 1, withOthers: false, response: "accepted" });
+    expect(answer.body.items[2]).toMatchObject({ title: null, allDay: true, withOthers: false });
+    expect(answer.body.items[3].joinUrl).toBeNull();
     const query = calls[0]!.url.searchParams;
     expect(calls[0]!.init?.headers).toMatchObject({ authorization: "Bearer access-1" });
     expect(query.get("timeZone")).toBe("Europe/Berlin");

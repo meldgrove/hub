@@ -70,6 +70,7 @@ const meeting = (id: string, from: number, to: number, attendees: number): Meeti
   joinUrl: null,
   url: `https://calendar.example.org/${id}`,
   attendees,
+  withOthers: attendees > 1,
   response: "accepted",
 });
 

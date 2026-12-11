@@ -189,7 +189,11 @@ overview: `google.ts` and `notion.ts` call the providers, `store.ts` keeps
 the tokens and refreshes them (under a row lock, once more when a provider
 rejects a token; a provider that ends the access marks the connection for
 reconnecting), `sources.ts` turns a connection into a part of the overview
-with its state (`@hub/shared/api/overview`). For important emails it asks
+with its state (`@hub/shared/api/overview`). `google.ts` reads every
+calendar event into one shape (`CalendarEvent`): the people invited without
+rooms, the person's answer, and whether it is with others (`withOthers`);
+the day, Coming up, meeting prep and Meetings all read that shape
+(`calendarOf`, `calendarEventOf`). For important emails it asks
 the brief module for a picker while the brief is active: with one, it reads
 all unread emails and lets the model pick; without one, or when the picker
 gives up, Gmail's marker decides. `agenda.ts` offers the Notion tasks with
@@ -403,7 +407,7 @@ same commands, so AI apps get the same rights and rules, and refusals
 ## Meetings
 
 `modules/meetings/` ([Meetings](meetings.md)) reads each person's calendar
-through the connections module (`calendarEntriesOf`, `calendarEntryOf`)
+through the connections module (`calendarOf`, `calendarEventOf`)
 when they look, like the overview, and stores a meeting only when someone
 starts its log. A meeting's identity is its calendar key: Google's
 `iCalUID` and the start of that occurrence (`originalStartTime` for a moved

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { plusDays, type AgendaItem } from "@hub/shared/api/agenda";
 import type { EmailList, MeetingList, TaskList } from "@hub/shared/api/overview";
+import type { CalendarEvent } from "./connections";
 import { enableModule } from "../core/modules";
 import { dateIn, startOfDate } from "../core/time";
 import { getDb } from "../db/client";
@@ -21,7 +22,7 @@ vi.mock("./connections/sources", () => ({
   tasksOf: async () => accounts.tasks,
   emailsOf: async () => accounts.emails,
   meetingsOf: async () => ({ state: "ok", items: [] }),
-  meetingsBetween: async (_person: unknown, range: { start: Date; end: Date; timeZone: string }) => {
+  calendarOf: async (_person: unknown, range: { start: Date; end: Date; timeZone: string }) => {
     accounts.ranges.push(range);
     return accounts.meetings;
   },
@@ -290,76 +291,72 @@ describe("the agenda", () => {
     });
     expect(task.status, JSON.stringify(task.body)).toBe(201);
 
+    const lena = { email: "lena@partner.example.org", name: "Lena", self: false };
+    const me = { email: "dan@example.org", name: "Dan", self: true };
+    const event = (
+      id: string,
+      title: string,
+      start: string,
+      end: string,
+      response: CalendarEvent["response"],
+      attendees: CalendarEvent["attendees"],
+    ): CalendarEvent => ({
+      id,
+      uid: `${id}@google.com`,
+      recurring: false,
+      originalStart: null,
+      title,
+      start,
+      end,
+      allDay: start.length === 10,
+      location: null,
+      joinUrl: null,
+      url: `https://calendar.example.org/${id}`,
+      private: false,
+      response,
+      attendees,
+      withOthers: attendees.some((attendee) => !attendee.self),
+    });
     accounts.meetings = {
       state: "ok",
       items: [
-        {
-          id: "e1",
-          title: "Team retro",
-          start: `${plusDays(today(), 2)}T09:00:00Z`,
-          end: `${plusDays(today(), 2)}T10:00:00Z`,
-          allDay: false,
-          location: null,
-          joinUrl: null,
-          url: "https://calendar.example.org/e1",
-          attendees: 4,
-          response: "needsAction",
-          guests: ["lena@partner.example.org"],
-        },
-        {
-          id: "e2",
-          title: "Board meeting",
-          start: `${plusDays(today(), 3)}T13:00:00Z`,
-          end: `${plusDays(today(), 3)}T15:00:00Z`,
-          allDay: false,
-          location: null,
-          joinUrl: null,
-          url: "https://calendar.example.org/e2",
-          attendees: 6,
-          response: "accepted",
-          guests: ["ada@example.org", "lena@partner.example.org"],
-        },
-        {
-          id: "e3",
-          title: "Team day",
-          start: plusDays(today(), 4),
-          end: plusDays(today(), 5),
-          allDay: true,
-          location: null,
-          joinUrl: null,
-          url: "https://calendar.example.org/e3",
-          attendees: 9,
-          response: "needsAction",
-          guests: [],
-        },
+        event(
+          "e1",
+          "Team retro",
+          `${plusDays(today(), 2)}T09:00:00Z`,
+          `${plusDays(today(), 2)}T10:00:00Z`,
+          "needsAction",
+          [me, lena],
+        ),
+        event(
+          "e2",
+          "Board meeting",
+          `${plusDays(today(), 3)}T13:00:00Z`,
+          `${plusDays(today(), 3)}T15:00:00Z`,
+          "accepted",
+          [me, { email: "ada@example.org", name: null, self: false }, lena],
+        ),
+        event("e3", "Team day", plusDays(today(), 4), plusDays(today(), 5), "needsAction", [me]),
         // Accepted, nothing open between them: nothing to do.
-        {
-          id: "e5",
-          title: "Coffee",
-          start: `${plusDays(today(), 3)}T08:00:00Z`,
-          end: `${plusDays(today(), 3)}T08:30:00Z`,
-          allDay: false,
-          location: null,
-          joinUrl: null,
-          url: "https://calendar.example.org/e5",
-          attendees: 2,
-          response: "accepted",
-          guests: ["lena@partner.example.org"],
-        },
+        event(
+          "e5",
+          "Coffee",
+          `${plusDays(today(), 3)}T08:00:00Z`,
+          `${plusDays(today(), 3)}T08:30:00Z`,
+          "accepted",
+          [me, lena],
+        ),
+        // Declined: nothing to do, also with Ada.
+        event(
+          "e6",
+          "Lunch with Ada",
+          `${plusDays(today(), 2)}T12:00:00Z`,
+          `${plusDays(today(), 2)}T13:00:00Z`,
+          "declined",
+          [me, { email: "ada@example.org", name: null, self: false }],
+        ),
         // Began today and runs on: in today's Meetings card.
-        {
-          id: "e4",
-          title: "Offsite",
-          start: today(),
-          end: plusDays(today(), 3),
-          allDay: true,
-          location: null,
-          joinUrl: null,
-          url: "https://calendar.example.org/e4",
-          attendees: 9,
-          response: "needsAction",
-          guests: [],
-        },
+        event("e4", "Offsite", today(), plusDays(today(), 3), "needsAction", [me]),
       ],
     };
 

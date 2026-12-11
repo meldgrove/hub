@@ -7,14 +7,11 @@ import { getDb } from "../../db/client";
 import { AppError } from "../../http/errors";
 import { emailPicker } from "../brief";
 import {
-  googleCalendarEntries,
-  googleCalendarEntry,
   googleEmails,
-  googleMeeting,
-  googleMeetings,
+  googleEvent,
+  googleEvents,
   missingGooglePermissions,
-  type CalendarEntry,
-  type CalendarMeeting,
+  type CalendarEvent,
 } from "./google";
 import { ProviderAccessError, ProviderError, ProviderPermissionError } from "./http";
 import { notionTasks } from "./notion";
@@ -64,44 +61,54 @@ async function read<T>(
   }
 }
 
-/** Today's meetings in the person's main calendar, in their time zone, without the guests' addresses. */
+/**
+ * The events of the person's main calendar that overlap `start` until `end`,
+ * declined ones too; with `timeZone`, times come in that zone.
+ */
+export async function calendarOf(
+  person: Person,
+  range: { start: Date; end: Date; timeZone?: string },
+): Promise<{ state: SourceState; items: CalendarEvent[] }> {
+  const result = await read(person, "google", "calendar", (_, token) => googleEvents(token, range));
+  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+}
+
+/** One event of the person's main calendar with its description; null when it is not there. */
+export async function calendarEventOf(
+  person: Person,
+  eventId: string,
+): Promise<{ state: SourceState; found: { event: CalendarEvent; description: string } | null }> {
+  const result = await read(person, "google", "calendar", (_, token) => googleEvent(token, eventId));
+  return result.state === "ok" ? { state: "ok", found: result.value } : { state: result.state, found: null };
+}
+
+/** Today's meetings in the person's main calendar, in their time zone, without declined ones and addresses. */
 export async function meetingsOf(person: Person, now = new Date()): Promise<MeetingList> {
   const timeZone = zoneOrUtc(person.timeZone);
   const { start, end } = dayBounds(now, timeZone);
-  const meetings = await meetingsBetween(person, { start, end, timeZone });
-  return { state: meetings.state, items: meetings.items.map(({ guests: _guests, ...meeting }) => meeting) };
-}
-
-/** The meetings in the person's main calendar from `start` until `end`, with the guests' addresses. */
-export async function meetingsBetween(
-  person: Person,
-  range: { start: Date; end: Date; timeZone: string },
-): Promise<{ state: SourceState; items: CalendarMeeting[] }> {
-  const result = await read(person, "google", "calendar", (_, token) => googleMeetings(token, range));
-  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
-}
-
-/** The events of the person's main calendar between two instants, for Meetings. */
-export async function calendarEntriesOf(
-  person: Person,
-  range: { start: Date; end: Date },
-): Promise<{ state: SourceState; items: CalendarEntry[] }> {
-  const result = await read(person, "google", "calendar", (_, token) => googleCalendarEntries(token, range));
-  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
-}
-
-/** One event of the person's main calendar, for Meetings; null when it is not there. */
-export async function calendarEntryOf(
-  person: Person,
-  eventId: string,
-): Promise<{ state: SourceState; entry: CalendarEntry | null }> {
-  const result = await read(person, "google", "calendar", (_, token) => googleCalendarEntry(token, eventId));
-  return result.state === "ok" ? { state: "ok", entry: result.value } : { state: result.state, entry: null };
-}
-
-/** One meeting of the person's main calendar with its description (meeting prep). */
-export async function meetingOf(person: Person, id: string) {
-  return read(person, "google", "calendar", (_, token) => googleMeeting(token, id));
+  const events = await calendarOf(person, { start, end, timeZone });
+  return {
+    state: events.state,
+    items: events.items.flatMap((event) =>
+      event.response === "declined"
+        ? []
+        : [
+            {
+              id: event.id,
+              title: event.title,
+              start: event.start,
+              end: event.end,
+              allDay: event.allDay,
+              location: event.location,
+              joinUrl: event.joinUrl,
+              url: event.url,
+              attendees: event.attendees.length,
+              withOthers: event.withOthers,
+              response: event.response,
+            },
+          ],
+    ),
+  };
 }
 
 /** How many important emails the overview shows. */
