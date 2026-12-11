@@ -136,26 +136,64 @@ type CalendarEvent = {
   id: string;
   status?: string;
   summary?: string;
+  description?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
   location?: string;
   hangoutLink?: string;
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
-  attendees?: { self?: boolean; responseStatus?: string }[];
+  attendees?: { email?: string; self?: boolean; resource?: boolean; responseStatus?: string }[];
   htmlLink?: string;
   eventType?: string;
 };
 
+/**
+ * A meeting with the addresses of the others invited (no rooms). They are
+ * for meeting prep only: never stored, logged or sent to the browser.
+ */
+export type CalendarMeeting = Meeting & { guests: string[] };
+
 /** Calendar entries that are not meetings. */
 const NOT_MEETINGS = new Set(["workingLocation", "outOfOffice", "focusTime", "birthday"]);
 
+const EVENT_FIELDS =
+  "id,status,summary,start,end,location,hangoutLink,conferenceData/entryPoints,attendees(email,self,resource,responseStatus),htmlLink,eventType";
+
 const httpsUrl = (value: string | undefined) => (value && /^https:\/\//i.test(value) ? value : null);
+
+/** An event as a meeting; null for one that was cancelled or declined, or is not a meeting. */
+function meetingOf(event: CalendarEvent): CalendarMeeting | null {
+  if (event.status === "cancelled" || NOT_MEETINGS.has(event.eventType ?? "")) return null;
+  const self = event.attendees?.find((attendee) => attendee.self);
+  if (self?.responseStatus === "declined") return null;
+  const start = event.start?.dateTime ?? event.start?.date;
+  const end = event.end?.dateTime ?? event.end?.date;
+  if (!start || !end) return null;
+  const video = event.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === "video");
+  const response = self?.responseStatus;
+  return {
+    id: event.id,
+    title: event.summary?.trim() || null,
+    start,
+    end,
+    allDay: !event.start?.dateTime,
+    location: event.location?.trim() || null,
+    joinUrl: httpsUrl(video?.uri) ?? httpsUrl(event.hangoutLink),
+    url: httpsUrl(event.htmlLink),
+    attendees: event.attendees?.length ?? 0,
+    response:
+      response === "accepted" || response === "tentative" || response === "needsAction" ? response : null,
+    guests: (event.attendees ?? []).flatMap((attendee) =>
+      !attendee.self && !attendee.resource && attendee.email ? [attendee.email.toLowerCase()] : [],
+    ),
+  };
+}
 
 /** Events of the person's main calendar between two instants, without declined ones. */
 export async function googleMeetings(
   token: string,
   range: { start: Date; end: Date; timeZone: string },
-): Promise<Meeting[]> {
+): Promise<CalendarMeeting[]> {
   const url = new URL(`${CALENDAR_API}/calendars/primary/events`);
   url.search = new URLSearchParams({
     timeMin: range.start.toISOString(),
@@ -165,38 +203,33 @@ export async function googleMeetings(
     orderBy: "startTime",
     // Enough for a busy week (Coming up reads 7 days).
     maxResults: "250",
-    fields:
-      "items(id,status,summary,start,end,location,hangoutLink,conferenceData/entryPoints,attendees(self,responseStatus),htmlLink,eventType)",
+    fields: `items(${EVENT_FIELDS})`,
   }).toString();
   const answer = await providerJson<{ items?: CalendarEvent[] }>(
     "google",
     await providerFetch("google", url.toString(), { headers: auth(token) }),
   );
-  const meetings: Meeting[] = [];
-  for (const event of answer.items ?? []) {
-    if (event.status === "cancelled" || NOT_MEETINGS.has(event.eventType ?? "")) continue;
-    const self = event.attendees?.find((attendee) => attendee.self);
-    if (self?.responseStatus === "declined") continue;
-    const start = event.start?.dateTime ?? event.start?.date;
-    const end = event.end?.dateTime ?? event.end?.date;
-    if (!start || !end) continue;
-    const video = event.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === "video");
-    const response = self?.responseStatus;
-    meetings.push({
-      id: event.id,
-      title: event.summary?.trim() || null,
-      start,
-      end,
-      allDay: !event.start?.dateTime,
-      location: event.location?.trim() || null,
-      joinUrl: httpsUrl(video?.uri) ?? httpsUrl(event.hangoutLink),
-      url: httpsUrl(event.htmlLink),
-      attendees: event.attendees?.length ?? 0,
-      response:
-        response === "accepted" || response === "tentative" || response === "needsAction" ? response : null,
-    });
+  return (answer.items ?? []).flatMap((event) => meetingOf(event) ?? []);
+}
+
+/**
+ * One event of the person's main calendar with its description, for meeting
+ * prep; null when it is not a meeting of theirs (anymore).
+ */
+export async function googleMeeting(
+  token: string,
+  id: string,
+): Promise<{ meeting: CalendarMeeting; description: string } | null> {
+  const url = new URL(`${CALENDAR_API}/calendars/primary/events/${encodeURIComponent(id)}`);
+  url.search = new URLSearchParams({ fields: `${EVENT_FIELDS},description` }).toString();
+  const response = await providerFetch("google", url.toString(), { headers: auth(token) });
+  if (response.status === 404 || response.status === 410) {
+    await response.body?.cancel();
+    return null;
   }
-  return meetings;
+  const event = await providerJson<CalendarEvent>("google", response);
+  const meeting = meetingOf(event);
+  return meeting ? { meeting, description: event.description ?? "" } : null;
 }
 
 /** A calendar event as Meetings reads it: who is invited and how it repeats. */

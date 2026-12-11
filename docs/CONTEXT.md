@@ -188,8 +188,8 @@ from their connections when they look; nothing of it is stored.
 
 **Agenda**: what waits for a person across the Hub, each with its day:
 steps of the Logbook's consent process, Handbook change sets to review,
-tasks with a due date (Projects, Notion), important emails, invitations
-the person has not answered, and what others owe them. Each module offers
+tasks with a due date (Projects, Notion), important emails, meetings that
+need the person, and what others owe them. Each module offers
 its part, an **agenda source** (`agenda` in its `ServerModule` and
 `WebModule`). _Avoid_: to-dos, inbox, notifications.
 
@@ -198,8 +198,16 @@ overdue or due today, and what waits without a date. A person's other open
 tasks are on My tasks.
 
 **Coming up**: the overview's agenda for the next 7 days, by day: the
-person's tasks and steps on the day they are due, invitations they have
-not answered, and what they wait for.
+person's tasks and steps on the day they are due, meetings that need them
+(invitations they have not answered, open tasks between them and someone
+invited), and what they wait for.
+
+**Meeting prep** ("Prepared for you"): what the Hub has ready for a meeting
+with others: who is coming (Hub people with their teams, everyone else by
+domain), open Projects tasks between the person and them, and decisions
+and Handbook pages that clearly belong to it. Read when the person looks;
+nothing of the event is kept. _Avoid_: briefing (that is the morning
+brief).
 
 **Waiting for**: a Projects task the person created for someone else,
 open and with a due date; it shows under Coming up on its day, overdue

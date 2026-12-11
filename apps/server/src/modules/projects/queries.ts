@@ -369,6 +369,33 @@ export async function taskStates(
   );
 }
 
+/**
+ * The open tasks between the person and others: those one of them created
+ * and gave the other. Soonest due first.
+ */
+export async function openTasksBetween(
+  db: DbOrTx,
+  personId: string,
+  otherIds: readonly string[],
+): Promise<(TaskSummary & { createdBy: string })[]> {
+  if (otherIds.length === 0) return [];
+  const others = [...otherIds];
+  const rows = await taskSummaries(db)
+    .where(
+      and(
+        or(
+          and(eq(projectTasks.createdBy, personId), inArray(projectTasks.assigneeId, others)),
+          and(eq(projectTasks.assigneeId, personId), inArray(projectTasks.createdBy, others)),
+        ),
+        isNull(projectTasks.archivedAt),
+        ne(projectTasks.status, "done"),
+        or(isNull(projectTasks.projectId), ne(projects.status, "done")),
+      ),
+    )
+    .orderBy(sql`${projectTasks.dueDate} asc nulls last`, ...taskOrder.slice(1));
+  return rows.map((row) => ({ ...toTask(row), createdBy: row.createdBy }));
+}
+
 /** The task T-<number>, if `viewerId` may see it. */
 export async function findTask(db: DbOrTx, number: number, viewerId: string) {
   const [row] = await db

@@ -37,6 +37,35 @@ export const meetingSchema = z.object({
 });
 export type Meeting = z.infer<typeof meetingSchema>;
 
+/** A link in a meeting's prep: a path in the Hub. */
+const prepLink = z.object({ ref: z.string().nullable(), title: z.string(), url: z.string() });
+
+/**
+ * What the Hub has ready for a meeting with others ("Prepared for you"),
+ * from the event's guests, title and description. Read when the person
+ * looks; nothing of the event is stored. Nothing of it goes to the AI model.
+ */
+export const meetingPrepSchema = z.object({
+  /** Hub people invited besides the person, with their active teams. */
+  people: z.array(z.object({ id: z.string(), name: z.string(), teams: z.array(z.string()) })),
+  /** Everyone else invited, summed up by the domain of their address. */
+  guests: z.array(z.object({ domain: z.string(), count: z.number().int() })),
+  /** Open Projects tasks between the person and the Hub people invited: one gave it to the other. */
+  tasks: z.array(
+    prepLink.extend({
+      /** Whom it is assigned to; `yours` when it is the person. */
+      assignee: z.string().nullable(),
+      yours: z.boolean(),
+      due: z.iso.date().nullable(),
+    }),
+  ),
+  /** Decisions of the Logbook that clearly belong to the meeting, and when they were taken. */
+  decisions: z.array(prepLink.extend({ date: z.string().nullable() })),
+  /** Handbook pages that clearly belong to the meeting. */
+  pages: z.array(prepLink),
+});
+export type MeetingPrep = z.infer<typeof meetingPrepSchema>;
+
 export const meetingListSchema = z.object({
   state: sourceStateSchema,
   items: z.array(meetingSchema),

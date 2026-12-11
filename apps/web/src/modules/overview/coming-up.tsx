@@ -27,8 +27,8 @@ function byDay(items: AgendaItem[], today: string): Group[] {
 
 /**
  * "Coming up": the next 7 days, only what needs the person: their tasks
- * and steps on the day they are due, invitations they have not answered,
- * and what others owe them ("Waiting for …"). Sources that cannot be read
+ * and steps on the day they are due, meetings that need them (with their
+ * prep), and what others owe them ("Waiting for …"). Sources that cannot be read
  * are named under "Needs you today".
  */
 export function ComingUpCard() {

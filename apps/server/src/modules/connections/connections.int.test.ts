@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { connectionRequests, connections } from "./schema";
-import { users } from "../../db/schema";
+import { decisionInputSchema } from "@hub/shared/api/logbook";
+import { teams, users, userTeams } from "../../db/schema";
+import { indexKnowledge } from "../../knowledge/indexer";
+import { handbookModule } from "../handbook";
+import { logbookModule } from "../logbook";
+import { logDecision } from "../logbook/entries";
+import { createPage, createSpace } from "../../test/handbook";
 import { resetConfigForTests } from "../../config";
 import { decryptSecret } from "../../core/crypto";
 import { saveConnection } from "./store";
@@ -749,5 +755,176 @@ describe("important emails picked by the AI model", () => {
     expect(answer.body.items.map((item: { id: string }) => item.id)).toEqual(["m1"]);
     await request("GET", "/api/v1/overview/emails", { userId: user.id });
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe("meeting prep", () => {
+  const EVENT = "https://www.googleapis.com/calendar/v3/calendars/primary/events/";
+
+  /** Dan's meeting with Ada, two partners and a room; Ada gave Dan a task. */
+  async function setUp() {
+    const db = getDb();
+    const [finance] = await db.insert(teams).values({ directoryId: "/finance", name: "Finance" }).returning();
+    const [board] = await db.insert(teams).values({ directoryId: "/board", name: "Board" }).returning();
+    const ada = await createUser("member", { name: "Ada", email: "ada@example.org" });
+    const dan = await createUser("member", { name: "Dan", email: "dan@example.org" });
+    const eve = await createUser("member", { name: "Eve", email: "eve@example.org" });
+    await db.insert(userTeams).values({ userId: ada.id, teamId: finance!.id });
+    await connectGoogle(dan.id);
+
+    const project = await request("POST", "/api/v1/projects", {
+      userId: ada.id,
+      body: {
+        name: "Budget",
+        goal: "Plan 2027.",
+        status: "active",
+        ownerId: ada.id,
+        teamId: finance!.id,
+        memberIds: [dan.id, eve.id],
+      },
+    });
+    expect(project.status, JSON.stringify(project.body)).toBe(201);
+    const task = async (userId: string, title: string, assigneeId: string, dueDate: string | null) => {
+      const created = await request("POST", "/api/v1/projects/P-1/tasks", {
+        userId,
+        body: { title, assigneeId, dueDate },
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+    };
+    await task(ada.id, "Collect the numbers", dan.id, "2026-12-14");
+    await task(dan.id, "Check the travel costs", ada.id, null);
+    // Between Dan and Eve, who is not invited.
+    await task(eve.id, "Order a cake", dan.id, null);
+
+    await logDecision(
+      db,
+      { personId: ada.id, isAdmin: false },
+      decisionInputSchema.parse({
+        type: "decision",
+        impact: "medium",
+        reversibility: "two_way",
+        title: "Budget review for 2027",
+        teamId: finance!.id,
+        tagIds: [],
+        summary: "How the budget is reviewed.",
+        links: [],
+        decisionText: "Every team reviews its budget in January.",
+        rationale: "Because.",
+        deciderId: ada.id,
+        involvedIds: [],
+        howDecided: "role_decision",
+        decidedOn: "2026-12-01",
+        personalDataConfirmed: true,
+      }),
+      new Date("2026-12-01T10:00:00Z"),
+    );
+    const open = await createSpace({ slug: "finance", name: "Finance" });
+    const closed = await createSpace({ slug: "board", name: "Board", teams: [board!.id] });
+    await createPage(open, { title: "Budget review checklist", body: "What to bring to the budget review." });
+    await createPage(open, { title: "Coffee machine", body: "How to clean it." });
+    await createPage(closed, { title: "Budget review salaries", body: "Only for the board." });
+    await indexKnowledge(
+      db,
+      new Map([
+        ["logbook", logbookModule.knowledge!],
+        ["handbook", handbookModule.knowledge!],
+      ]),
+      new AbortController().signal,
+    );
+    return { ada, dan };
+  }
+
+  const meeting = (overrides: Record<string, unknown> = {}) => ({
+    id: "m1",
+    status: "confirmed",
+    summary: "Budget review",
+    description: "<p>Bring the <b>numbers</b>.</p>",
+    start: { dateTime: "2026-12-12T10:00:00+01:00" },
+    end: { dateTime: "2026-12-12T11:00:00+01:00" },
+    eventType: "default",
+    htmlLink: "https://calendar.google.com/event?eid=m1",
+    attendees: [
+      { email: "dan@example.org", self: true, responseStatus: "accepted" },
+      { email: "Ada@example.org", responseStatus: "accepted" },
+      { email: "lena@partner.example.org", responseStatus: "needsAction" },
+      { email: "tom@partner.example.org", responseStatus: "accepted" },
+      { email: "sam@other.example.org", responseStatus: "accepted" },
+      { email: "room-1@resource.calendar.google.com", resource: true, responseStatus: "accepted" },
+    ],
+    ...overrides,
+  });
+
+  it("brings who is coming, the open tasks between them, and the decisions and pages that match", async () => {
+    const { ada, dan } = await setUp();
+    const calls = fakeProviders({ [EVENT]: () => json(meeting()) });
+    const answer = await request("GET", "/api/v1/overview/meetings/m1/prep", { userId: dan.id });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect(calls[0]!.url.pathname).toBe("/calendar/v3/calendars/primary/events/m1");
+    expect(calls[0]!.url.searchParams.get("fields")).toContain("description");
+    expect(answer.body).toEqual({
+      people: [{ id: ada.id, name: "Ada", teams: ["Finance"] }],
+      guests: [
+        { domain: "partner.example.org", count: 2 },
+        { domain: "other.example.org", count: 1 },
+      ],
+      tasks: [
+        {
+          ref: "T-1",
+          title: "Collect the numbers",
+          url: "/projects/tasks/T-1",
+          assignee: "Dan",
+          yours: true,
+          due: "2026-12-14",
+        },
+        {
+          ref: "T-2",
+          title: "Check the travel costs",
+          url: "/projects/tasks/T-2",
+          assignee: "Ada",
+          yours: false,
+          due: null,
+        },
+      ],
+      decisions: [expect.objectContaining({ title: "Budget review for 2027", date: expect.any(String) })],
+      // Not the page of a space Dan does not read.
+      pages: [expect.objectContaining({ title: "Budget review checklist", ref: null })],
+    });
+    expect(answer.body.decisions[0].url).toMatch(/^\/logbook\//);
+  });
+
+  it("leaves out tasks while Projects is off", async () => {
+    const { dan } = await setUp();
+    await enableModule(getDb(), "projects", false);
+    fakeProviders({ [EVENT]: () => json(meeting()) });
+    const answer = await request("GET", "/api/v1/overview/meetings/m1/prep", { userId: dan.id });
+    expect(answer.status).toBe(200);
+    expect(answer.body.tasks).toEqual([]);
+    expect(answer.body.people).toHaveLength(1);
+  });
+
+  it("finds nothing for a one-word title, and no meeting that is gone, declined or not the person's", async () => {
+    const { dan } = await setUp();
+    const prep = (id: string, userId = dan.id) =>
+      request("GET", `/api/v1/overview/meetings/${id}/prep`, { userId });
+    fakeProviders({
+      [`${EVENT}short`]: () => json(meeting({ id: "short", summary: "Budget", description: undefined })),
+      [`${EVENT}gone`]: () => json({ error: { code: 404 } }, 404),
+      [`${EVENT}declined`]: () =>
+        json(
+          meeting({
+            id: "declined",
+            attendees: [{ email: "dan@example.org", self: true, responseStatus: "declined" }],
+          }),
+        ),
+    });
+    const short = await prep("short");
+    expect(short.status).toBe(200);
+    expect(short.body).toMatchObject({ decisions: [], pages: [] });
+    expect((await prep("gone")).status).toBe(404);
+    expect((await prep("declined")).status).toBe(404);
+    expect((await prep("not%20an%20id")).status).toBe(404);
+    // Without Google, there is no meeting to prepare.
+    const eve = await createUser("member");
+    expect((await prep("m1", eve.id)).status).toBe(404);
   });
 });

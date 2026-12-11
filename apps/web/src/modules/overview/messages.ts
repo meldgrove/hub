@@ -27,10 +27,12 @@ export const messages = defineMessages({
     comingUp: "Coming up",
     comingUpHint: "The next 7 days: only what needs you.",
     nothingComingUp: "Nothing in the next 7 days",
-    nothingComingUpText: "Tasks with a due date, deadlines and invitations you haven't answered show here.",
+    nothingComingUpText: "Tasks with a due date, deadlines and meetings that need you show here.",
     overdueGroup: "Overdue",
     waitingFor: "Waiting for {name}",
     notAnswered: "Not answered",
+    openBetween: "{count} open tasks between you",
+    openBetween_one: "1 open task between you",
   },
   de: {
     title: "Übersicht",
@@ -58,10 +60,11 @@ export const messages = defineMessages({
     comingUp: "Demnächst",
     comingUpHint: "Die nächsten 7 Tage: nur was dich braucht.",
     nothingComingUp: "In den nächsten 7 Tagen steht nichts an",
-    nothingComingUpText:
-      "Hier stehen Aufgaben mit Fälligkeit, Fristen und Einladungen, die du noch nicht beantwortet hast.",
+    nothingComingUpText: "Hier stehen Aufgaben mit Fälligkeit, Fristen und Termine, die dich brauchen.",
     overdueGroup: "Überfällig",
     waitingFor: "Wartet auf {name}",
     notAnswered: "Nicht beantwortet",
+    openBetween: "{count} offene Aufgaben zwischen euch",
+    openBetween_one: "1 offene Aufgabe zwischen euch",
   },
 });

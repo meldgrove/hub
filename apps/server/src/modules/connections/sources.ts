@@ -10,9 +10,11 @@ import {
   googleCalendarEntries,
   googleCalendarEntry,
   googleEmails,
+  googleMeeting,
   googleMeetings,
   missingGooglePermissions,
   type CalendarEntry,
+  type CalendarMeeting,
 } from "./google";
 import { ProviderAccessError, ProviderError, ProviderPermissionError } from "./http";
 import { notionTasks } from "./notion";
@@ -62,18 +64,19 @@ async function read<T>(
   }
 }
 
-/** Today's meetings in the person's main calendar, in their time zone. */
+/** Today's meetings in the person's main calendar, in their time zone, without the guests' addresses. */
 export async function meetingsOf(person: Person, now = new Date()): Promise<MeetingList> {
   const timeZone = zoneOrUtc(person.timeZone);
   const { start, end } = dayBounds(now, timeZone);
-  return meetingsBetween(person, { start, end, timeZone });
+  const meetings = await meetingsBetween(person, { start, end, timeZone });
+  return { state: meetings.state, items: meetings.items.map(({ guests: _guests, ...meeting }) => meeting) };
 }
 
-/** The meetings in the person's main calendar from `start` until `end`. */
+/** The meetings in the person's main calendar from `start` until `end`, with the guests' addresses. */
 export async function meetingsBetween(
   person: Person,
   range: { start: Date; end: Date; timeZone: string },
-): Promise<MeetingList> {
+): Promise<{ state: SourceState; items: CalendarMeeting[] }> {
   const result = await read(person, "google", "calendar", (_, token) => googleMeetings(token, range));
   return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
 }
@@ -94,6 +97,11 @@ export async function calendarEntryOf(
 ): Promise<{ state: SourceState; entry: CalendarEntry | null }> {
   const result = await read(person, "google", "calendar", (_, token) => googleCalendarEntry(token, eventId));
   return result.state === "ok" ? { state: "ok", entry: result.value } : { state: result.state, entry: null };
+}
+
+/** One meeting of the person's main calendar with its description (meeting prep). */
+export async function meetingOf(person: Person, id: string) {
+  return read(person, "google", "calendar", (_, token) => googleMeeting(token, id));
 }
 
 /** How many important emails the overview shows. */
