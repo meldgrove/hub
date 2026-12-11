@@ -524,6 +524,26 @@ describe("decisions and tasks", () => {
         { title: "Send the agenda", assignee: { id: kim, name: "Kim" }, taskNumber: null, done: false },
       ],
     });
+
+    // A task in a project that is done is no longer open, as on My tasks.
+    const input = { name: "Weekly", status: "active", ownerId: kim, memberIds: [], links: [] };
+    const project = await request("POST", "/api/v1/projects", { userId: kim, body: input });
+    expect(project.status, JSON.stringify(project.body)).toBe(201);
+    const moved = await request("POST", "/api/v1/projects/tasks/T-1/move", {
+      userId: kim,
+      body: { projectId: project.body.id },
+    });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect((await overview(lea)).today).toMatchObject([{ openTasks: 1 }]);
+    const finished = await request("PUT", `/api/v1/projects/P-${project.body.number}`, {
+      userId: kim,
+      body: { ...input, status: "done" },
+    });
+    expect(finished.status, JSON.stringify(finished.body)).toBe(200);
+    expect((await request("GET", "/api/v1/projects/my-tasks", { userId: kim })).body.items).toEqual([]);
+    expect((await overview(lea)).today).toEqual([]);
+    expect((await read(lea, today)).previous).toMatchObject({ id: last, tasks: [] });
+    expect((await read(kim, last)).tasks).toMatchObject([{ done: true }, { done: true }]);
   });
 
   it("suggests decisions and tasks from the notes with the AI model; people confirm each", async () => {

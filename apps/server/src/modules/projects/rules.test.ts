@@ -5,6 +5,7 @@ import {
   canEditTask,
   canSeeTask,
   changesOf,
+  isOpenTask,
   undoPlan,
   withinAiLimit,
   type UndoState,
@@ -26,6 +27,18 @@ describe("who may change a project", () => {
     expect(canEditTask(person("someone"), project, { assigneeId: "someone", ...by })).toBe(true);
     expect(canEditTask(person("someone"), project, { assigneeId: "other", ...by })).toBe(false);
     expect(canEditTask(person("member"), project, { assigneeId: null, ...by })).toBe(true);
+  });
+});
+
+describe("open tasks", () => {
+  const task = { status: "in_progress", archived: false, projectStatus: "active" };
+
+  it("are not done, not archived, and in the inbox or a project that is not done", () => {
+    expect(isOpenTask(task)).toBe(true);
+    expect(isOpenTask({ ...task, projectStatus: null })).toBe(true);
+    expect(isOpenTask({ ...task, status: "done" })).toBe(false);
+    expect(isOpenTask({ ...task, archived: true })).toBe(false);
+    expect(isOpenTask({ ...task, projectStatus: "done" })).toBe(false);
   });
 });
 

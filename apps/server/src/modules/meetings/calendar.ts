@@ -108,8 +108,10 @@ async function lastOfSeries(db: DbOrTx, seriesKey: string, start: Date, viewerId
     .where(eq(meetingTasks.meetingId, log.id));
   const linked = tasks.flatMap((task) => (task.projectTaskId ? [task.projectTaskId] : []));
   const states = (await moduleActive(db, "projects")) ? await taskStates(db, linked, viewerId) : null;
-  // Done only when Projects says so; tasks without a task there stay open.
-  const open = tasks.filter((task) => !(task.projectTaskId && states?.get(task.projectTaskId)?.done)).length;
+  // Closed only when Projects says so; tasks without a task there stay open.
+  const open = tasks.filter(
+    (task) => !(task.projectTaskId && states?.get(task.projectTaskId)?.open === false),
+  ).length;
   return { log, open };
 }
 

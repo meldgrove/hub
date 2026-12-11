@@ -32,6 +32,20 @@ export function canSeeTask(who: Pick<Changer, "personId">, task: TaskAccess): bo
 }
 
 /**
+ * Whether a task is still open: not done, not archived, and in the inbox or
+ * in a project that is not done. My tasks, the agenda, meeting prep and
+ * Meetings count only these (`openTask` in queries.ts is the same rule in SQL).
+ */
+export function isOpenTask(task: {
+  status: string;
+  archived: boolean;
+  /** Its project's status; null in the inbox. */
+  projectStatus: string | null;
+}): boolean {
+  return task.status !== "done" && !task.archived && task.projectStatus !== "done";
+}
+
+/**
  * A task: whoever may change its project, and its assignee. In the inbox
  * (`project` null): its assignee and its creator.
  */
