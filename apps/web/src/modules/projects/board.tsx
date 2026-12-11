@@ -51,16 +51,21 @@ export function TaskBoard(props: { project: ProjectDetail; assignee?: string }) 
   const move = async (task: TaskSummary, status: TaskStatus) => {
     if (task.status === status) return;
     const key = projectKeys.tasks(ref, query);
+    const setStatus = (to: TaskStatus) =>
+      client.setQueryData<TaskList>(key, (data) =>
+        data
+          ? { items: data.items.map((item) => (item.id === task.id ? { ...item, status: to } : item)) }
+          : data,
+      );
     await client.cancelQueries({ queryKey: key });
-    const before = client.getQueryData<TaskList>(key);
-    client.setQueryData<TaskList>(key, (data) =>
-      data ? { items: data.items.map((item) => (item.id === task.id ? { ...item, status } : item)) } : data,
-    );
+    setStatus(status);
     try {
       await act("patch", `/tasks/${formatTaskRef(task.number)}`, { status });
       toast.success(t("movedTo", { ref: formatTaskRef(task.number), status: t(`task_${status}`) }));
     } catch (error) {
-      client.setQueryData(key, before);
+      // Put back only this card (other moves may have finished since), then load what the Hub has.
+      setStatus(task.status);
+      void client.invalidateQueries({ queryKey: key });
       toast.error(errorMessage(error));
     }
   };
