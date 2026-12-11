@@ -38,8 +38,11 @@ export function HandbookTasks() {
   const format = useFormatter();
   const spaces = useQuery(spacesQuery);
   const inReview = useQuery(changeSetListQuery({ status: "in_review" }));
+  // Spaces from GitHub have no change sets.
   const reviewed = new Set(
-    (spaces.data?.items ?? []).filter((space) => space.myRole && !space.archived).map((space) => space.slug),
+    (spaces.data?.items ?? [])
+      .filter((space) => space.myRole && !space.archived && space.source === "pages")
+      .map((space) => space.slug),
   );
   if (spaces.isPending || (spaces.isSuccess && reviewed.size === 0)) return null;
   const waiting = (inReview.data?.items ?? []).filter((item) => reviewed.has(item.space.slug));

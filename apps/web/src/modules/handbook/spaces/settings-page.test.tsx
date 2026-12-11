@@ -20,6 +20,7 @@ function space(overrides: Partial<Space> = {}): Space {
     name: "IT",
     description: "Laptops and accounts.",
     archived: false,
+    source: "pages",
     access: "everyone",
     teams: [],
     pageCount: 3,
@@ -34,9 +35,11 @@ function space(overrides: Partial<Space> = {}): Space {
       manageOwners: false,
       propose: true,
       seeDrafts: true,
+      readOnly: false,
     },
     openChangeSets: 0,
     createdAt: "2026-11-01T10:00:00.000Z",
+    git: null,
     ...overrides,
   };
 }
@@ -261,6 +264,62 @@ describe("space settings", () => {
       expect(fetch).toHaveBeenCalledWith(
         `/api/v1/handbook/spaces/it/members/${rita.id}`,
         expect.objectContaining({ method: "PUT", body: JSON.stringify({ role: "editor" }) }),
+      ),
+    );
+  });
+
+  it("shows a space from GitHub's repository instead of properties and page types", async () => {
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const path = url.split("?")[0];
+      const body =
+        path === "/api/v1/handbook/spaces/it"
+          ? space({
+              source: "git",
+              abilities: {
+                ...space().abilities,
+                editLive: false,
+                review: false,
+                propose: false,
+                readOnly: true,
+              },
+              git: {
+                repository: "example-org/it-docs",
+                url: "https://github.com/example-org/it-docs",
+                directory: "docs",
+                include: [{ key: "visibility", values: ["public", "staff"] }],
+                exclude: [],
+                commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+                syncRequestedAt: null,
+                checkedAt: "2026-11-17T10:00:00.000Z",
+                syncedAt: "2026-11-17T10:00:00.000Z",
+                error: null,
+                skipped: [],
+              },
+            })
+          : { items: [] };
+      return new Response(JSON.stringify(body), {
+        status: init?.method === "POST" ? 202 : 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    renderSettings(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    expect(await screen.findByText("This space comes from GitHub")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "example-org/it-docs" })).toHaveAttribute(
+      "href",
+      "https://github.com/example-org/it-docs",
+    );
+    expect(screen.getByText("visibility = public, staff")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("IT");
+    expect(screen.queryByText("Properties")).toBeNull();
+    expect(screen.queryByText("Page types")).toBeNull();
+    expect(screen.queryByText("Add from a template")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/v1/handbook/spaces/it/git/sync",
+        expect.objectContaining({ method: "POST" }),
       ),
     );
   });

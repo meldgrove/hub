@@ -2,8 +2,9 @@ import { z } from "zod";
 import { idSchema } from "../common";
 import { pageTypeDefinitionSchema, propertyDefinitionSchema } from "../../handbook/page";
 import { MAX_SPACE_SLUG_LENGTH, RESERVED_SPACE_SLUGS, SPACE_SLUG_PATTERN } from "../../handbook/paths";
-import { spaceAccessSchema, spaceRoleSchema } from "../../handbook/roles";
+import { spaceAccessSchema, spaceRoleSchema, spaceSourceSchema } from "../../handbook/roles";
 import { spaceTemplateKeySchema } from "../../handbook/space-templates";
+import { gitSettingsSchema, gitSourceSchema } from "./git";
 
 export const spaceSlugSchema = z
   .string()
@@ -21,6 +22,8 @@ export const abilitiesSchema = z.object({
   manageOwners: z.boolean(),
   propose: z.boolean(),
   seeDrafts: z.boolean(),
+  /** The space comes from GitHub: its pages change there. */
+  readOnly: z.boolean(),
 });
 
 /** A team a space is for. */
@@ -33,6 +36,8 @@ export const spaceSummarySchema = z.object({
   name: z.string(),
   description: z.string(),
   archived: z.boolean(),
+  /** pages: people write its pages; git: they come from a GitHub repository (read-only). */
+  source: spaceSourceSchema,
   /** Who reads it: every member, or the people of `teams` (and its owners and editors). */
   access: spaceAccessSchema,
   /** The active teams it is for; empty for everyone. */
@@ -52,9 +57,11 @@ export const spaceListQuerySchema = z.object({
 });
 
 /** Every space for admins, also those they may not read: no page counts. */
-export const adminSpaceSchema = spaceSummarySchema
-  .omit({ pageCount: true, myRole: true })
-  .extend({ owners: z.array(z.object({ id: idSchema, name: z.string() })) });
+export const adminSpaceSchema = spaceSummarySchema.omit({ pageCount: true, myRole: true }).extend({
+  owners: z.array(z.object({ id: idSchema, name: z.string() })),
+  /** For spaces from GitHub: the repository and its sync. */
+  git: gitSourceSchema.nullable(),
+});
 export type AdminSpace = z.infer<typeof adminSpaceSchema>;
 export const adminSpaceListSchema = z.object({
   items: z.array(adminSpaceSchema),
@@ -84,6 +91,8 @@ export const spaceSchema = spaceSummarySchema.extend({
   /** Open change sets of this space (open or in review) the viewer may see. */
   openChangeSets: z.number().int(),
   createdAt: z.string(),
+  /** For spaces from GitHub: the repository and its sync (errors and skipped files for those who manage it). */
+  git: gitSourceSchema.nullable(),
 });
 export type Space = z.infer<typeof spaceSchema>;
 
@@ -94,6 +103,8 @@ export const spaceCreateSchema = z
     description: z.string().trim().max(500).default(""),
     /** What the space starts with: page types, properties and starter pages (`space-templates.ts`). */
     template: spaceTemplateKeySchema.default("blank"),
+    /** A space from a GitHub repository: read-only, its pages come from there; no template. */
+    git: gitSettingsSchema.optional(),
     access: spaceAccessSchema.default("everyone"),
     teamIds: teamIdsSchema.default([]),
     /** The people who own it (e.g. the team's lead). */
@@ -104,6 +115,8 @@ export const spaceCreateSchema = z
     path: ["teamIds"],
   });
 export type SpaceCreate = z.infer<typeof spaceCreateSchema>;
+/** What a client sends; fields with defaults may be left out (a space from GitHub has no template). */
+export type SpaceCreateInput = z.input<typeof spaceCreateSchema>;
 
 export const spaceUpdateSchema = z.object({
   name: z.string().trim().min(1, "Add a name").max(80).optional(),

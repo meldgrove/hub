@@ -8,6 +8,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "@hub/shared/api/handbook/pages";
 import type { Space } from "@hub/shared/api/handbook/spaces";
@@ -20,6 +21,7 @@ const abilities = {
   manageOwners: false,
   propose: true,
   seeDrafts: true,
+  readOnly: false,
 };
 
 const space: Space = {
@@ -28,6 +30,7 @@ const space: Space = {
   name: "IT",
   description: "",
   archived: false,
+  source: "pages",
   access: "everyone",
   teams: [],
   pageCount: 2,
@@ -38,6 +41,7 @@ const space: Space = {
   abilities,
   openChangeSets: 0,
   createdAt: "2026-11-01T09:00:00.000Z",
+  git: null,
 };
 
 function page(overrides: Partial<Page> = {}): Page {
@@ -75,12 +79,12 @@ function page(overrides: Partial<Page> = {}): Page {
   };
 }
 
-function render404(reply: Page) {
+function render404(reply: Page, spaceReply: Space = space) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       const path = url.split("?")[0];
-      const body = path === "/api/v1/handbook/spaces/it" ? space : reply;
+      const body = path === "/api/v1/handbook/spaces/it" ? spaceReply : reply;
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -188,6 +192,114 @@ describe("PageView", () => {
     ).toEqual(["Connect", "Disconnect"]);
     // No backlinks: no empty section.
     expect(screen.queryByRole("heading", { name: "Linked from" })).toBeNull();
+  });
+
+  it("shows a page of a space from GitHub with where it changes, and no way to change it here", async () => {
+    const fromGitHub = { ...abilities, editLive: false, review: false, propose: false, readOnly: true };
+    render404(
+      page({ abilities: fromGitHub, status: "active", lock: null, changeSets: [], updatedBy: null }),
+      {
+        ...space,
+        source: "git",
+        properties: [],
+        pageTypes: [],
+        abilities: fromGitHub,
+        git: {
+          repository: "example-org/it-docs",
+          url: "https://github.com/example-org/it-docs",
+          directory: "docs",
+          include: [],
+          exclude: [],
+          commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+          syncRequestedAt: null,
+          checkedAt: "2026-11-17T09:00:00.000Z",
+          syncedAt: "2026-11-17T09:00:00.000Z",
+        },
+      },
+    );
+    const notice = await screen.findByRole("note");
+    expect(notice).toHaveTextContent(
+      "This space comes from GitHub: example-org/it-docs. Change its pages there.",
+    );
+    expect(within(notice).queryByRole("button", { name: "Sync now" })).toBeNull();
+    expect(screen.getByText(/Updated .* from GitHub/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Suggest an edit" })).toBeNull();
+    // History and the Markdown file stay.
+    expect(screen.getAllByRole("link", { name: "History" }).length).toBeGreaterThan(0);
+
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Download the Markdown file" })).toBeInTheDocument();
+    for (const action of ["New page below", "Move or rename", "Delete"]) {
+      expect(screen.queryByRole("menuitem", { name: action })).toBeNull();
+    }
+  });
+
+  it("shows the new text once a sync its owner asked for changed the page", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const owner = {
+      ...abilities,
+      editLive: false,
+      review: false,
+      propose: false,
+      readOnly: true,
+      manage: true,
+    };
+    const git = {
+      repository: "example-org/it-docs",
+      url: "https://github.com/example-org/it-docs",
+      directory: "docs",
+      include: [],
+      exclude: [],
+      commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      syncRequestedAt: "2026-11-17T10:00:00.000Z",
+      checkedAt: "2026-11-17T09:00:00.000Z",
+      syncedAt: "2026-11-17T09:00:00.000Z",
+    };
+    const reply = page({ abilities: owner, status: "active", lock: null, changeSets: [], updatedBy: null });
+    const spaceReply: Space = { ...space, source: "git", abilities: owner, git };
+    render404(reply, spaceReply);
+    expect(await screen.findByText(/A sync runs within a minute/)).toBeInTheDocument();
+    expect(screen.queryByText("Connect with the new client.")).toBeNull();
+
+    // The worker synced: the space and the page changed.
+    spaceReply.git = { ...git, syncRequestedAt: null, syncedAt: "2026-11-17T10:00:30.000Z" };
+    reply.body = "# VPN\n\nConnect with the new client.\n";
+    reply.markdown = `---\ntitle: VPN\n---\n\n${reply.body}`;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await screen.findByText("Connect with the new client.")).toBeInTheDocument();
+    expect(screen.queryByText(/A sync runs within a minute/)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("offers no sync of an archived space from GitHub", async () => {
+    const owner = {
+      ...abilities,
+      editLive: false,
+      review: false,
+      propose: false,
+      readOnly: true,
+      manage: true,
+    };
+    render404(page({ abilities: owner, status: "active", lock: null, changeSets: [], updatedBy: null }), {
+      ...space,
+      source: "git",
+      archived: true,
+      abilities: owner,
+      git: {
+        repository: "example-org/it-docs",
+        url: "https://github.com/example-org/it-docs",
+        directory: "docs",
+        include: [],
+        exclude: [],
+        commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+        syncRequestedAt: null,
+        checkedAt: "2026-11-17T09:00:00.000Z",
+        syncedAt: "2026-11-17T09:00:00.000Z",
+      },
+    });
+    const notice = await screen.findByRole("note");
+    expect(within(notice).queryByRole("button", { name: "Sync now" })).toBeNull();
   });
 
   it("offers readers only a suggestion", async () => {

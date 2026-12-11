@@ -19,6 +19,7 @@ function space(slug: string, overrides: Partial<SpaceSummary> = {}): SpaceSummar
     name: slug.toUpperCase(),
     description: "",
     archived: false,
+    source: "pages",
     access: "everyone",
     teams: [],
     pageCount: 1,

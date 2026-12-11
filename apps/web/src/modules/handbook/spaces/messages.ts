@@ -15,6 +15,8 @@ export const messages = defineMessages({
     noPages: "No pages yet",
     noPagesEditor: "Create the first page of this space.",
     noPagesReader: "Editors of this space have not added pages yet. You can suggest one.",
+    noPagesGitFirst: "The first sync brings the pages from GitHub, usually within a minute.",
+    noPagesGit: "No Markdown file in the repository matches this space's folder and filters.",
     recent: "Recent changes",
     noRecent: "No changes yet.",
     openChanges: "{count} suggested changes waiting",
@@ -79,6 +81,10 @@ export const messages = defineMessages({
       "Editors change pages directly, see drafts and review change sets; owners also set up this space and choose its editors. Only admins choose owners.",
     membersHelpAdmin:
       "Editors change pages directly, see drafts and review change sets; owners also set up this space and choose its editors.",
+    membersHelpGit:
+      "The pages of this space change in GitHub. Editors see its drafts; owners also change its name and description, choose its editors and ask for a sync. Only admins choose owners.",
+    membersHelpGitAdmin:
+      "The pages of this space change in GitHub. Editors see its drafts; owners also change its name and description, choose its editors and ask for a sync.",
     person: "Person",
     role: "Role",
     roleOf: "Role of {name}",
@@ -158,6 +164,8 @@ export const messages = defineMessages({
     noPagesEditor: "Leg die erste Seite dieses Bereichs an.",
     noPagesReader:
       "Die Redaktion dieses Bereichs hat noch keine Seiten angelegt. Du kannst eine vorschlagen.",
+    noPagesGitFirst: "Der erste Abgleich bringt die Seiten aus GitHub, meist innerhalb einer Minute.",
+    noPagesGit: "Keine Markdown-Datei im Repository passt zum Ordner und zu den Filtern dieses Bereichs.",
     recent: "Letzte Änderungen",
     noRecent: "Noch keine Änderungen.",
     openChanges: "{count} vorgeschlagene Änderungen warten",
@@ -219,6 +227,10 @@ export const messages = defineMessages({
       "Die Redaktion ändert Seiten direkt, sieht Entwürfe und prüft Änderungspakete; Verantwortliche richten außerdem den Bereich ein und wählen die Redaktion. Nur Admins wählen Verantwortliche.",
     membersHelpAdmin:
       "Die Redaktion ändert Seiten direkt, sieht Entwürfe und prüft Änderungspakete; Verantwortliche richten außerdem den Bereich ein und wählen die Redaktion.",
+    membersHelpGit:
+      "Die Seiten dieses Bereichs ändern sich in GitHub. Die Redaktion sieht seine Entwürfe; Verantwortliche ändern außerdem Name und Beschreibung, wählen die Redaktion und fordern einen Abgleich an. Nur Admins wählen Verantwortliche.",
+    membersHelpGitAdmin:
+      "Die Seiten dieses Bereichs ändern sich in GitHub. Die Redaktion sieht seine Entwürfe; Verantwortliche ändern außerdem Name und Beschreibung, wählen die Redaktion und fordern einen Abgleich an.",
     person: "Person",
     role: "Rolle",
     roleOf: "Rolle von {name}",

@@ -3,21 +3,30 @@ import type {
   AdminSpace,
   AdminSpaceList,
   SpaceAccessInput,
-  SpaceCreate,
+  SpaceCreateInput,
   SpaceMember,
 } from "@hub/shared/api/handbook/spaces";
 import type { SpaceRole } from "@hub/shared/handbook/roles";
 import { api } from "../api";
+import { SYNC_POLL_MS, syncPoll } from "../git/api";
 
 export const adminKeys = {
   spaces: ["handbook", "admin", "spaces"] as const,
 };
 
-/** Every space with its access and owners, also those the admin does not read, and the teams to choose from. */
+/**
+ * Every space with its access and owners, also those the admin does not
+ * read, and the teams to choose from. While a space from GitHub waits for a
+ * sync, the list asks again every few seconds.
+ */
 export function useAdminSpaces() {
   return useQuery({
     queryKey: adminKeys.spaces,
     queryFn: ({ signal }) => api.get<AdminSpaceList>("/admin/spaces", undefined, signal),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((space) => syncPoll(space.git, space.archived) !== false)
+        ? SYNC_POLL_MS
+        : false,
   });
 }
 
@@ -35,7 +44,7 @@ function useRefreshSpaces() {
 export function useCreateSpace() {
   const refresh = useRefreshSpaces();
   return useMutation({
-    mutationFn: (input: SpaceCreate) => api.post<AdminSpace>("/spaces", input),
+    mutationFn: (input: SpaceCreateInput) => api.post<AdminSpace>("/spaces", input),
     onSettled: refresh,
   });
 }

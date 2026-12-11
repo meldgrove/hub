@@ -10,6 +10,7 @@ const messages = defineMessages({
     empty: "No changes yet.",
     by: "{name}",
     via: "{name} via {client}",
+    byGitHub: "by GitHub",
     moved: "moved",
     deleted: "deleted",
     restored: "restored",
@@ -19,6 +20,7 @@ const messages = defineMessages({
     empty: "Noch keine Änderungen.",
     by: "{name}",
     via: "{name} über {client}",
+    byGitHub: "von GitHub",
     moved: "verschoben",
     deleted: "gelöscht",
     restored: "wiederhergestellt",
@@ -64,11 +66,13 @@ export function RecentChanges({
           </span>
           <span className="text-muted-foreground text-xs">
             {kind[revision.kind]} ·{" "}
-            {revision.author
-              ? revision.clientName
-                ? t("via", { name: revision.author.name, client: revision.clientName })
-                : t("by", { name: revision.author.name })
-              : null}{" "}
+            {revision.via === "git"
+              ? t("byGitHub")
+              : revision.author
+                ? revision.clientName
+                  ? t("via", { name: revision.author.name, client: revision.clientName })
+                  : t("by", { name: revision.author.name })
+                : null}{" "}
             · <time dateTime={revision.createdAt}>{format.relative(revision.createdAt)}</time>
           </span>
         </li>

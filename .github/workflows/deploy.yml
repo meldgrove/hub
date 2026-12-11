@@ -148,6 +148,7 @@ jobs:
             GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET NOTION_CLIENT_ID NOTION_CLIENT_SECRET
             EMBEDDINGS_URL EMBEDDINGS_MODEL EMBEDDINGS_API_KEY EMBEDDINGS_MIN_SCORE
             ITKB_WEBHOOK_SECRET ITKB_GROUPS
+            GITHUB_APP_ID GITHUB_APP_PRIVATE_KEY GITHUB_WEBHOOK_SECRET
           OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
           OIDC_CLIENT_ID: ${{ vars.OIDC_CLIENT_ID }}
           OIDC_CLIENT_SECRET: ${{ secrets.OIDC_CLIENT_SECRET }}
@@ -179,6 +180,12 @@ jobs:
           EMBEDDINGS_MIN_SCORE: ${{ vars.EMBEDDINGS_MIN_SCORE }}
           ITKB_WEBHOOK_SECRET: ${{ secrets.ITKB_WEBHOOK_SECRET }}
           ITKB_GROUPS: ${{ vars.ITKB_GROUPS }}
+          # Spaces from GitHub. Actions refuses secret and variable names that start
+          # with GITHUB_, hence HANDBOOK_. GITHUB_API_URL is the runner's own; a Hub
+          # that uses GitHub Enterprise Server sets it another way.
+          GITHUB_APP_ID: ${{ vars.HANDBOOK_GITHUB_APP_ID }}
+          GITHUB_APP_PRIVATE_KEY: ${{ secrets.HANDBOOK_GITHUB_APP_PRIVATE_KEY }}
+          GITHUB_WEBHOOK_SECRET: ${{ secrets.HANDBOOK_GITHUB_WEBHOOK_SECRET }}
         run: |
           if [ -z "$DEPLOY_HOST" ]; then
             echo "::notice::The environment production has no DEPLOY_HOST yet: built $IMAGE_REF, deployed nothing."

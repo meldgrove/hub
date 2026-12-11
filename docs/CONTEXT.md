@@ -194,3 +194,9 @@ _Avoid_: pull request, proposal (that is the Logbook's), draft.
 
 **Upload**: an image or file stored in a space and linked from pages.
 _Avoid_: attachment (in code), asset.
+
+**Space from GitHub**: a read-only space whose pages are the Markdown files
+of a GitHub repository's default branch, chosen by its **filters** (include
+and exclude rules on the frontmatter). A **sync** brings it up to the
+repository's latest commit. _Avoid_: mirror, import (for the whole), git
+space (in text).

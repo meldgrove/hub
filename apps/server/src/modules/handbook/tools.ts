@@ -102,6 +102,10 @@ const pageRef = z
 const changeSetNumber = z.number().int().min(1).describe("The change set's number");
 
 const url = (path: string) => `${config().APP_URL}${path}`;
+
+/** What AI apps learn about a space from GitHub. */
+const READ_ONLY_NOTE =
+  "This space comes from a GitHub repository: its pages are read-only here and change only in the repository.";
 const pageUrl = (space: string, path: string) => url(pagePath(space, path));
 const changeSetUrl = (number: number) => url(`/handbook/changes/${number}`);
 
@@ -183,7 +187,8 @@ function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "List spaces",
       description:
-        "Lists the spaces (knowledge bases): slug, name, description, number of pages, and your role there (owner, editor or none).",
+        "Lists the spaces (knowledge bases): slug, name, description, number of pages, and your role there (owner, editor or none). " +
+        "Spaces with readOnly come from a GitHub repository: read them, but nobody changes their pages in the Hub.",
       inputSchema: {},
       annotations: READ,
     },
@@ -198,6 +203,7 @@ function registerTools(server: McpServer, context: ToolContext) {
             pages: space.pageCount,
             yourRole: space.myRole,
             url: pageUrl(space.slug, ""),
+            ...(space.source === "git" ? { readOnly: READ_ONLY_NOTE } : {}),
           })),
         };
       }),
@@ -268,6 +274,12 @@ function registerTools(server: McpServer, context: ToolContext) {
           space: detail.slug,
           name: detail.name,
           description: detail.description,
+          ...(detail.git
+            ? {
+                readOnly: `${READ_ONLY_NOTE} Repository: ${detail.git.repository}.`,
+                repository: detail.git.repository,
+              }
+            : {}),
           builtInProperties: BUILT_IN_KEYS.map((key) => ({ key, ...BUILT_IN_PROPERTIES[key] })),
           properties: detail.properties,
           pageTypes: detail.pageTypes,
@@ -764,6 +776,6 @@ function registerTools(server: McpServer, context: ToolContext) {
 
 /** The Handbook's tools for the Hub's MCP server. */
 export const handbookTools: ModuleTools = {
-  instructions: `Handbook: spaces (one per team or topic) of pages. Each page is a Markdown file with YAML frontmatter (title, description, tags and the space's own properties) and has a path, e.g. it/onboarding/laptop (<space>/<path>). search finds pages too (source handbook); read one with read_page, browse with list_spaces and list_pages, older versions with page_history and read_revision. You read the spaces your person may read. You never change live pages: work in a change set, which an editor of the space reviews and merges. 1. start_change_set in the page's space (one change set per space). 2. Change pages with edit_page (exact text replacements; read the page with read_page and change_set first and copy old_text exactly), write_page (a whole file), create_page, move_page or delete_page; get_space_schema lists the allowed frontmatter. 3. Check get_change_set (errors in checks block merging), then submit_change_set. Reviewers may ask for changes in the timeline (get_change_set): fix them in the same change set and submit again. Write plain Markdown (CommonMark, GitHub tables, callouts like > [!NOTE]); no HTML. Never put personal data into pages.`,
+  instructions: `Handbook: spaces (one per team or topic) of pages. Each page is a Markdown file with YAML frontmatter (title, description, tags and the space's own properties) and has a path, e.g. it/onboarding/laptop (<space>/<path>). search finds pages too (source handbook); read one with read_page, browse with list_spaces and list_pages, older versions with page_history and read_revision. You read the spaces your person may read. Spaces from GitHub (readOnly in list_spaces) are read-only: their pages change only in the repository, so no change sets there. You never change live pages: work in a change set, which an editor of the space reviews and merges. 1. start_change_set in the page's space (one change set per space). 2. Change pages with edit_page (exact text replacements; read the page with read_page and change_set first and copy old_text exactly), write_page (a whole file), create_page, move_page or delete_page; get_space_schema lists the allowed frontmatter. 3. Check get_change_set (errors in checks block merging), then submit_change_set. Reviewers may ask for changes in the timeline (get_change_set): fix them in the same change set and submit again. Write plain Markdown (CommonMark, GitHub tables, callouts like > [!NOTE]); no HTML. Never put personal data into pages.`,
   register: registerTools,
 };

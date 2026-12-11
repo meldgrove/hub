@@ -7,7 +7,13 @@ import { changeSetEvents, changeSetItems, changeSets, pageRevisions, pages } fro
 import type { Principal } from "../principal";
 import { forbidden, notFound } from "../../../http/errors";
 import { markFilesUsed } from "../files";
-import { getSpaceById, spaceContext, type SpaceContext } from "../spaces/access";
+import {
+  getSpaceById,
+  isGitSpace,
+  READ_ONLY_MESSAGE,
+  spaceContext,
+  type SpaceContext,
+} from "../spaces/access";
 import { spaceVisibility } from "../spaces/visibility";
 import type { PageRow } from "../pages/core";
 
@@ -48,7 +54,8 @@ export function accessOf(
   const user = principal;
   const isAuthor = changeSet.authorId === user.id;
   const active = ACTIVE_STATUSES.includes(changeSet.status as ChangeSetStatus);
-  const archived = context.space.archivedAt !== null;
+  // Spaces from GitHub are read-only like archived ones: nothing changes here.
+  const archived = context.space.archivedAt !== null || isGitSpace(context.space);
   const review = context.abilities.review;
   const edit = active && !archived && (isAuthor || review);
   return {
@@ -100,7 +107,8 @@ export function requireAccess(
   what: Exclude<keyof ChangeSetAccess, "changeSet" | "context" | "user" | "isAuthor">,
 ) {
   if (access[what]) return;
-  // Archived spaces are read-only: no changes, comments or status changes.
+  // Archived spaces and spaces from GitHub are read-only: no changes, comments or status changes.
+  if (isGitSpace(access.context.space)) throw forbidden(READ_ONLY_MESSAGE);
   if (access.context.space.archivedAt) throw forbidden("This space is archived; it can only be read");
   const status = access.changeSet.status;
   if (what === "edit" || what === "submit" || what === "close") {

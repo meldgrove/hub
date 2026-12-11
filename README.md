@@ -19,7 +19,8 @@ decisions.
 - **Handbook**: the organisation's pages in spaces for everyone or for
   chosen teams, written in rich text or Markdown. Owners and editors change
   pages; readers and AI apps suggest changes for them to review and merge.
-  Every version stays in the history.
+  Every version stays in the history. A space can also show a GitHub
+  repository's Markdown files, read-only and in sync with every push.
 - **People and teams** from Keycloak groups (read through the Admin API) or
   from the groups claim of any OpenID Connect provider.
 - **Roles from your sign-in**: member and admin, from groups. Signing out at

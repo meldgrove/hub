@@ -29,9 +29,12 @@ export function useRevisionLabel() {
   };
 }
 
-/** Who made a revision and how: "Ada via Claude · from change set #4". */
+/** Who made a revision and how: "Ada via Claude · from change set #4", or "by GitHub" for a sync. */
 export function RevisionMeta({ revision }: { revision: RevisionSummary }) {
   const t = useT(messages);
+  if (revision.via === "git") {
+    return <span className="text-muted-foreground text-sm">{t("byGitHub")}</span>;
+  }
   return (
     <span className="text-muted-foreground text-sm">
       {revision.author?.name ?? ""}

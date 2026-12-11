@@ -84,6 +84,17 @@ AI model**), not here: [Morning brief](morning-brief.md).
 | `FILES_DIR`     | `/data/files` in the image | Where the Handbook keeps uploaded images and attachments ([Handbook](handbook.md#images-and-files)); back it up. |
 | `MAX_UPLOAD_MB` | `20`                       | The largest upload, in MB.                                                                                       |
 
+Spaces from GitHub ([Handbook](handbook.md#spaces-from-github)) need a
+GitHub App; without `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` they keep
+their pages but no longer sync, and say why.
+
+| Variable                 | Default                  | Description                                                                                                         |
+| ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `GITHUB_APP_ID`          |                          | The GitHub App's ID (or client ID). Set it together with the private key.                                           |
+| `GITHUB_APP_PRIVATE_KEY` |                          | The GitHub App's private key (PEM). On one line, write its line breaks as `\n`.                                     |
+| `GITHUB_WEBHOOK_SECRET`  |                          | The GitHub App's webhook secret, at least 32 characters. The webhook is off when unset; the daily check still runs. |
+| `GITHUB_API_URL`         | `https://api.github.com` | GitHub's API; for GitHub Enterprise Server `https://<host>/api/v3`.                                                 |
+
 ## Search by meaning
 
 Search finds documents by their words without any of these. With them, it

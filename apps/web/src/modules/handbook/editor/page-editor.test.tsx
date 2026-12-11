@@ -22,6 +22,7 @@ const space: Space = {
   name: "IT",
   description: "",
   archived: false,
+  source: "pages",
   access: "everyone",
   teams: [],
   pageCount: 2,
@@ -36,8 +37,10 @@ const space: Space = {
     manageOwners: false,
     propose: true,
     seeDrafts: true,
+    readOnly: false,
   },
   openChangeSets: 0,
+  git: null,
   createdAt: "2026-11-01T09:00:00.000Z",
 };
 

@@ -114,7 +114,15 @@ export function MembersCard({ space }: { space: Space }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("members")}</CardTitle>
-        <CardDescription>{canOwners ? t("membersHelpAdmin") : t("membersHelp")}</CardDescription>
+        <CardDescription>
+          {space.abilities.readOnly
+            ? canOwners
+              ? t("membersHelpGitAdmin")
+              : t("membersHelpGit")
+            : canOwners
+              ? t("membersHelpAdmin")
+              : t("membersHelp")}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {members.isPending ? (
