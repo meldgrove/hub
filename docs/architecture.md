@@ -354,6 +354,8 @@ person in the web app, or, for the MCP tools, the person an AI app acts for.
 `tools.ts` runs each tool through the same routes in the process
 (`client.ts`; the app's requests are marked in memory, never by a header),
 so apps get the same checks, and logs each call (`withActivity`).
+`GET /api/v1/handbook/pages?q=&space=` finds live pages by title or path
+for the editors' link pickers, through the same visibility.
 `knowledge.ts` offers live pages to the shared index (key: the page's ID)
 with their readers; changes to a space's access or people queue all its
 pages. Uploads are files under `FILES_DIR` (`files.ts`); the worker's
@@ -372,8 +374,13 @@ session of the person with that `sub` (`users.directory_id`).
 
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
 (`overview` with My tasks, `people`, `profile`, `admin`, `connections`,
-`brief`, `logbook`, `projects`; the Handbook's pages come next); see
-[Modules](#modules).
+`brief`, `logbook`, `projects`, `handbook`); see [Modules](#modules).
+The Handbook's pages (`/handbook/<space>/<path>`, `/admin/handbook`) load
+lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
+of the main bundle; its editors take the whole window (the module's
+`rootRoutes`, outside the frame), and old `/s/<space>/<path>` links
+redirect. A page adds steps below its sidebar entry to the breadcrumbs
+with `usePageCrumbs` (`app/page-crumbs.ts`).
 The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
 allows: each entry and proposal comes with the viewer's permissions, and the
 forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the

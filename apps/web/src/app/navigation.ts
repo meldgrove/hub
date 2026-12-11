@@ -48,9 +48,14 @@ export type Crumb = { label: string; href?: string };
 
 /**
  * Where a page sits: the sidebar item it belongs to, and a link back to it
- * from the pages below it. Pages outside the sidebar (settings) pass their own.
+ * from the pages below it, followed by the steps the page names itself
+ * (`below`, `usePageCrumbs`). Pages outside the sidebar (settings) pass their own.
  */
-export function breadcrumbsFor(pathname: string, items: { label: string; href: string }[]): Crumb[] {
+export function breadcrumbsFor(
+  pathname: string,
+  items: { label: string; href: string }[],
+  below: Crumb[] = [],
+): Crumb[] {
   const item = items
     .filter(
       (candidate) =>
@@ -59,5 +64,5 @@ export function breadcrumbsFor(pathname: string, items: { label: string; href: s
     .sort((a, b) => b.href.length - a.href.length)[0];
   if (!item) return [];
   if (pathname === item.href) return [{ label: item.label }];
-  return [{ label: item.label, href: item.href }];
+  return [{ label: item.label, href: item.href }, ...below];
 }

@@ -1,18 +1,20 @@
 import { Hono, type Context } from "hono";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import {
   draftPutSchema,
   lockRenewSchema,
   pageByPathQuerySchema,
   pageCreateSchema,
+  pageFindQuerySchema,
   pageMoveSchema,
   pageSaveSchema,
   revisionListQuerySchema,
   revisionRestoreSchema,
+  type PageFoundList,
 } from "@hub/shared/api/handbook/pages";
 import { joinPath } from "@hub/shared/handbook/paths";
 import { getDb, type DbOrTx } from "../../../db/client";
-import { drafts, editLocks, pages } from "../schema";
+import { drafts, editLocks, pages, spaces } from "../schema";
 import type { AppEnv } from "../../../http/env";
 import { notFound } from "../../../http/errors";
 import { markFilesUsed } from "../files";
@@ -20,7 +22,7 @@ import { idParam, jsonBody, queryOf } from "../../../http/middleware";
 import { principalOf, webPrincipalOf } from "../principal";
 import type { Principal } from "../principal";
 import { getSpaceById, requireAbility, spaceContext, type SpaceContext } from "../spaces/access";
-import { spaceVisibility } from "../spaces/visibility";
+import { spaceVisibility, visibilityOf } from "../spaces/visibility";
 import {
   authorOf,
   createLivePage,
@@ -69,6 +71,51 @@ router.get("/spaces/:space/pages/by-path", async (c) => {
   if (!page) throw notFound("No such page");
   await spaceVisibility(context).assertPage(getDb(), page);
   return c.json(await pageView(getDb(), principal, context, page));
+});
+
+/** The text with `%`, `_` and `\` escaped, so they match themselves in ILIKE. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
+
+/**
+ * Pages for the editors' link pickers: each word in the title or the path,
+ * titles that start with the words first. Only pages the viewer sees
+ * (`livePages`); a space they may not read answers like one that does not exist.
+ */
+router.get("/pages", async (c) => {
+  const principal = principalOf(c);
+  const query = queryOf(c, pageFindQuerySchema);
+  const spaceId = query.space ? (await spaceContext(getDb(), principal, query.space)).space.id : undefined;
+  const visibility = await visibilityOf(getDb(), principal);
+  const words = query.q.split(/\s+/).filter(Boolean).slice(0, 10);
+  const rows = await getDb()
+    .select({ id: pages.id, path: pages.path, title: pages.title, slug: spaces.slug, name: spaces.name })
+    .from(pages)
+    .innerJoin(spaces, eq(spaces.id, pages.spaceId))
+    .where(
+      and(
+        visibility.livePages(),
+        spaceId ? eq(pages.spaceId, spaceId) : undefined,
+        ...words.map((word) =>
+          or(ilike(pages.title, `%${escapeLike(word)}%`), ilike(pages.path, `%${escapeLike(word)}%`)),
+        ),
+      ),
+    )
+    .orderBy(
+      sql`${pages.title} ilike ${`${escapeLike(query.q)}%`} desc`,
+      asc(pages.title),
+      asc(spaces.slug),
+      asc(pages.path),
+    )
+    .limit(query.limit);
+  const body: PageFoundList = {
+    items: rows.map((row) => ({
+      id: row.id,
+      space: { slug: row.slug, name: row.name },
+      path: row.path,
+      title: row.title,
+    })),
+  };
+  return c.json(body);
 });
 
 router.post("/spaces/:space/pages", async (c) => {

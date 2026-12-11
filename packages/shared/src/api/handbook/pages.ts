@@ -3,7 +3,7 @@ import { idSchema, pageQuerySchema } from "../common";
 import { actorSchema } from "./common";
 import { abilitiesSchema } from "./spaces";
 import { pageStatusSchema } from "../../handbook/page";
-import { MAX_PATH_LENGTH } from "../../handbook/paths";
+import { MAX_PATH_LENGTH, MAX_SPACE_SLUG_LENGTH } from "../../handbook/paths";
 import { viaSchema } from "../../handbook/roles";
 
 const pathSchema = z.string().trim().min(1).max(MAX_PATH_LENGTH);
@@ -66,6 +66,26 @@ export const pageSchema = pageSummarySchema.extend({
 export type Page = z.infer<typeof pageSchema>;
 
 export const pageByPathQuerySchema = z.object({ path: pathSchema });
+
+/** Finds pages for links (the editors' link pickers): every word in the title or the path. */
+export const pageFindQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  /** Only this space's pages. */
+  space: z.string().trim().min(1).max(MAX_SPACE_SLUG_LENGTH).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+export type PageFindQuery = z.infer<typeof pageFindQuerySchema>;
+
+/** A page found for a link: live, in a space the viewer reads, drafts only for its editors. */
+export const pageFoundSchema = z.object({
+  id: idSchema,
+  space: z.object({ slug: z.string(), name: z.string() }),
+  path: z.string(),
+  title: z.string(),
+});
+export type PageFound = z.infer<typeof pageFoundSchema>;
+export const pageFoundListSchema = z.object({ items: z.array(pageFoundSchema) });
+export type PageFoundList = z.infer<typeof pageFoundListSchema>;
 
 /** Creates a page live (editors). Without `slug`, the slug comes from the title. */
 export const pageCreateSchema = z.object({

@@ -17,8 +17,19 @@ export const SPACE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_SLUG_LENGTH = 80;
 export const MAX_SPACE_SLUG_LENGTH = 40;
 
-/** Words the web app uses below /handbook/, so no space can take them. */
-export const RESERVED_SPACE_SLUGS: readonly string[] = ["changes", "files", "new", "spaces", "tags", "trash"];
+/**
+ * Words the web app uses below /handbook/ (`/handbook/changes`, `/handbook/tags`,
+ * `/handbook/pages/<id>/edit`), so no space can take them.
+ */
+export const RESERVED_SPACE_SLUGS: readonly string[] = [
+  "changes",
+  "files",
+  "new",
+  "pages",
+  "spaces",
+  "tags",
+  "trash",
+];
 
 /** Where uploads are served: `${FILES_URL}/<id>/<name>`. */
 export const FILES_URL = "/api/v1/handbook/files";
