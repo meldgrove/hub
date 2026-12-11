@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
+import { MAX_KNOWLEDGE_TEXT } from "@hub/shared/api/agents";
+import { issueCredential } from "../../agents/credentials";
 import { config, resetConfigForTests } from "../../config";
 import { getSetting, putSetting } from "../../core/settings";
 import { getDb } from "../../db/client";
@@ -213,6 +215,32 @@ describe("search by meaning", () => {
     await store({ ...BOOKING, text: "Ask the office team." });
     await processQueue(db, new Map([["pages", source]]), never);
     expect(idsOf(await search(QUESTION))).not.toContain("pages:book-meeting-room");
+  });
+
+  it("gives bots the passage that matched by meaning, deep in a long page", async () => {
+    // Every paragraph starts alike: the hit's short snippet is only that start.
+    const intro = "Background that answers nothing here. ".repeat(10);
+    const paragraphs = Array.from({ length: 12 }, (_, n) => `${intro}This is part ${n} of the handbook.`);
+    paragraphs[11] = `${intro}Reserve a meeting room in the calendar: book the room as a guest.`;
+    await store({ id: "handbook", title: "Office handbook", text: paragraphs.join("\n\n") });
+    await run();
+    const { secret } = await issueCredential(db, {
+      kind: "service",
+      name: "Crew",
+      userId: null,
+      expiresAt: null,
+    });
+    const response = await request("POST", "/api/v1/knowledge/search", {
+      token: secret,
+      body: { query: QUESTION },
+    });
+    expect(response.status).toBe(200);
+    const [handbook] = response.body.results as { id: string; text: string }[];
+    expect(handbook?.id).toBe("pages:handbook");
+    expect(paragraphs.join("\n\n").length).toBeGreaterThan(MAX_KNOWLEDGE_TEXT);
+    expect(handbook!.text.length).toBeLessThanOrEqual(MAX_KNOWLEDGE_TEXT);
+    expect(handbook!.text.startsWith(`${intro}This is part 0`)).toBe(true);
+    expect(handbook!.text).toContain("Reserve a meeting room in the calendar: book the room as a guest.");
   });
 
   it("keeps Qdrant in step: changed, unchanged and removed documents", async () => {

@@ -220,17 +220,20 @@ function hitOf(row: Row, snippet: string | null): SearchHit {
   };
 }
 
+/** A hit, and for one found by meaning the whole passage that matched (its snippet is cut short). */
+export type FoundHit = { hit: SearchHit; passage: string | null };
+
 /**
  * Search by words and, with QDRANT_URL, by meaning, fused into one list
  * (`fuse`): an exact reference (`LB-12`) and documents with every word
  * first. A document found by meaning shows its passage.
  */
-export async function searchKnowledge(
+export async function findKnowledge(
   db: DbOrTx,
   query: string,
   limit: number,
   signal: AbortSignal,
-): Promise<SearchResults> {
+): Promise<{ items: FoundHit[]; semantic: boolean }> {
   const hidden = await hiddenSources(db);
   const semantic = config().semantic !== null && !(await asksForExactly(db, query));
   const [words, meaning] = await Promise.all([
@@ -244,8 +247,22 @@ export async function searchKnowledge(
     (found) => found.row.id,
     (found) => found.precise,
     limit,
-  ).map(({ row, snippet }) => hitOf(row, passages.get(row.id) ?? snippet));
+  ).map(({ row, snippet }) => {
+    const passage = passages.get(row.id) ?? null;
+    return { hit: hitOf(row, passage ?? snippet), passage };
+  });
   return { items, semantic };
+}
+
+/** `findKnowledge` as the search page and AI apps get it. */
+export async function searchKnowledge(
+  db: DbOrTx,
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<SearchResults> {
+  const found = await findKnowledge(db, query, limit, signal);
+  return { items: found.items.map((item) => item.hit), semantic: found.semantic };
 }
 
 /**

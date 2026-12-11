@@ -14,8 +14,8 @@ import { excerptFor } from "../knowledge/excerpt";
 import {
   bodyMatches,
   documentText,
+  findKnowledge,
   getDocument,
-  searchKnowledge,
   withoutHighlights,
 } from "../knowledge/search";
 import { bearerToken } from "./credentials";
@@ -36,9 +36,9 @@ async function knowledgeResults(
   limit: number,
   signal: AbortSignal,
 ): Promise<KnowledgeResult[]> {
-  const found = await searchKnowledge(db, query, limit, signal);
+  const found = await findKnowledge(db, query, limit, signal);
   const texts = await Promise.all(
-    found.items.map(async (hit) => {
+    found.items.map(async ({ hit }) => {
       const document = await getDocument(db, hit.id);
       return document ? documentText(document) : "";
     }),
@@ -48,17 +48,25 @@ async function knowledgeResults(
   const inBody = await bodyMatches(
     db,
     query,
-    long.map((hit) => hit.id),
+    long.map(({ hit }) => hit.id),
   );
-  return found.items.map((hit, index) => {
+  return found.items.map(({ hit, passage }, index) => {
+    // A hit found by meaning shows its passage, cut short: the whole passage goes on its own.
+    const matched = [inBody.get(hit.id) ?? "", passage === null ? hit.snippet : ""]
+      .filter(Boolean)
+      .map(withoutHighlights);
     const snippet = withoutHighlights(hit.snippet);
-    const matched = [inBody.get(hit.id) ?? "", hit.snippet].filter(Boolean).map(withoutHighlights);
     return {
       id: hit.id,
       title: hit.title,
       url: `${config().APP_URL}${hit.path}`,
       // The whole text when it fits; else its start and the parts the search matched.
-      text: excerptFor(texts[index] || snippet || hit.title, MAX_KNOWLEDGE_TEXT, matched.join(" … ")),
+      text: excerptFor(
+        texts[index] || snippet || hit.title,
+        MAX_KNOWLEDGE_TEXT,
+        matched.join(" … "),
+        passage ?? "",
+      ),
       section: [hit.ref, hit.type, hit.status].filter(Boolean).join(" · ") || null,
       source: hit.source,
       date: hit.date,
