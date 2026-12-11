@@ -1,11 +1,10 @@
 /**
  * Environment of every test process. Integration tests use TEST_DATABASE_URL
- * (default: the hub_test database of compose.dev.yaml) and, for search by
- * meaning, TEST_QDRANT_URL (default: the Qdrant of compose.dev.yaml).
+ * (default: the hub_test database of compose.dev.yaml, PostgreSQL with
+ * pgvector for search by meaning).
  */
 export const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? "postgres://hub:hub@localhost:55460/hub_test";
-export const TEST_QDRANT_URL = process.env.TEST_QDRANT_URL ?? "http://localhost:6390";
 
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = TEST_DATABASE_URL;

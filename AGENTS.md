@@ -40,7 +40,7 @@ apps/server/src/
   ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
   core/            crypto, settings, audit, time; modules.ts: ServerModule, which modules are active
   knowledge/       the shared index for search: source.ts (what modules add, noteChanged), indexer.ts
-                   (the worker's index job), search.ts (by words and meaning), semantic/ (Qdrant, embeddings),
+                   (the worker's index job), search.ts (by words and meaning), semantic/ (pgvector, embeddings),
                    excerpt.ts (what a bot reads of a long document)
   agents/          AI apps: oauth/ (authorization server: clients, flow, routes, rate limits), mcp/ (the
                    /mcp endpoint, its tools and ModuleTools for modules), credentials.ts (hashed tokens, agent access), apps.ts;

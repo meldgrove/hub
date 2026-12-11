@@ -181,14 +181,14 @@ describe("the activity log", () => {
   });
 
   it("records requests that failed as failed", async () => {
-    vi.mocked(search.findKnowledge).mockRejectedValueOnce(new Error("Qdrant is down"));
+    vi.mocked(search.findKnowledge).mockRejectedValueOnce(new Error("The embedding service is down"));
     const bot = await request("POST", "/api/v1/knowledge/search", {
       token: await crewToken(),
       headers: { origin: "https://crew.example.org" },
       body: { query: "train class" },
     });
     expect(bot.status).toBe(500);
-    vi.mocked(search.searchKnowledge).mockRejectedValueOnce(new Error("Qdrant is down"));
+    vi.mocked(search.searchKnowledge).mockRejectedValueOnce(new Error("The embedding service is down"));
     const claude = await claudeToken(ada.id);
     await tool(claude.secret, "search", { query: "hotels per night" });
 

@@ -11,7 +11,8 @@ upgrades, backups and Sentry. Every environment variable is described in
   apt, such as Ubuntu 24.04), with Docker Engine and its Compose plugin, and
   a domain name that points at it.
 - **PostgreSQL 16 or later**: a database of its own, or the one
-  `compose.postgres.yaml` adds.
+  `compose.postgres.yaml` adds. For [search by meaning](#search-by-meaning)
+  with pgvector 0.8 or later.
 - **Caddy** (or another reverse proxy on the server) that terminates HTTPS.
 - **An OpenID Connect provider** for sign-in whose groups decide the roles
   and teams: Keycloak, or any provider that puts groups into the sign-in
@@ -25,12 +26,12 @@ version (`0.1.0`), its series (`0.1`; from 1.0.0 the major version, `1`) and
 `latest`. Every commit on `main` that passes CI is published as
 `sha-<commit>` and `main` (linux/amd64).
 
-| File                    | Contains                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| `Dockerfile`            | The image. Its command (`all`, `web`, `worker`, `migrate`) picks the role.         |
-| `compose.yaml`          | A one-off `migrate`, the web app (`web`) and the `worker`.                         |
-| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.       |
-| `compose.semantic.yaml` | Adds Qdrant and an embedding service, for [search by meaning](#search-by-meaning). |
+| File                    | Contains                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `Dockerfile`            | The image. Its command (`all`, `web`, `worker`, `migrate`) picks the role.     |
+| `compose.yaml`          | A one-off `migrate`, the web app (`web`) and the `worker`.                     |
+| `compose.postgres.yaml` | Adds PostgreSQL 18 with pgvector, for servers without a database of their own. |
+| `compose.semantic.yaml` | Adds an embedding service, for [search by meaning](#search-by-meaning).        |
 
 The image runs as an unprivileged user (uid 1000). `web` listens on port
 3000, published on `127.0.0.1:3000` for a reverse proxy on the same machine;
@@ -125,9 +126,9 @@ rollback.
 
 Search works by words without anything more. To also find documents by
 meaning (a question in German finds an English entry), add
-`compose.semantic.yaml`: Qdrant stores the vectors, Text Embeddings
-Inference with the multilingual model `BAAI/bge-m3` makes them, both only
-on the containers' own network.
+`compose.semantic.yaml`: Text Embeddings Inference with the multilingual
+model `BAAI/bge-m3` makes the vectors (only on the containers' own
+network), and the database keeps them with pgvector.
 
 1. Add it in `.env`: `COMPOSE_FILE=compose.yaml:compose.semantic.yaml` (with
    your own PostgreSQL), or
@@ -135,15 +136,32 @@ on the containers' own network.
 2. Run `docker compose up -d --pull always`. The embedding service downloads
    the model (about 2 GB) at its first start; plan about 3 GB of memory for
    it.
-3. The worker embeds every document (about three passages a second on four
-   cores) and logs `semantic index updated`. Search finds by words meanwhile.
+3. The worker adds pgvector to the database (`semantic index created`),
+   embeds every document (about three passages a second on four cores) and
+   logs `semantic index updated`. Search finds by words meanwhile.
 
-Qdrant or the embedding service can also run elsewhere: set the variables
-under [Configuration](configuration.md#search-by-meaning) instead. Qdrant's
-data needs no backup: the worker rebuilds it from the database when it is
-lost. With deploys from main, set `QDRANT_URL`, `EMBEDDINGS_URL` and
-`EMBEDDINGS_MODEL` as variables (keys as secrets) of the environment
-`production`.
+The vectors take about 5 KB per passage of up to 1,200 characters in the
+database, half of it the search index (100,000 passages: about 0.5 GB).
+Searches stay fast when the index fits in the database server's memory.
+
+**Your own PostgreSQL** needs pgvector 0.8 or later installed (most managed
+services offer it; on Debian the package `postgresql-18-pgvector`). The Hub
+adds the extension itself when its database user may; otherwise an
+administrator runs `create extension vector;` in the Hub's database once.
+Until then the worker logs `semantic search unavailable` and search works
+by words.
+
+The embedding service can also run elsewhere: set the variables under
+[Configuration](configuration.md#search-by-meaning) instead. With deploys
+from main, set `EMBEDDINGS_URL` and `EMBEDDINGS_MODEL` as variables (a key
+as a secret) of the environment `production`.
+
+**From Qdrant** (installations before pgvector): use the new
+`compose.postgres.yaml` (image `pgvector/pgvector:pg18`, the same
+PostgreSQL 18 with pgvector; the data stays) and `compose.semantic.yaml`,
+or install pgvector in your own database. Remove `QDRANT_URL` and
+`QDRANT_API_KEY` from `.env`. The worker embeds every document again into
+the database; the `qdrant` volume can then be deleted.
 
 ## Health checks
 
@@ -166,8 +184,9 @@ start.
 
 Back up together:
 
-- the PostgreSQL database (`pg_dump`, or the `postgres` volume; Qdrant's
-  volume needs no backup),
+- the PostgreSQL database (`pg_dump`, or the `postgres` volume), vectors
+  included (`knowledge_passages`: the worker can make them again, which
+  takes long for a large index),
 - `ENCRYPTION_KEY`, kept separately. Without it, the database still works,
   but everyone must connect their accounts again.
 

@@ -72,8 +72,8 @@ result).
 **Source**: a module that offers documents (`knowledge` in its
 `ServerModule`).
 
-**By meaning**: search with vectors (Qdrant and an embedding model) that
-finds documents without their words. _Avoid_: AI search.
+**By meaning**: search with vectors (an embedding model; PostgreSQL keeps
+them with pgvector) that finds documents without their words. _Avoid_: AI search.
 
 ### AI apps
 
@@ -335,3 +335,42 @@ server learn access per document before the Handbook's team spaces arrive;
 Handbook need file storage in the Hub. The Handbook's own repository and
 installations retire once the module is live; the Library keeps its own
 server, sign-in and updates for now.
+
+### 2026-12-11: Search by meaning keeps its vectors in PostgreSQL
+
+**Context.** Search by meaning came from Connector with Qdrant, a second
+database next to PostgreSQL, chosen there because many more sources were
+planned. The Hub is becoming the organisation's main connection for AI apps,
+with more and more sources, and documents only some teams may read. Each
+document's readers would have to be copied into Qdrant and kept in step;
+a copy that falls behind shows a document to people who may no longer read
+it. The Hub is one app with one database, and other organisations run it
+themselves. At a small organisation's size (up to a few million passages)
+both databases find the same results.
+
+**Decision.** The vectors live in the Hub's PostgreSQL, with pgvector, in a
+table next to the documents (`knowledge_passages`); Qdrant is gone.
+
+- A search by meaning is one SQL query that joins the documents and
+  applies the same filter as search by words: who may read a document is
+  decided in one place.
+- A document's vectors change in the transaction that marks it done, and a
+  removed document takes them along: nothing to keep in step.
+- Search by meaning stays optional. The worker adds pgvector and makes the
+  table when it is on; a database without pgvector searches by words, as
+  before without Qdrant. `compose.postgres.yaml` runs PostgreSQL with
+  pgvector.
+- Vectors are half precision (`halfvec`, about 2 KB a passage with 1,024
+  dimensions) with an HNSW index; models up to 4,000 dimensions.
+
+**Alternatives.** Keep Qdrant: better for tens of millions of passages and
+memory-saving compression, but a second service to run, and readers copied
+into it for every source. Exact search without an index: simpler, but slow
+beyond some tens of thousands of passages.
+
+**Consequences.** Search by meaning needs pgvector 0.8 or later in the
+database (most managed services have it). The nightly database dump holds
+the vectors too. Installations with Qdrant switch their database image to
+pgvector's and drop Qdrant; the worker embeds every document again. Data
+from tools that belongs to one person (email, chat) is better read from the
+tool as that person when needed than copied into the index.

@@ -127,9 +127,10 @@ PostgreSQL holds everything. The core tables are in
 - `knowledge_*`: the shared index for search ([Search](#search)).
   `knowledge_documents` holds a copy of each document the modules offer
   (with who may read it, a weighted full-text `search_vector` in simple,
-  English and German, and when Qdrant last got its vectors); `knowledge_queue` the documents
-  that changed and wait for the worker; `knowledge_vector_removals` the
-  documents whose vectors Qdrant still has.
+  English and German, and the text its vectors are of); `knowledge_queue`
+  the documents that changed and wait for the worker; `knowledge_passages`
+  (made by the worker with search by meaning, not by a migration) the
+  vectors of their passages.
 - `oauth_clients`, `oauth_grants`, `oauth_requests`, `credentials`: AI apps
   ([AI apps](#ai-apps)). The apps that registered, each person's consent
   for an app, sign-ins in progress, the apps' access and refresh tokens, and
@@ -227,23 +228,26 @@ core searches it.
   full-text search in English, German and word for word. An exact reference
   (`LB-12`) comes first, then documents with every word, then by how many of
   the words they have. The words that matched are marked in the snippet.
-- **By meaning** (with `QDRANT_URL` and `EMBEDDINGS_URL`,
-  `knowledge/semantic/`): after the index job, the worker cuts each new or
-  changed document into passages of about 1,200 characters (each with the
-  title in front), has the embedding service turn them into vectors and
-  stores them in Qdrant (one collection per model, `hub_<model>_<hash>`;
-  a point holds only the document's ID, source, readers and passage
-  number). A search embeds the query and asks Qdrant for the nearest
-  documents the reader may read (each once, by its nearest passage),
-  within five seconds, then reads them again from PostgreSQL, which
-  decides. A change of a document's readers writes its points again.
-  Points of an older Hub, which had no readers, get `everyone` once. Results by words and by
-  meaning are fused (reciprocal rank fusion); precise results by words stay
-  on top, and a document found by meaning shows the passage that matched.
-  A quoted phrase or a word left out (`-wifi`) searches by words only.
-  PostgreSQL stays the record: Qdrant can be rebuilt from it at any time.
-  When Qdrant or the embedding service fails, search goes on by words and
-  the worker tries again on its next run.
+- **By meaning** (with `EMBEDDINGS_URL`, `knowledge/semantic/`): after the
+  index job, the worker cuts each new or changed document into passages of
+  about 1,200 characters (each with the title in front), has the embedding
+  service turn them into vectors and stores them in PostgreSQL with
+  pgvector: `knowledge_passages` holds a row per passage (document, passage
+  number, `halfvec` vector) with an HNSW index for cosine distance. The
+  worker adds the extension `vector` and makes the table for the model's
+  size (setting `semantic`); a new model makes it again, and every document
+  is embedded again. A document's passages change in the transaction that
+  marks it done, and a removed document takes them along (foreign key). A
+  search embeds the query and finds the nearest documents (each once, by
+  its nearest passage) in one SQL query that joins the documents and
+  applies the same filter as by words (who may read it, active modules),
+  within five seconds. Results by
+  words and by meaning are fused (reciprocal rank fusion); precise results
+  by words stay on top, and a document found by meaning shows the passage
+  that matched. A quoted phrase or a word left out (`-wifi`) searches by
+  words only. When the embedding service fails, or the database has no
+  pgvector, search goes on by words and the worker tries again on its next
+  run.
 - **Modules that are off**: their documents stay in the index and current,
   but search leaves them out.
 - **API**: `GET /api/v1/search?q=&limit=` (members) returns the results;

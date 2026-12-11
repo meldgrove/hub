@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /*
  * Search across the Hub: the documents modules put in the shared index
- * (Logbook entries, IT knowledge base pages), by words and, with Qdrant, by
+ * (Logbook entries, IT knowledge base pages), by words and, with pgvector, by
  * meaning.
  */
 

@@ -1,51 +1,42 @@
+import type { SQL } from "drizzle-orm";
 import { config } from "../../config";
+import { getSetting } from "../../core/settings";
+import type { DbOrTx } from "../../db/client";
 import { embed } from "./embeddings";
 import { recovered, reportFailure, SemanticError } from "./errors";
-import { collectionName, nearestDocuments, type Filter } from "./qdrant";
-
-/**
- * What a search reads: the sources it leaves out (`hidden`: modules that
- * are off), when set the only ones it reads, and the keys its viewer holds
- * (`../readers.ts`).
- */
-export type Scope = { hidden: string[]; only: string[] | null; readers: readonly string[] };
+import { madeFor, nearestDocuments, SETTING } from "./vectors";
 
 /** A match by meaning: a document and the number of its nearest passage. */
 export type Match = { documentId: string; passage: number; score: number };
 
-/** How long embedding the query and asking Qdrant may take together. */
+/** How long embedding the query and searching the vectors may take together. */
 const SEMANTIC_MS = 5_000;
 
 /**
  * The documents nearest in meaning to `query`, best first, each once,
- * within `scope`. None when search by meaning is off, and none (logged)
- * when Qdrant or the embedding service fails: search goes on by words
- * alone. The caller still reads every document from PostgreSQL.
+ * among those that match `where` (a condition on `knowledge_documents`).
+ * None when search by meaning is off or the worker has not made the
+ * vectors of the model yet, and none (logged) when the embedding service
+ * or the search fails: search goes on by words alone.
  */
 export async function semanticMatches(
+  db: DbOrTx,
   query: string,
   limit: number,
-  scope: Scope,
+  where: SQL | undefined,
   signal: AbortSignal,
 ): Promise<Match[]> {
   const semantic = config().semantic;
   if (!semantic || query.trim() === "") return [];
+  if (!madeFor(await getSetting(db, SETTING), semantic.model)) return [];
+  const started = Date.now();
   const within = AbortSignal.any([signal, AbortSignal.timeout(SEMANTIC_MS)]);
-  const filter: Filter = {
-    ...(scope.hidden.length > 0 ? { must_not: [{ key: "source", match: { any: scope.hidden } }] } : {}),
-    must: [
-      { key: "readers", match: { any: scope.readers } },
-      ...(scope.only ? [{ key: "source", match: { any: scope.only } }] : []),
-    ],
-  };
   try {
     const [vector] = await embed(semantic, [query], within, SEMANTIC_MS);
     const matches = await nearestDocuments(
-      semantic,
-      collectionName(semantic.model),
-      { vector: vector!, filter, limit, minScore: semantic.minScore },
-      within,
-      SEMANTIC_MS,
+      db,
+      { vector: vector!, where, limit, minScore: semantic.minScore },
+      SEMANTIC_MS - (Date.now() - started),
     );
     recovered("semantic-search");
     return matches;

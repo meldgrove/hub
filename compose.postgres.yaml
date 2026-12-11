@@ -1,11 +1,13 @@
-# Adds a PostgreSQL 18 next to the application:
+# Adds a PostgreSQL 18 next to the application, with pgvector for search by
+# meaning (the image of postgres:18 with the extension added; a volume of
+# postgres:18 works as it is):
 #   docker compose -f compose.yaml -f compose.postgres.yaml up -d
 # Set DATABASE_URL=postgres://hub:<POSTGRES_PASSWORD>@postgres:5432/hub in .env.
 # Back up the `postgres` volume (docs/deployment.md).
 
 services:
   postgres:
-    image: postgres:18
+    image: pgvector/pgvector:pg18
     restart: unless-stopped
     environment:
       POSTGRES_USER: hub

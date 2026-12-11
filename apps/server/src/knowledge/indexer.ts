@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, notInArray, sql, type SQL } from "drizzle-orm";
 import { getSetting, putSetting } from "../core/settings";
 import type { Db, DbOrTx } from "../db/client";
-import { knowledgeDocuments, knowledgeQueue, knowledgeVectorRemovals } from "../db/schema";
+import { knowledgeDocuments, knowledgeQueue } from "../db/schema";
 import { logger } from "../logger";
 import { syncVectors } from "./semantic/sync";
 import { readerKeys } from "./readers";
@@ -10,8 +10,8 @@ import type { KnowledgeSource, SourceDocument } from "./source";
 
 /*
  * The worker's index job (every minute): reads the queued documents from
- * their modules into `knowledge_documents`, then brings Qdrant in step
- * (search by meaning). A module's tables stay the record.
+ * their modules into `knowledge_documents`, then embeds the new and changed
+ * ones (search by meaning). A module's tables stay the record.
  */
 
 /** The most text of a document the index keeps. */
@@ -54,18 +54,12 @@ async function storeDocument(db: DbOrTx, source: string, key: string, document: 
     });
 }
 
-/** Removes documents and notes their vectors for removal. */
+/** Removes documents; their vectors go with them. */
 async function removeDocuments(db: DbOrTx, condition: SQL) {
   const removed = await db
     .delete(knowledgeDocuments)
     .where(condition)
     .returning({ id: knowledgeDocuments.id });
-  if (removed.length > 0) {
-    await db
-      .insert(knowledgeVectorRemovals)
-      .values(removed.map((row) => ({ documentId: row.id })))
-      .onConflictDoNothing();
-  }
   return removed.length;
 }
 
@@ -155,7 +149,7 @@ export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>
   return read;
 }
 
-/** The index job: queued documents into the index, then their vectors into Qdrant. */
+/** The index job: queued documents into the index, then their vectors. */
 export async function indexKnowledge(db: Db, sources: Map<string, KnowledgeSource>, signal: AbortSignal) {
   await prepareSources(db, sources);
   const read = await processQueue(db, sources, signal);
