@@ -397,6 +397,8 @@ describe("strong matches (meeting prep)", () => {
 
   it("finds nothing for a title of one word without a reference", async () => {
     expect(await titles({ title: "Budget", body: "" })).toEqual([]);
+    // "or" is a word of the title, not search syntax: no document has both words.
+    expect(await titles({ title: "Budget or coffee", body: "" })).toEqual([]);
     expect(await titles({ title: "Weekly", body: "Budget and review." })).toEqual([]);
   });
 });

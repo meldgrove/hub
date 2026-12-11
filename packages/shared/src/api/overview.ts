@@ -59,8 +59,8 @@ export const meetingPrepSchema = z.object({
       due: z.iso.date().nullable(),
     }),
   ),
-  /** Decisions of the Logbook that clearly belong to the meeting, and when they were taken. */
-  decisions: z.array(prepLink.extend({ date: z.string().nullable() })),
+  /** Decisions of the Logbook that clearly belong to the meeting. */
+  decisions: z.array(prepLink),
   /** Handbook pages that clearly belong to the meeting. */
   pages: z.array(prepLink),
 });

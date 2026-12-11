@@ -140,7 +140,7 @@ export async function prepFor(
         due: task.dueDate,
       };
     }),
-    decisions: decisions.map((hit) => ({ ref: hit.ref, title: hit.title, url: hit.path, date: hit.date })),
+    decisions: decisions.map((hit) => ({ ref: hit.ref, title: hit.title, url: hit.path })),
     pages: pages.map((hit) => ({ ref: hit.ref, title: hit.title, url: hit.path })),
   };
 }

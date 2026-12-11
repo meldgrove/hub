@@ -103,12 +103,6 @@ function PrepDetails({ prep }: { prep: Prep }) {
                   {decision.ref ? <span className="text-muted-foreground">{decision.ref}</span> : null}{" "}
                   {decision.title}
                 </HubLink>
-                {decision.date ? (
-                  <span className="text-muted-foreground">
-                    {" · "}
-                    {format.date(decision.date)}
-                  </span>
-                ) : null}
               </li>
             ))}
           </ul>

@@ -30,7 +30,7 @@ const prep: MeetingPrep = {
       due: null,
     },
   ],
-  decisions: [{ ref: "LB-3", title: "Budget review for 2027", url: "/logbook/LB-3", date: "2026-12-01" }],
+  decisions: [{ ref: "LB-3", title: "Budget review for 2027", url: "/logbook/LB-3" }],
   pages: [],
 };
 const onlyGuests: MeetingPrep = { ...prep, people: [], tasks: [], decisions: [] };

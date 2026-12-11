@@ -320,8 +320,9 @@ export async function strongMatches<K extends string>(
           .from(knowledgeDocuments)
           .where(and(inArray(sql`upper(${knowledgeDocuments.ref})`, refs), visible(scope)))
       : Promise.resolve([]),
+    // Only the title's words, so that none of it reads as search syntax ("or", quotes).
     searchWords(db, text.title).then((titleWords) =>
-      titleWords.length >= 2 ? byWords(db, text.title, limit * 4 * wanted.length, scope) : [],
+      titleWords.length >= 2 ? byWords(db, titleWords.join(" "), limit * 4 * wanted.length, scope) : [],
     ),
     config().semantic ? byWords(db, whole, 20, scope) : Promise.resolve([]),
     semanticMatches(db, whole, 20, visible(scope), signal),

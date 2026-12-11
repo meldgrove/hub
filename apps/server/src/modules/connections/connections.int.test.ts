@@ -885,7 +885,7 @@ describe("meeting prep", () => {
           due: null,
         },
       ],
-      decisions: [expect.objectContaining({ title: "Budget review for 2027", date: expect.any(String) })],
+      decisions: [expect.objectContaining({ title: "Budget review for 2027" })],
       // Not the page of a space Dan does not read.
       pages: [expect.objectContaining({ title: "Budget review checklist", ref: null })],
     });
