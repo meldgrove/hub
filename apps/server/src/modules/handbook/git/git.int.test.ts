@@ -46,6 +46,8 @@ const gitSha = (text: string) =>
 
 class FakeGitHub {
   installed = true;
+  /** GitHub cannot be reached. */
+  down = false;
   commit = "";
   /** Repository paths whose blobs the Hub downloaded, in order. */
   downloads: string[] = [];
@@ -54,6 +56,8 @@ class FakeGitHub {
   private tree = "";
   private trees = new Map<string, TreeEntry[]>();
   private blobs = new Map<string, { path: string; text: string }>();
+  /** The files of each commit, for the contents API. */
+  private commits = new Map<string, Record<string, string>>();
   private pushes = 0;
 
   /** A commit on the default branch with exactly these files. */
@@ -75,6 +79,7 @@ class FakeGitHub {
     this.tree = createHash("sha1").update(JSON.stringify(entries)).digest("hex");
     this.trees.set(this.tree, entries);
     this.commit = createHash("sha1").update(`commit ${this.tree} ${this.pushes}`).digest("hex");
+    this.commits.set(this.commit, { ...files });
   }
 
   private async appAuthorized(headers: Headers) {
@@ -93,9 +98,12 @@ class FakeGitHub {
     const method = init?.method ?? "GET";
     const path = url.pathname.slice(new URL(API).pathname.length);
     this.calls.push(`${method} ${path}`);
+    if (this.down) throw new TypeError("fetch failed");
     const headers = new Headers(init?.headers);
+    const contents = path.match(/^\/repos\/example\/handbook\/contents\/(.+)$/);
     if (
-      headers.get("accept") !== "application/vnd.github+json" ||
+      headers.get("accept") !==
+        (contents ? "application/vnd.github.raw+json" : "application/vnd.github+json") ||
       headers.get("x-github-api-version") !== "2022-11-28" ||
       headers.get("user-agent") !== "meldgrove-hub"
     ) {
@@ -129,6 +137,11 @@ class FakeGitHub {
     if (tree && url.searchParams.get("recursive") === "1") {
       const entries = this.trees.get(tree[1]!);
       return entries ? json({ sha: tree[1], tree: entries, truncated: false }) : json({}, 404);
+    }
+    if (contents) {
+      const file = this.commits.get(url.searchParams.get("ref") ?? "")?.[decodeURIComponent(contents[1]!)];
+      if (file === undefined) return json({ message: "Not Found" }, 404);
+      return new Response(file, { headers: { "content-length": String(Buffer.byteLength(file)) } });
     }
     const blob = path.match(/^\/repos\/example\/handbook\/git\/blobs\/([0-9a-f]+)$/);
     if (blob) {
@@ -278,7 +291,7 @@ describe("spaces from GitHub", () => {
       "Start with the [laptop](/handbook/it/devices/laptop) and the [VPN guide](/handbook/it/network/vpn#setup).",
     );
     const laptop = byPath.get("devices/laptop")!.markdown;
-    expect(laptop).toContain(`![The dock](${WEB}/${REPOSITORY}/raw/main/docs/images/dock.png)`);
+    expect(laptop).toContain("![The dock](/api/v1/handbook/spaces/it/git/raw/docs/images/dock.png)");
     expect(laptop).toContain(`[setup script](${WEB}/${REPOSITORY}/blob/main/scripts/setup.sh)`);
     expect(laptop).toContain("hardware");
     expect(laptop).not.toContain("audience");
@@ -339,6 +352,62 @@ describe("spaces from GitHub", () => {
       path: "/handbook/it/devices/laptop",
       readers: { teams: [staff.id], people: [owner.id] },
     });
+  });
+
+  it("shows the images of its pages to their readers through the Hub, and no other files", async () => {
+    const files = { ...FIRST };
+    files["docs/devices/laptop.md"] += "\n![Floor plan](../images/plan.svg)\n";
+    // Only on a page the filters leave out, and on no page at all.
+    files["docs/network/firewall.md"] += "\n![Rack](../images/rack.png)\n";
+    files["docs/images/plan.svg"] = "<svg xmlns='http://www.w3.org/2000/svg'/>";
+    files["docs/images/rack.png"] = "the rack";
+    files["docs/images/secret.png"] = "a secret";
+    github.push(files);
+    const { reader } = await createGitSpace({ access: "teams" });
+    const outsider = await createUser();
+    await syncGitSpaces();
+    const image = (path: string, userId: string, headers?: Record<string, string>) =>
+      request("GET", `/api/v1/handbook/spaces/it/git/raw/${path}`, { userId, headers });
+
+    github.calls = [];
+    const dock = await image("docs/images/dock.png", reader.id);
+    expect(dock.status).toBe(200);
+    expect(dock.body).toBe("not really a picture");
+    expect(Object.fromEntries(dock.headers)).toMatchObject({
+      "content-type": "image/png",
+      "content-length": "20",
+      "content-disposition": `inline; filename="dock.png"; filename*=UTF-8''dock.png`,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-cache",
+      etag: `"${github.commit}"`,
+    });
+    // Read with the installation token, at the commit the pages are from.
+    expect(github.calls).toContain(`GET /repos/${REPOSITORY}/contents/docs/images/dock.png`);
+
+    // The browser asks again with the ETag: the same commit, so GitHub is not asked.
+    github.calls = [];
+    const again = await image("docs/images/dock.png", reader.id, { "if-none-match": `"${github.commit}"` });
+    expect(again.status).toBe(304);
+    expect(github.calls).toEqual([]);
+
+    // SVG shows in the page but downloads when opened on its own.
+    const plan = await image("docs/images/plan.svg", reader.id);
+    expect(plan.status).toBe(200);
+    expect(plan.headers.get("content-type")).toBe("image/svg+xml");
+    expect(plan.headers.get("content-disposition")).toMatch(/^attachment;/);
+
+    // Not for people who do not read the space; no image a shown page does not show; no other files.
+    expect((await image("docs/images/dock.png", outsider.id)).status).toBe(404);
+    expect((await image("docs/images/rack.png", reader.id)).status).toBe(404);
+    expect((await image("docs/images/secret.png", reader.id)).status).toBe(404);
+    expect((await image("docs/network/firewall.md", reader.id)).status).toBe(404);
+    expect((await image("docs/images/../network/firewall.md", reader.id)).status).toBe(404);
+
+    // GitHub cannot be reached: a plain error, nothing kept.
+    github.down = true;
+    const failed = await image("docs/images/dock.png", reader.id);
+    expect(failed.status).toBe(502);
+    expect(failed.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("follows new commits, downloads only what changed, and does nothing for the same commit", async () => {

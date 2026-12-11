@@ -52,9 +52,13 @@ export function createApp() {
   app.route("/", health);
 
   // API responses can contain session or personal data, including on redirects and errors.
+  // A route may let the browser keep its answer and ask again (private, no-cache: the
+  // Handbook's images from GitHub); nothing under /api is ever kept by shared caches.
   app.use("/api/*", async (c, next) => {
     await next();
-    c.header("cache-control", "private, no-store");
+    if (c.res.headers.get("cache-control") !== "private, no-cache") {
+      c.header("cache-control", "private, no-store");
+    }
   });
 
   const jsonLimit = bodyLimit({ maxSize: 512 * 1024 });

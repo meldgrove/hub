@@ -290,9 +290,12 @@ frontmatter only counts for the filters. The text stays as it is.
 
 **Links and images.** Relative links to files that are pages lead to those
 pages (`../network/vpn.md#setup` becomes `/handbook/it/network/vpn#setup`).
-Links to other files of the repository open them on GitHub, and images load
-from there: images of a private repository show only for people who may
-read it on GitHub. Links with an address (`https://…`, `/…`) stay as they
+Links to other files of the repository open them on GitHub. Images (PNG,
+JPEG, GIF, WebP and SVG) load through the Hub, which reads them from the
+repository with the GitHub App, so everyone who reads the page sees them,
+also from a private repository; the Hub serves only images that pages the
+person may read show, never other files of the repository. Other images
+load from GitHub. Links with an address (`https://…`, `/…`) stay as they
 are.
 
 **Read-only.** Nobody changes the pages in the Hub: no editing, change

@@ -61,6 +61,8 @@ export type GitFileState = {
   collision?: true;
   /** Repository files and folders its relative links point to: its links follow when they become or stop being pages. */
   links?: string[];
+  /** Repository images its page shows through the Hub: the readers of the page may load them. */
+  images?: string[];
 };
 
 /**
