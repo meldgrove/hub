@@ -16,15 +16,22 @@ import type { DbOrTx } from "../db/client";
 import { knowledgeDocuments } from "../db/schema";
 import { readableBy, type Viewer } from "./readers";
 import { passagesOf } from "./semantic/passages";
-import { fuse, semanticMatches, type Scope } from "./semantic/search";
+import { fuse, semanticMatches } from "./semantic/search";
 
 /*
  * Search of the shared index, by words (PostgreSQL full-text search in
- * English and German, and word for word) and, with Qdrant, by meaning,
+ * English and German, and word for word) and, with pgvector, by meaning,
  * fused into one list. Every search and read is for a `Viewer`: it finds
  * only the documents it may read (`readers.ts`). Documents of modules that
  * are off are left out.
  */
+
+/**
+ * What a search reads: the sources it leaves out (`hidden`: modules that
+ * are off), when set the only ones it reads, and the keys its viewer holds
+ * (`readers.ts`).
+ */
+type Scope = { hidden: string[]; only: string[] | null; readers: readonly string[] };
 
 /** The text search configurations: the first one also marks the matching words. */
 const LANGUAGES = ["english", "german", "simple"] as const;
@@ -167,9 +174,9 @@ async function byWords(db: DbOrTx, query: string, limit: number, scope: Scope): 
 }
 
 /*
- * The documents nearest in meaning, read again from PostgreSQL, and only as
- * Qdrant has them now (their vectors are of this text); the text shown is
- * the passage that matched.
+ * The documents nearest in meaning, within the same scope as by words, and
+ * only those whose vectors are of their text as it is now; the text shown
+ * is the passage that matched.
  */
 async function byMeaning(
   db: DbOrTx,
@@ -178,7 +185,7 @@ async function byMeaning(
   scope: Scope,
   signal: AbortSignal,
 ): Promise<Found[]> {
-  const matches = await semanticMatches(query, limit * 2, scope, signal);
+  const matches = await semanticMatches(db, query, limit * 2, visible(scope), signal);
   if (matches.length === 0) return [];
   const rows = await db
     .select()
@@ -235,7 +242,7 @@ function hitOf(row: Row, snippet: string | null): SearchHit {
 export type FoundHit = { hit: SearchHit; passage: string | null };
 
 /**
- * Search by words and, with QDRANT_URL, by meaning, fused into one list
+ * Search by words and, with EMBEDDINGS_URL, by meaning, fused into one list
  * (`fuse`): an exact reference (`LB-12`) and documents with every word
  * first. A document found by meaning shows its passage. Only what `viewer`
  * may read; with `only`, just the documents of these sources (module IDs).

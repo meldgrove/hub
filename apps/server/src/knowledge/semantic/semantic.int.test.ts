@@ -2,22 +2,21 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { eq, sql } from "drizzle-orm";
 import { MAX_KNOWLEDGE_TEXT } from "@hub/shared/api/agents";
 import { issueCredential } from "../../agents/credentials";
-import { config, resetConfigForTests } from "../../config";
-import { getSetting, putSetting } from "../../core/settings";
+import { resetConfigForTests } from "../../config";
+import { getSetting } from "../../core/settings";
 import { getDb } from "../../db/client";
-import { knowledgeDocuments, knowledgeVectorRemovals, teams, userTeams } from "../../db/schema";
+import { knowledgeDocuments, teams, userTeams } from "../../db/schema";
 import { startFakeApp, type FakeApp } from "../../test/fake-app";
-import { TEST_QDRANT_URL } from "../../test/env";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 import { indexKnowledge, processQueue } from "../indexer";
+import { readableBy } from "../readers";
 import { noteChanged, type KnowledgeSource, type SourceDocument } from "../source";
-import { collectionExists, collectionName, countPoints, upsertPoints } from "./qdrant";
 import { semanticMatches } from "./search";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
 
 /*
- * Search by meaning with a real Qdrant (compose.dev.yaml) and a stand-in
+ * Search by meaning with pgvector in the test database and a stand-in
  * for the embedding service: a word's vector is its concept, so "buche"
  * and "book", "meetingraum" and "meeting room" lie close, as with a
  * multilingual model. Other words land, weakly, on dimensions of their own.
@@ -72,7 +71,6 @@ const source: KnowledgeSource = {
   keys: async () => [...pages.keys()],
 };
 const run = () => indexKnowledge(db, new Map([["pages", source]]), never);
-const semantic = () => config().semantic!;
 
 type PageInput = { id: string; title: string; text: string; readers?: SourceDocument["readers"] };
 
@@ -105,29 +103,23 @@ async function documentId(key: string) {
   return row!.id;
 }
 
-const pointsOf = (id: string, model = MODEL) =>
-  countPoints(
-    semantic(),
-    collectionName(model),
-    { must: [{ key: "document_id", match: { value: id } }] },
-    never,
+/** How many passages of a document have vectors. */
+async function passagesOf(id: string) {
+  const { rows } = await db.execute<{ count: number }>(
+    sql`select count(*)::int as count from knowledge_passages where document_id = ${id}`,
   );
-
-async function dropCollections() {
-  for (const model of [MODEL, OTHER_MODEL]) {
-    await fetch(`${TEST_QDRANT_URL}/collections/${collectionName(model)}`, { method: "DELETE" });
-  }
+  return rows[0]!.count;
 }
 
+const dropTable = () => db.execute(sql`drop table if exists knowledge_passages`);
+
 function useSemantic(model = MODEL) {
-  process.env.QDRANT_URL = TEST_QDRANT_URL;
   process.env.EMBEDDINGS_URL = `${embeddings.url}/v1`;
   process.env.EMBEDDINGS_MODEL = model;
   resetConfigForTests();
 }
 
 function off() {
-  delete process.env.QDRANT_URL;
   delete process.env.EMBEDDINGS_URL;
   delete process.env.EMBEDDINGS_MODEL;
   resetConfigForTests();
@@ -172,14 +164,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await dropCollections();
+  await dropTable();
   off();
   await embeddings.close();
 });
 
 beforeEach(async () => {
   await resetDatabase();
-  await dropCollections();
+  await dropTable();
   pages.clear();
   embeddingsDown = false;
   embeddingsDelayMs = 0;
@@ -257,14 +249,14 @@ describe("search by meaning", () => {
     expect(here.body.results[0]?.id).toBe("pages:handbook");
   });
 
-  it("keeps Qdrant in step: changed, unchanged and removed documents", async () => {
+  it("keeps the vectors in step: changed, unchanged and removed documents", async () => {
     await store(ZOOM);
     await store(BOOKING);
     await run();
     const zoom = await documentId(ZOOM.id);
     const booking = await documentId(BOOKING.id);
-    expect(await pointsOf(zoom)).toBeGreaterThan(2);
-    expect(await pointsOf(booking)).toBe(1);
+    expect(await passagesOf(zoom)).toBeGreaterThan(2);
+    expect(await passagesOf(booking)).toBe(1);
 
     // Queued again unchanged: nothing is embedded again.
     const before = embedded();
@@ -282,20 +274,19 @@ describe("search by meaning", () => {
     // Shorter now: the passages it lost are gone.
     await store({ ...ZOOM, text: "Turn on the waiting room." });
     await run();
-    expect(await pointsOf(zoom)).toBe(1);
+    expect(await passagesOf(zoom)).toBe(1);
 
-    // Removed: its vectors follow.
+    // Removed: its vectors go with it, in the same transaction.
     await remove(BOOKING.id);
-    await run();
-    expect(await pointsOf(booking)).toBe(0);
-    expect(await db.select().from(knowledgeVectorRemovals)).toHaveLength(0);
+    await processQueue(db, new Map([["pages", source]]), never);
+    expect(await passagesOf(booking)).toBe(0);
 
     // A source no longer in the code takes its documents' vectors along.
     await indexKnowledge(db, new Map(), never);
-    expect(await pointsOf(zoom)).toBe(0);
+    expect(await passagesOf(zoom)).toBe(0);
   });
 
-  it("searches by words alone while the embedding service or Qdrant is down", async () => {
+  it("searches by words alone while the embedding service is down or the vectors are missing", async () => {
     await store(ZOOM);
 
     embeddingsDown = true;
@@ -317,71 +308,61 @@ describe("search by meaning", () => {
       .from(knowledgeDocuments);
     expect(after?.done).toBe(true);
 
-    process.env.QDRANT_URL = "http://127.0.0.1:9";
-    resetConfigForTests();
+    // The table is gone (dropped by hand): words alone, and the next run makes it again.
+    await dropTable();
     expect(idsOf(await search("zoom"))).toEqual(["pages:zoom-security"]);
+    await run();
+    expect(await passagesOf(await documentId(ZOOM.id))).toBeGreaterThan(0);
+    expect((await search(QUESTION)).items.length).toBeGreaterThan(0);
 
     // Slow: the embedding service answers after 5 seconds are up; the keyword results still come.
-    useSemantic();
     embeddingsDelayMs = 6_000;
     const started = Date.now();
     expect(idsOf(await search("zoom"))).toEqual(["pages:zoom-security"]);
     expect(Date.now() - started).toBeLessThan(5_900);
   });
 
-  it("starts over with a new model or a lost collection, and goes on after a pause", async () => {
+  it("starts over with a new model, and goes on after a pause", async () => {
     await store(BOOKING);
     await run();
     const booking = await documentId(BOOKING.id);
-    expect(await getSetting(db, "semantic")).toMatchObject({ collection: collectionName(MODEL), size: 32 });
+    expect(await getSetting(db, "semantic")).toEqual({ table: "knowledge_passages", model: MODEL, size: 32 });
 
-    // A new model: a new collection, the old one removed, every document embedded again.
+    // A new model: a new table, every document embedded again. Until then nothing by meaning.
     useSemantic(OTHER_MODEL);
+    expect((await search(QUESTION)).items).toEqual([]);
+    const before = embedded();
     await run();
-    expect(await collectionExists(semantic(), collectionName(MODEL), never)).toBe(false);
-    expect(await pointsOf(booking, OTHER_MODEL)).toBe(1);
+    expect(embedded()).toBeGreaterThan(before);
+    expect(await getSetting(db, "semantic")).toMatchObject({ model: OTHER_MODEL });
+    expect(await passagesOf(booking)).toBe(1);
+    expect(idsOf(await search(QUESTION))).toEqual(["pages:book-meeting-room"]);
 
-    // Qdrant lost the collection: made again, documents embedded again.
-    await fetch(`${TEST_QDRANT_URL}/collections/${collectionName(OTHER_MODEL)}`, { method: "DELETE" });
+    // The vectors of an older version (the setting names no table): made again.
+    await db.execute(
+      sql`update settings set value = '{"collection": "hub_old", "model": "hub-test-concepts-2", "size": 32}' where key = 'semantic'`,
+    );
+    const again = embedded();
     await run();
-    expect(await pointsOf(booking, OTHER_MODEL)).toBe(1);
+    expect(embedded()).toBeGreaterThan(again);
+    expect(await getSetting(db, "semantic")).toMatchObject({ table: "knowledge_passages" });
 
-    // Off for a while (a deploy without the settings): the removals wait,
-    // and on again it goes on without embedding anything again.
+    // Off for a while (a deploy without the settings): nothing changes, a
+    // removed document still takes its vectors along, and on again it goes
+    // on without embedding anything again.
     await store(ZOOM);
     await run();
     const zoom = await documentId(ZOOM.id);
     off();
     await remove(BOOKING.id);
     await run();
-    expect(await getSetting(db, "semantic")).toMatchObject({ offSince: expect.any(String) });
-    expect(await db.select().from(knowledgeVectorRemovals)).toHaveLength(1);
-    const before = embedded();
+    expect(await passagesOf(booking)).toBe(0);
+    const unchanged = embedded();
     useSemantic(OTHER_MODEL);
     await run();
-    expect(embedded()).toBe(before);
-    expect(await pointsOf(booking, OTHER_MODEL)).toBe(0);
-    expect(await pointsOf(zoom, OTHER_MODEL)).toBeGreaterThan(0);
-    expect(await getSetting(db, "semantic")).not.toHaveProperty("offSince");
-
-    // Off for longer than 30 days: the collection is forgotten, removals need not wait.
-    off();
-    await run();
-    const stored = await getSetting(db, "semantic");
-    await putSetting(db, "semantic", { ...stored, offSince: "2026-01-01T00:00:00.000Z" });
-    await remove(ZOOM.id);
-    await run();
-    expect(await getSetting(db, "semantic")).toBeUndefined();
-    expect(await db.select().from(knowledgeVectorRemovals)).toHaveLength(0);
-
-    // Never set up: removals do not pile up.
-    await store(BOOKING);
-    await run();
-    await remove(BOOKING.id);
-    await run();
-    expect(await db.select().from(knowledgeVectorRemovals)).toHaveLength(0);
+    expect(embedded()).toBe(unchanged);
+    expect(await passagesOf(zoom)).toBeGreaterThan(0);
   });
-
   it("finds by meaning only what the person may read, and follows changes of readers", async () => {
     const [team] = await db.insert(teams).values({ directoryId: "/office", name: "Office" }).returning();
     const insider = (await createUser("member")).id;
@@ -389,69 +370,21 @@ describe("search by meaning", () => {
     await store({ ...BOOKING, readers: { teams: [team!.id], people: [] } });
     await run();
     const booking = await documentId(BOOKING.id);
-    expect(await payloadsOf(booking)).toEqual([{ readers: [`team:${team!.id}`] }]);
     expect(idsOf(await search(QUESTION, insider))).toContain("pages:book-meeting-room");
     expect(idsOf(await search(QUESTION))).not.toContain("pages:book-meeting-room");
-    // Qdrant itself leaves it out for others, so their nearest results are theirs to read.
-    const nearest = async (readers: string[]) =>
-      (await semanticMatches(QUESTION, 5, { hidden: [], only: null, readers }, never)).map(
+    // The vector query itself leaves it out for others, so their nearest results are theirs to read.
+    const nearest = async (keys: string[]) =>
+      (await semanticMatches(db, QUESTION, 5, readableBy({ keys }, knowledgeDocuments.readers), never)).map(
         (match) => match.documentId,
       );
     expect(await nearest(["everyone"])).not.toContain(booking);
     expect(await nearest(["everyone", `team:${team!.id}`])).toContain(booking);
 
-    // For everyone now: its points are written again with the new readers.
-    await store(BOOKING);
-    await run();
-    expect(await payloadsOf(booking)).toEqual([{ readers: ["everyone"] }]);
-    expect(idsOf(await search(QUESTION))).toContain("pages:book-meeting-room");
-  });
-
-  it("gives points from before readers existed everyone as readers, once", async () => {
-    await store(BOOKING);
-    await run();
-    const booking = await documentId(BOOKING.id);
-    // As an older Hub wrote them: no readers in the payload, none in the settings.
-    const stored = await getSetting(db, "semantic");
-    await putSetting(db, "semantic", { ...stored, readers: undefined });
-    await upsertPoints(
-      semantic(),
-      collectionName(MODEL),
-      [
-        {
-          id: (await pointIds(booking))[0]!,
-          vector: vectorOf("Book a meeting room"),
-          payload: { document_id: booking, source: "pages", passage: 0 } as never,
-        },
-      ],
-      never,
-    );
-    expect(await payloadsOf(booking)).toEqual([{}]);
+    // For everyone now: the same vectors, nothing embedded again.
     const before = embedded();
+    await store(BOOKING);
     await run();
     expect(embedded()).toBe(before);
-    expect(await payloadsOf(booking)).toEqual([{ readers: ["everyone"] }]);
-    expect(await getSetting(db, "semantic")).toMatchObject({ readers: true });
     expect(idsOf(await search(QUESTION))).toContain("pages:book-meeting-room");
   });
 });
-
-/** The points of a document as Qdrant has them: their readers, if any. */
-async function scrollPoints(documentId: string) {
-  const response = await fetch(`${TEST_QDRANT_URL}/collections/${collectionName(MODEL)}/points/scroll`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      filter: { must: [{ key: "document_id", match: { value: documentId } }] },
-      with_payload: ["readers"],
-      limit: 100,
-    }),
-  });
-  const body = (await response.json()) as {
-    result: { points: { id: string; payload: Record<string, unknown> }[] };
-  };
-  return body.result.points;
-}
-const payloadsOf = async (documentId: string) =>
-  (await scrollPoints(documentId)).map((point) => point.payload);
-const pointIds = async (documentId: string) => (await scrollPoints(documentId)).map((point) => point.id);

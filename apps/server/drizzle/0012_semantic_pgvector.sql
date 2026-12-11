@@ -1,0 +1,1 @@
+DROP TABLE "knowledge_vector_removals" CASCADE;

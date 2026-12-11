@@ -1,9 +1,10 @@
 import { logger } from "../../logger";
 
 /**
- * Qdrant or the embedding service did not answer as expected. The message
- * is the Hub's own words (the service's answer stays out of it); search
- * goes on without semantic results, the worker tries again later.
+ * The embedding service did not answer as expected, or PostgreSQL could
+ * not keep or search the vectors (no pgvector). The message is the Hub's
+ * own words (the service's answer stays out of it); search goes on without
+ * semantic results, the worker tries again later.
  */
 export class SemanticError extends Error {
   override name = "SemanticError";

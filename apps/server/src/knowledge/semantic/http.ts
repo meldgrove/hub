@@ -1,15 +1,15 @@
 import { SemanticError } from "./errors";
 
-/** Largest answer read from Qdrant or the embedding service. */
+/** Largest answer read from the embedding service. */
 const MAX_ANSWER_BYTES = 32 * 1024 * 1024;
 
 /**
- * A JSON request to Qdrant or the embedding service, within the caller's
+ * A JSON request to the embedding service, within the caller's
  * signal and `timeoutMs`, without redirects. Failures are `SemanticError`s
  * in the Hub's words; the service's answer is not quoted.
  */
 export async function requestJson(
-  service: "Qdrant" | "The embedding service",
+  service: "The embedding service",
   url: string,
   init: { method: string; body?: unknown; headers?: Record<string, string> },
   signal: AbortSignal,

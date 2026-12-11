@@ -71,7 +71,7 @@ export const knowledgeDocuments = pgTable(
     ),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
-    /** `updated_at` of the text Qdrant has vectors of; null: none yet. */
+    /** `updated_at` of the text `knowledge_passages` has vectors of; null: none yet. */
     vectorsUpdatedAt: timestamptz("vectors_updated_at"),
     /** Hash of what was embedded, so an unchanged text is not embedded again. */
     vectorsHash: text("vectors_hash"),
@@ -85,9 +85,3 @@ export const knowledgeDocuments = pgTable(
       .where(sql`${table.vectorsUpdatedAt} is distinct from ${table.updatedAt}`),
   ],
 );
-
-/** Documents that left the index and whose vectors Qdrant still has. */
-export const knowledgeVectorRemovals = pgTable("knowledge_vector_removals", {
-  documentId: uuid("document_id").primaryKey(),
-  createdAt: timestamptz("created_at").notNull().defaultNow(),
-});

@@ -21,8 +21,8 @@ decisions.
 - **Roles from your sign-in**: member and admin, from groups. Signing out at
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
-- **Search** across the Hub by words, and by meaning with Qdrant and an
-  embedding model of your choice, including the pages of an IT knowledge
+- **Search** across the Hub by words, and by meaning with pgvector in its
+  PostgreSQL and an embedding model of your choice, including the pages of an IT knowledge
   base that its site sends to the Hub.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in), so the AI can search and read it, and work on

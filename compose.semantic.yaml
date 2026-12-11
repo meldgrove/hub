@@ -1,16 +1,15 @@
-# Adds search by meaning: Qdrant (the vectors) and Text Embeddings Inference
-# with the multilingual model BAAI/bge-m3 (the embedding service), on the
-# containers' own network only:
+# Adds search by meaning: Text Embeddings Inference with the multilingual
+# model BAAI/bge-m3 (the embedding service), on the containers' own network
+# only. The vectors live in the Hub's database, which needs pgvector (the
+# PostgreSQL of compose.postgres.yaml has it):
 #   COMPOSE_FILE=compose.yaml:compose.semantic.yaml in .env (with
 #   compose.postgres.yaml: compose.yaml:compose.postgres.yaml:compose.semantic.yaml)
 #   docker compose up -d --pull always
 # The embedding service downloads the model (about 2 GB) at its first start
 # and needs about 3 GB of memory. The worker then embeds every document;
-# search works by words meanwhile. Qdrant's volume can be rebuilt from the
-# database at any time: no backup needed (docs/deployment.md).
+# search works by words meanwhile (docs/deployment.md).
 
 x-semantic: &semantic
-  QDRANT_URL: http://qdrant:6333
   EMBEDDINGS_URL: http://embeddings/v1
   EMBEDDINGS_MODEL: BAAI/bge-m3
   # With bge-m3, passages that answer a query score about 0.6 and more,
@@ -18,12 +17,6 @@ x-semantic: &semantic
   EMBEDDINGS_MIN_SCORE: ${EMBEDDINGS_MIN_SCORE:-0.5}
 
 services:
-  qdrant:
-    image: qdrant/qdrant:v1.20.2
-    restart: unless-stopped
-    volumes:
-      - qdrant:/qdrant/storage
-
   embeddings:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
     restart: unless-stopped
@@ -40,12 +33,11 @@ services:
 
   web:
     environment: *semantic
-    depends_on: [qdrant, embeddings]
+    depends_on: [embeddings]
 
   worker:
     environment: *semantic
-    depends_on: [qdrant, embeddings]
+    depends_on: [embeddings]
 
 volumes:
-  qdrant:
   embeddings:

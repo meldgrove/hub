@@ -53,7 +53,8 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:18
+        # With pgvector, for search by meaning; as in compose.dev.yaml.
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: hub
           POSTGRES_PASSWORD: hub
@@ -62,10 +63,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U hub -d hub"
           --health-interval 5s --health-timeout 3s --health-retries 20
-      # Search by meaning; as in compose.dev.yaml.
-      qdrant:
-        image: qdrant/qdrant:v1.20.2
-        ports: ["6390:6333"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

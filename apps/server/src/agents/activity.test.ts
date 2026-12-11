@@ -108,10 +108,10 @@ describe("withActivity", () => {
     const broken = withActivity(
       crew,
       { action: "search", query: "travel" },
-      () => Promise.reject(new Error("Qdrant is down")),
+      () => Promise.reject(new Error("The embedding service is down")),
       () => 0,
     );
-    await expect(broken).rejects.toThrow("Qdrant is down");
+    await expect(broken).rejects.toThrow("The embedding service is down");
     expect(values.mock.calls.map(([row]) => (row as { results: number | null }).results)).toEqual([2, null]);
   });
 });
