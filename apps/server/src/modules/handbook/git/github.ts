@@ -1,5 +1,6 @@
 import { createPrivateKey, type KeyObject } from "node:crypto";
 import { SignJWT } from "jose";
+import type { GitSyncErrorCode } from "@hub/shared/api/handbook/git";
 import { config, type GitHubConfig } from "../../../config";
 import { encodePath, type TreeEntry } from "./import";
 
@@ -21,7 +22,7 @@ const TOKEN_MARGIN_MS = 5 * 60_000;
 export class GitHubError extends Error {
   override name = "GitHubError";
   constructor(
-    readonly code: string,
+    readonly code: Exclude<GitSyncErrorCode, "sync_failed" | "git_page_missing">,
     message: string,
     readonly status?: number,
   ) {

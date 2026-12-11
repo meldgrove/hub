@@ -75,11 +75,37 @@ describe("the state of a sync", () => {
   });
 
   it("shows why the last sync failed, also after an earlier one worked", () => {
-    expect(syncStateOf(source({ error: "The GitHub App has no access to example-org/it-docs" }))).toEqual({
+    expect(
+      syncStateOf(
+        source({
+          error: "The GitHub App has no access to example-org/it-docs",
+          errorCode: "github_no_access",
+          errorDetails: { repository: "example-org/it-docs" },
+        }),
+      ),
+    ).toEqual({
       kind: "failed",
-      error: "The GitHub App has no access to example-org/it-docs",
+      code: "github_no_access",
+      details: { repository: "example-org/it-docs" },
       checkedAt: "2026-12-11T09:00:00.000Z",
       pending: false,
     });
+  });
+
+  it("reads codes it has no words for, and failures stored before the codes, as a failed sync", () => {
+    for (const failure of [
+      {
+        error: "The sync failed; the Hub tries again",
+        errorCode: "constructor",
+        errorDetails: { status: 409 },
+      },
+      { error: "The GitHub App has no access to example-org/it-docs" },
+    ]) {
+      expect(syncStateOf(source(failure))).toMatchObject({
+        kind: "failed",
+        code: "sync_failed",
+        details: { repository: "example-org/it-docs" },
+      });
+    }
   });
 });

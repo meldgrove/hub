@@ -386,7 +386,11 @@ to a default branch marks the repository's spaces for the next run.
 `source.ts` keeps each space's repository, filters and the state of the
 last sync (commit, default branch, each file's page); a page's file on
 GitHub (`gitFileUrl` in the page API) is the file whose state names the
-page's path, on that branch.
+page's path, on that branch. A failed sync stores its code (`GitHubError`
+codes and the sync's own, listed as `GIT_SYNC_ERROR_CODES` in the shared
+contract), what it names (repository, GitHub's status) and the text in
+English; the web app says the code in the person's language, and any other
+code as a failed sync.
 
 ## Back-channel logout
 

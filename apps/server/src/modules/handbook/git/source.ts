@@ -36,7 +36,9 @@ export function gitSourceView(row: GitSourceRow, manager: boolean): GitSource {
     syncRequestedAt: iso(row.syncRequestedAt),
     checkedAt: iso(row.checkedAt),
     syncedAt: iso(row.syncedAt),
-    ...(manager ? { error: row.error, skipped: row.skipped } : {}),
+    ...(manager
+      ? { error: row.error, errorCode: row.errorCode, errorDetails: row.errorDetails, skipped: row.skipped }
+      : {}),
   };
 }
 

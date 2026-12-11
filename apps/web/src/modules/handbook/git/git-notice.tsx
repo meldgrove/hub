@@ -10,7 +10,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/ui/lib/utils";
 import { errorMessage } from "../api";
 import { useSyncSpace } from "./api";
-import { messages } from "./messages";
+import { messages, SYNC_ERRORS } from "./messages";
 import { syncStateOf } from "./rules";
 
 /** The repository, as a link to it on GitHub. */
@@ -58,7 +58,14 @@ export function SyncStatus({ source, className }: { source: GitSource; className
   return (
     <span className={cn("flex flex-col gap-0.5", className)}>
       {state.kind === "failed" ? (
-        <span className="text-destructive">{t("syncFailed", { error: state.error })}</span>
+        <span className="text-destructive">
+          {t("syncFailed", {
+            error: t(SYNC_ERRORS[state.code], {
+              repository: state.details.repository ?? source.repository,
+              status: state.details.status ?? "",
+            }),
+          })}
+        </span>
       ) : null}
       {shown.length > 0 ? (
         <span className="text-muted-foreground">

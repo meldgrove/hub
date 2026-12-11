@@ -1,3 +1,4 @@
+import type { GitSyncErrorCode } from "@hub/shared/api/handbook/git";
 import { defineMessages } from "@/i18n";
 
 export const messages = defineMessages({
@@ -38,6 +39,22 @@ export const messages = defineMessages({
     notSynced: "Not synced yet.",
     syncDue: "A sync runs within a minute.",
     syncFailed: "The last sync failed: {error}",
+    // Why, by the code the sync stored (as the server says it in English)
+    errorSyncFailed: "The Hub tries again with the next push or within a day",
+    errorNotSetUp: "The GitHub App is not set up",
+    errorKeyInvalid: "The GitHub App's private key cannot be read",
+    errorUnauthorized: "GitHub did not accept the GitHub App's ID or private key",
+    errorNoAccess: "The GitHub App has no access to {repository}",
+    errorNoBranch: "The repository {repository} has no commits on its default branch yet",
+    errorTooManyFiles:
+      "The repository has too many files: GitHub sent only part of them. Choose a directory with fewer files.",
+    errorRateLimited: "GitHub's rate limit is reached; the Hub tries again later",
+    errorTimeout: "GitHub did not answer in time",
+    errorUnreachable: "GitHub could not be reached",
+    errorInvalidResponse: "GitHub sent an answer the Hub cannot read",
+    errorGitHub: "GitHub answered with an error ({status})",
+    errorPageMissing:
+      "A page went missing during the sync; the Hub tries again with the next push or within a day",
     syncNow: "Sync now",
     syncRequested: "Sync requested. It runs within a minute.",
     skipped: "{count} files could not become pages",
@@ -99,6 +116,21 @@ export const messages = defineMessages({
     notSynced: "Noch nicht abgeglichen.",
     syncDue: "Ein Abgleich läuft innerhalb einer Minute.",
     syncFailed: "Der letzte Abgleich ist fehlgeschlagen: {error}",
+    errorSyncFailed: "Der Hub versucht es mit dem nächsten Push oder innerhalb eines Tages noch einmal",
+    errorNotSetUp: "Die GitHub-App ist nicht eingerichtet",
+    errorKeyInvalid: "Der private Schlüssel der GitHub-App lässt sich nicht lesen",
+    errorUnauthorized: "GitHub hat die ID oder den privaten Schlüssel der GitHub-App nicht angenommen",
+    errorNoAccess: "Die GitHub-App hat keinen Zugriff auf {repository}",
+    errorNoBranch: "Das Repository {repository} hat noch keine Commits auf seinem Standard-Branch",
+    errorTooManyFiles:
+      "Das Repository hat zu viele Dateien: GitHub hat nur einen Teil davon geschickt. Wähle einen Ordner mit weniger Dateien.",
+    errorRateLimited: "Das Anfragelimit von GitHub ist erreicht; der Hub versucht es später noch einmal",
+    errorTimeout: "GitHub hat nicht rechtzeitig geantwortet",
+    errorUnreachable: "GitHub war nicht erreichbar",
+    errorInvalidResponse: "GitHub hat eine Antwort geschickt, die der Hub nicht lesen kann",
+    errorGitHub: "GitHub hat mit einem Fehler geantwortet ({status})",
+    errorPageMissing:
+      "Eine Seite ist während des Abgleichs verschwunden; der Hub versucht es mit dem nächsten Push oder innerhalb eines Tages noch einmal",
     syncNow: "Jetzt abgleichen",
     syncRequested: "Abgleich angefordert. Er läuft innerhalb einer Minute.",
     skipped: "{count} Dateien konnten keine Seiten werden",
@@ -123,3 +155,20 @@ export const messages = defineMessages({
     backToSpace: "Zurück zum Bereich",
   },
 });
+
+/** The text for each code a failed sync stores. */
+export const SYNC_ERRORS: Record<GitSyncErrorCode, keyof typeof messages.en> = {
+  sync_failed: "errorSyncFailed",
+  github_not_set_up: "errorNotSetUp",
+  github_key_invalid: "errorKeyInvalid",
+  github_unauthorized: "errorUnauthorized",
+  github_no_access: "errorNoAccess",
+  github_no_branch: "errorNoBranch",
+  github_tree_truncated: "errorTooManyFiles",
+  github_rate_limited: "errorRateLimited",
+  github_timeout: "errorTimeout",
+  github_unreachable: "errorUnreachable",
+  github_invalid_response: "errorInvalidResponse",
+  github_error: "errorGitHub",
+  git_page_missing: "errorPageMissing",
+};

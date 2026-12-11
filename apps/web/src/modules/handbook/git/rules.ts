@@ -1,4 +1,11 @@
-import type { GitRule, GitSettings, GitSource } from "@hub/shared/api/handbook/git";
+import {
+  knownSyncErrorCode,
+  type GitRule,
+  type GitSettings,
+  type GitSource,
+  type GitSyncErrorCode,
+  type GitSyncErrorDetails,
+} from "@hub/shared/api/handbook/git";
 
 /*
  * The form of a space from GitHub (docs/handbook.md, "Spaces from GitHub"):
@@ -76,17 +83,33 @@ export function shortCommit(commit: string): string {
 }
 
 /**
- * The state of a space's sync: failed (only those who manage it see the
- * error), waiting for its first sync, or synced (a sync may be due).
+ * The state of a space's sync: failed (only those who manage it see why,
+ * as a code and what it names), waiting for its first sync, or synced (a
+ * sync may be due).
  */
 export type SyncState =
-  | { kind: "failed"; error: string; checkedAt: string | null; pending: boolean }
+  | {
+      kind: "failed";
+      code: GitSyncErrorCode;
+      details: GitSyncErrorDetails;
+      checkedAt: string | null;
+      pending: boolean;
+    }
   | { kind: "first"; pending: boolean }
   | { kind: "synced"; checkedAt: string | null; commit: string; pending: boolean };
 
 export function syncStateOf(source: GitSource): SyncState {
   const pending = source.syncRequestedAt !== null;
-  if (source.error) return { kind: "failed", error: source.error, checkedAt: source.checkedAt, pending };
+  if (source.errorCode || source.error) {
+    return {
+      kind: "failed",
+      // Unknown codes, and failures stored before the codes, read as a failed sync.
+      code: knownSyncErrorCode(source.errorCode),
+      details: { repository: source.repository, ...source.errorDetails },
+      checkedAt: source.checkedAt,
+      pending,
+    };
+  }
   if (!source.commit) return { kind: "first", pending };
   return { kind: "synced", checkedAt: source.checkedAt, commit: shortCommit(source.commit), pending };
 }
