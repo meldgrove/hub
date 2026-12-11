@@ -105,7 +105,9 @@ list is in the workflow; secrets such as `OIDC_CLIENT_SECRET`,
 client IDs from its variables; the GitHub App of spaces from GitHub as
 variable `HANDBOOK_GITHUB_APP_ID` and secrets `HANDBOOK_GITHUB_APP_PRIVATE_KEY`
 and `HANDBOOK_GITHUB_WEBHOOK_SECRET`, since Actions refuses names that start
-with `GITHUB_`). The server's deploy script pulls the image, writes the settings,
+with `GITHUB_`). Store the private key on one line, its line breaks written as
+`\n` (`awk 'NR>1{printf "\\n"}{printf "%s",$0}' key.pem`): deploy scripts that
+write settings into a file may refuse line breaks. The server's deploy script pulls the image, writes the settings,
 runs the migrations, starts `web` and `worker`, waits until both are healthy
 and goes back to the image before when they are not. Server settings
 (`APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `TRUST_PROXY`)
