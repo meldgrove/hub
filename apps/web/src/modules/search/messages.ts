@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n";
 export const messages = defineMessages({
   en: {
     title: "Search",
-    description: "Everything in the Hub's index: Logbook entries so far.",
+    description: "Everything in the Hub's index: Logbook entries and IT knowledge base pages.",
     search: "Search the Hub",
     count: "{count} results",
     count_one: "1 result",
@@ -16,7 +16,7 @@ export const messages = defineMessages({
   },
   de: {
     title: "Suche",
-    description: "Alles im Index des Hubs: bisher die Einträge des Logbuchs.",
+    description: "Alles im Index des Hubs: Einträge des Logbuchs und Seiten der IT-Wissensdatenbank.",
     search: "Im Hub suchen",
     count: "{count} Ergebnisse",
     count_one: "1 Ergebnis",
