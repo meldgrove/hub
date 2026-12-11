@@ -367,10 +367,16 @@ for one repository with read access to its contents, kept until shortly
 before it ends; then the default branch's head, its tree and the blobs.
 `import.ts` turns the tree into pages with pure functions (which files,
 page paths, the filters, frontmatter, links) and names the files it still
-has to download. `sync.ts` is the worker's `handbook-git-sync` job (Sentry
-monitor `hub-handbook-git-sync`): every minute it takes the spaces asked
-for or not checked for a day, one at a time under an advisory lock,
-downloads the changed files a few at a time and writes the pages in one
+has to download; images of the pages point at the Hub, and each file's
+state notes the images its page shows. `images.ts` serves them
+(`GET /api/v1/handbook/spaces/<space>/git/raw/<path>`): only an image that
+a page the person sees shows, read from GitHub at the synced commit, with
+the commit as ETag (`private, no-cache`), so the browser asks again and an
+unchanged image costs GitHub nothing. `sync.ts` is the worker's
+`handbook-git-sync` job (Sentry monitor `hub-handbook-git-sync`): every
+minute it takes the spaces asked for or not checked for a day, one at a
+time under an advisory lock, downloads the changed files a few at a time
+and writes the pages in one
 transaction through `pages/core.ts` (author "GitHub", via `git`): parents
 first, deletions deepest first. A space from GitHub is read-only through
 `spaceAbilities` (`readOnly`), so every write path refuses it. `hooks.ts` is

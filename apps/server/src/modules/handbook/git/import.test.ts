@@ -239,14 +239,14 @@ describe("rewriteLinks", () => {
       [
         "See [the VPN](/handbook/it/network/vpn#on-a-mac), [the network](/handbook/it/network), [start](/handbook/it/home) and [setup](https://github.com/example-org/it-docs/blob/main/docs/setup.md).",
         "",
-        '![Diagram](https://github.com/example-org/it-docs/raw/main/docs/images/net%20work.png) and [a picture](https://github.com/example-org/it-docs/blob/main/docs/images/net%20work.png "Title").',
+        '![Diagram](/api/v1/handbook/spaces/it/git/raw/docs/images/net%20work.png) and [a picture](https://github.com/example-org/it-docs/blob/main/docs/images/net%20work.png "Title").',
         "",
-        "[![Badge](https://github.com/example-org/it-docs/raw/main/docs/images/badge.svg)](/handbook/it/network/vpn)",
+        "[![Badge](/api/v1/handbook/spaces/it/git/raw/docs/images/badge.svg)](/handbook/it/network/vpn)",
         "",
         "[Folder](https://github.com/example-org/it-docs/tree/main/docs/images) · [Root](https://github.com/example-org/it-docs/tree/main) · [Outside](../../x.md) · [Web](https://example.org/a.md) · [Here](#top) · [Absolute](/handbook/it/vpn)",
         "",
         '[ref]: /handbook/it/network/vpn "VPN"',
-        "[logo]: https://github.com/example-org/it-docs/raw/main/docs/images/logo.png",
+        "[logo]: /api/v1/handbook/spaces/it/git/raw/docs/images/logo.png",
         "",
         "![Logo][logo] and [VPN][ref].",
         "",
@@ -269,6 +269,34 @@ describe("rewriteLinks", () => {
       "docs/setup.md",
       "docs/vpn.md",
     ]);
+    expect(result.images).toEqual([
+      "docs/images/badge.svg",
+      "docs/images/logo.png",
+      "docs/images/net work.png",
+    ]);
+  });
+
+  it("shows images through the Hub, so readers see them also from a private repository", () => {
+    const body = [
+      "![Dock](images/dock.PNG) ![Photo](../photos/desk.jpeg?raw=true)",
+      "",
+      "![Icon](images/icon.bmp) ![Folder](images) ![VPN](vpn.md) ![Web](https://example.org/x.png)",
+      "",
+      "[A link to the dock](images/dock.PNG)",
+      "",
+    ].join("\n");
+    const result = rewriteLinks(body, context("docs/guide.md"));
+    expect(result.body).toBe(
+      [
+        "![Dock](/api/v1/handbook/spaces/it/git/raw/docs/images/dock.PNG) ![Photo](/api/v1/handbook/spaces/it/git/raw/photos/desk.jpeg)",
+        "",
+        "![Icon](https://github.com/example-org/it-docs/raw/main/docs/images/icon.bmp) ![Folder](https://github.com/example-org/it-docs/tree/main/docs/images) ![VPN](/handbook/it/network/vpn) ![Web](https://example.org/x.png)",
+        "",
+        "[A link to the dock](https://github.com/example-org/it-docs/blob/main/docs/images/dock.PNG)",
+        "",
+      ].join("\n"),
+    );
+    expect(result.images).toEqual(["docs/images/dock.PNG", "photos/desk.jpeg"]);
   });
 
   it("encodes parentheses so the link stays one", () => {
@@ -428,6 +456,21 @@ describe("planImport", () => {
     );
     expect(markdownOf(second.plan, "guides/wifi")).toContain("Connect.");
     expect(second.plan.skipped).toEqual([{ file: "guides/broken.md", reason: expect.any(String) }]);
+  });
+
+  it("notes the images each page shows, also when its file did not change", () => {
+    const files: Files = { "guides/vpn.md": "# VPN\n\n![Logo](logo.png)\n", "guides/logo.png": "png" };
+    const first = run(files);
+    expect(markdownOf(first.plan, "guides/vpn")).toContain(
+      "![Logo](/api/v1/handbook/spaces/it/git/raw/guides/logo.png)",
+    );
+    expect(first.plan.files["guides/vpn.md"]).toMatchObject({
+      path: "guides/vpn",
+      images: ["guides/logo.png"],
+    });
+    const again = run(files, { previous: first.plan.files, livePaths: new Set(first.plan.pages.keys()) });
+    expect(again.downloaded).toEqual([]);
+    expect(again.plan.files["guides/vpn.md"]).toMatchObject({ images: ["guides/logo.png"] });
   });
 
   it("downloads an unchanged file again when its page is missing", () => {

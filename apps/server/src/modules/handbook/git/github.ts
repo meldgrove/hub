@@ -1,7 +1,7 @@
 import { createPrivateKey, type KeyObject } from "node:crypto";
 import { SignJWT } from "jose";
 import { config, type GitHubConfig } from "../../../config";
-import type { TreeEntry } from "./import";
+import { encodePath, type TreeEntry } from "./import";
 
 /*
  * GitHub's API for spaces from GitHub, as the Hub's GitHub App
@@ -70,17 +70,20 @@ async function appJwt(github: App): Promise<string> {
 
 type Response<T> = { status: number; data: T | null };
 
-async function call<T>(
+const JSON_TYPE = "application/vnd.github+json";
+
+/** A request to GitHub's API; a failed connection or a rate limit throws. */
+async function send(
   github: App,
   path: string,
-  options: { token: string; method?: string; body?: unknown },
-): Promise<Response<T>> {
+  options: { token: string; method?: string; body?: unknown; accept?: string },
+): Promise<globalThis.Response> {
   let response: globalThis.Response;
   try {
     response = await fetch(`${github.apiUrl}${path}`, {
       method: options.method ?? "GET",
       headers: {
-        accept: "application/vnd.github+json",
+        accept: options.accept ?? JSON_TYPE,
         "x-github-api-version": "2022-11-28",
         "user-agent": "meldgrove-hub",
         authorization: `Bearer ${options.token}`,
@@ -95,18 +98,28 @@ async function call<T>(
     }
     throw new GitHubError("github_unreachable", "GitHub could not be reached");
   }
+  const rateLimited =
+    response.status === 429 ||
+    (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0");
+  if (rateLimited) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new GitHubError(
+      "github_rate_limited",
+      "GitHub's rate limit is reached; the Hub tries again later",
+      response.status,
+    );
+  }
+  return response;
+}
+
+async function call<T>(
+  github: App,
+  path: string,
+  options: { token: string; method?: string; body?: unknown },
+): Promise<Response<T>> {
+  const response = await send(github, path, options);
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
-    const rateLimited =
-      response.status === 429 ||
-      (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0");
-    if (rateLimited) {
-      throw new GitHubError(
-        "github_rate_limited",
-        "GitHub's rate limit is reached; the Hub tries again later",
-        response.status,
-      );
-    }
     return { status: response.status, data: null };
   }
   try {
@@ -130,9 +143,12 @@ function failed(status: number): GitHubError {
 const noAccess = (repository: string, status?: number) =>
   new GitHubError("github_no_access", `The GitHub App has no access to ${repository}`, status);
 
+const tokenKey = (github: App, repository: string) =>
+  `${github.apiUrl}|${github.appId}|${repository.toLowerCase()}`;
+
 /** An installation token for one repository, read-only on its contents; kept until shortly before it ends. */
 async function repositoryToken(github: App, repository: string): Promise<string> {
-  const cacheKey = `${github.apiUrl}|${github.appId}|${repository.toLowerCase()}`;
+  const cacheKey = tokenKey(github, repository);
   const cached = tokens.get(cacheKey);
   if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached.token;
   tokens.delete(cacheKey);
@@ -164,12 +180,15 @@ async function repositoryToken(github: App, repository: string): Promise<string>
 async function repositoryCall<T>(github: App, repository: string, path: string): Promise<Response<T>> {
   const result = await call<T>(github, path, { token: await repositoryToken(github, repository) });
   if (result.status !== 401) return result;
-  tokens.delete(`${github.apiUrl}|${github.appId}|${repository.toLowerCase()}`);
+  tokens.delete(tokenKey(github, repository));
   return call<T>(github, path, { token: await repositoryToken(github, repository) });
 }
 
 /** The head of the repository's default branch. */
 export type Head = { branch: string; commit: string; tree: string };
+
+/** A file's bytes as GitHub sends them, and their number when GitHub says it. */
+export type RepositoryFile = { body: ReadableStream<Uint8Array>; size: number | null };
 
 /** Reads repositories as the Hub's GitHub App (`GITHUB_APP_*`). */
 export type GitHubClient = {
@@ -180,6 +199,8 @@ export type GitHubClient = {
   tree(repository: string, tree: string): Promise<TreeEntry[]>;
   /** A file's text; null when it is not UTF-8 text. */
   blob(repository: string, sha: string): Promise<string | null>;
+  /** A file at a commit, as it is (an image); null when the commit has no such file. */
+  file(repository: string, path: string, commit: string): Promise<RepositoryFile | null>;
 };
 
 /** The client; "not set up" when the GitHub App's variables are missing. */
@@ -247,6 +268,28 @@ export function githubClient(): GitHubClient {
       } catch {
         return null;
       }
+    },
+
+    async file(repository, path, commit) {
+      const url = `/repos/${repository}/contents/${encodePath(path)}?ref=${encodeURIComponent(commit)}`;
+      const read = async () =>
+        send(github, url, {
+          token: await repositoryToken(github, repository),
+          accept: "application/vnd.github.raw+json",
+        });
+      let response = await read();
+      if (response.status === 401) {
+        await response.body?.cancel().catch(() => undefined);
+        tokens.delete(tokenKey(github, repository));
+        response = await read();
+      }
+      if (!response.ok || !response.body) {
+        await response.body?.cancel().catch(() => undefined);
+        if (response.status === 404) return null;
+        throw failed(response.status);
+      }
+      const length = response.headers.get("content-length");
+      return { body: response.body, size: length && /^\d+$/.test(length) ? Number(length) : null };
     },
   };
 }

@@ -44,7 +44,9 @@ import type { GitFileState } from "../schema";
  *   `# ` heading, else the file name.
  * - The body stays as it is, except for relative links: to Markdown files
  *   that are pages they lead to the page in the Hub, to everything else in
- *   the repository they lead to GitHub (images to the raw file).
+ *   the repository they lead to GitHub. Images (PNG, JPEG, GIF, WebP, SVG)
+ *   load through the Hub (`repositoryImageUrl`), so readers of the space see
+ *   them also when the repository is private; other images load from GitHub.
  * - Folders without a page of their own get an empty page with the folder's
  *   name, so every page has its parent.
  */
@@ -65,6 +67,28 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /** The top index.md or README.md becomes this page (the Handbook has no start page of its own). */
 export const TOP_PAGE = "home";
+
+/**
+ * Images the Hub serves from a space's repository, by extension, with the
+ * content type it sends: the types uploads show inline, and SVG (sent as a
+ * download, which an `<img>` still shows but a tab never runs).
+ */
+export const REPOSITORY_IMAGE_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+};
+
+/** The content type of an image the Hub serves from a repository; null for other files. */
+export function repositoryImageType(path: string): string | null {
+  const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  return extension && Object.hasOwn(REPOSITORY_IMAGE_TYPES, extension)
+    ? REPOSITORY_IMAGE_TYPES[extension]!
+    : null;
+}
 
 /** The path of a file relative to the directory; null when it is not below it. */
 export function relativeTo(directory: string, path: string): string | null {
@@ -278,19 +302,31 @@ export function linkTarget(url: string, from: string): Target | null {
 }
 
 /** A path for a URL: each segment percent-encoded, parentheses too (they end a Markdown link). */
-const encodePath = (path: string) =>
+export const encodePath = (path: string) =>
   path
     .split("/")
     .map((segment) => encodeURIComponent(segment).replace(/\(/g, "%28").replace(/\)/g, "%29"))
     .join("/");
 
-function targetUrl(target: Target, image: boolean, context: LinkContext): string {
+/** Where the Hub serves an image of a space's repository (`routes/files.ts`), for the space's readers. */
+export function repositoryImageUrl(space: string, path: string): string {
+  return `/api/v1/handbook/spaces/${space}/git/raw/${encodePath(path)}`;
+}
+
+/** Where a link leads; `image` when it is an image the Hub serves from the repository. */
+function targetUrl(target: Target, image: boolean, context: LinkContext): { url: string; image?: string } {
   const page = context.pageOf(target.path);
-  if (page !== null) return `${pageUrl(context.space, page)}${target.hash}`;
+  if (page !== null) return { url: `${pageUrl(context.space, page)}${target.hash}` };
   const base = `${context.webUrl}/${context.repository}`;
-  if (target.path === "") return `${base}/tree/${encodePath(context.branch)}${target.hash}`;
-  const kind = context.isFolder(target.path) ? "tree" : image ? "raw" : "blob";
-  return `${base}/${kind}/${encodePath(context.branch)}/${encodePath(target.path)}${target.query}${target.hash}`;
+  if (target.path === "") return { url: `${base}/tree/${encodePath(context.branch)}${target.hash}` };
+  const folder = context.isFolder(target.path);
+  if (image && !folder && repositoryImageType(target.path)) {
+    return { url: repositoryImageUrl(context.space, target.path), image: target.path };
+  }
+  const kind = folder ? "tree" : image ? "raw" : "blob";
+  return {
+    url: `${base}/${kind}/${encodePath(context.branch)}/${encodePath(target.path)}${target.query}${target.hash}`,
+  };
 }
 
 /**
@@ -321,11 +357,15 @@ function destinationRange(source: string, node: Link | Image | Definition): [num
 }
 
 /**
- * Relative links of a body, rewritten: to pages in the Hub, or to the
- * repository on GitHub. Code, absolute links and anchors stay. Also returns
- * the repository paths the links point to.
+ * Relative links of a body, rewritten: to pages in the Hub, to images the
+ * Hub serves, or to the repository on GitHub. Code, absolute links and
+ * anchors stay. Also returns the repository paths the links point to, and
+ * the images the Hub serves for this page.
  */
-export function rewriteLinks(body: string, context: LinkContext): { body: string; targets: string[] } {
+export function rewriteLinks(
+  body: string,
+  context: LinkContext,
+): { body: string; targets: string[]; images: string[] } {
   const tree = parseMarkdown(body);
   const images = new Set<string>();
   visit(tree, "imageReference", (node) => {
@@ -333,6 +373,7 @@ export function rewriteLinks(body: string, context: LinkContext): { body: string
   });
   const edits: { start: number; end: number; text: string }[] = [];
   const targets = new Set<string>();
+  const served = new Set<string>();
   visit(tree, (node) => {
     if (node.type !== "link" && node.type !== "image" && node.type !== "definition") return;
     const target = linkTarget(node.url, context.file);
@@ -340,13 +381,16 @@ export function rewriteLinks(body: string, context: LinkContext): { body: string
     targets.add(target.path);
     const image = node.type === "image" || (node.type === "definition" && images.has(node.identifier));
     const range = destinationRange(body, node);
-    if (range) edits.push({ start: range[0], end: range[1], text: targetUrl(target, image, context) });
+    if (!range) return;
+    const destination = targetUrl(target, image, context);
+    edits.push({ start: range[0], end: range[1], text: destination.url });
+    if (destination.image) served.add(destination.image);
   });
   let result = body;
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
     result = result.slice(0, edit.start) + edit.text + result.slice(edit.end);
   }
-  return { body: result, targets: [...targets].sort() };
+  return { body: result, targets: [...targets].sort(), images: [...served].sort() };
 }
 
 export type ImportInput = {
@@ -539,6 +583,7 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
         sha: entry.sha,
         path,
         ...(candidate.previous?.links?.length ? { links: candidate.previous.links } : {}),
+        ...(candidate.previous?.images?.length ? { images: candidate.previous.images } : {}),
       };
       continue;
     }
@@ -565,6 +610,7 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
       sha: entry.sha,
       path,
       ...(linked.targets.length > 0 ? { links: linked.targets } : {}),
+      ...(linked.images.length > 0 ? { images: linked.images } : {}),
     };
   }
   const folderTitles = new Map<string, string>();

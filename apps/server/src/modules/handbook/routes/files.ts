@@ -8,6 +8,7 @@ import { idParam } from "../../../http/middleware";
 import { principalOf } from "../principal";
 import { canReadSpace, requireAbility, spaceContext } from "../spaces/access";
 import { isInlineImage, readStoredFile, saveUpload } from "../files";
+import { readImage, shownImage } from "../git/images";
 import { files } from "../schema";
 import { multipartBody } from "./util";
 
@@ -46,6 +47,37 @@ router.get("/files/:id/:name", async (c) => {
   );
   c.header("x-content-type-options", "nosniff");
   return c.body(Readable.toWeb(readStoredFile(row)) as ReadableStream);
+});
+
+/** `Content-Disposition` with the file's name, in ASCII and in full. */
+function disposition(kind: "inline" | "attachment", name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+/**
+ * An image of a space from GitHub (`repositoryImageUrl`), for the people who
+ * see a page that shows it, read from the repository with the GitHub App's
+ * token. Browsers keep it and ask again each time, with the commit as ETag:
+ * an image of an unchanged commit costs GitHub nothing. SVG goes out as a
+ * download: an `<img>` shows it, a tab of the Hub never runs it.
+ */
+router.get("/spaces/:space/git/raw/:path{.+}", async (c) => {
+  const context = await spaceContext(getDb(), principalOf(c), c.req.param("space"));
+  const image = await shownImage(getDb(), context, c.req.param("path"));
+  const etag = `"${image.commit}"`;
+  const cache = { "cache-control": "private, no-cache", etag };
+  const known = (c.req.header("if-none-match") ?? "").split(",").map((tag) => tag.trim().replace(/^W\//, ""));
+  if (known.includes(etag)) return c.body(null, 304, cache);
+  const file = await readImage(image);
+  const name = image.path.split("/").at(-1)!;
+  return c.body(file.body, 200, {
+    ...cache,
+    "content-type": image.contentType,
+    ...(file.size === null ? {} : { "content-length": String(file.size) }),
+    "content-disposition": disposition(isInlineImage(image.contentType) ? "inline" : "attachment", name),
+    "x-content-type-options": "nosniff",
+  });
 });
 
 export default router;
