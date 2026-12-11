@@ -3,8 +3,12 @@ import { embed } from "./embeddings";
 import { recovered, reportFailure, SemanticError } from "./errors";
 import { collectionName, nearestDocuments, type Filter } from "./qdrant";
 
-/** The sources a search leaves out (`hidden`: modules that are off) and, when set, the only ones it reads. */
-export type Scope = { hidden: string[]; only: string[] | null };
+/**
+ * What a search reads: the sources it leaves out (`hidden`: modules that
+ * are off), when set the only ones it reads, and the keys its viewer holds
+ * (`../readers.ts`).
+ */
+export type Scope = { hidden: string[]; only: string[] | null; readers: readonly string[] };
 
 /** A match by meaning: a document and the number of its nearest passage. */
 export type Match = { documentId: string; passage: number; score: number };
@@ -29,7 +33,10 @@ export async function semanticMatches(
   const within = AbortSignal.any([signal, AbortSignal.timeout(SEMANTIC_MS)]);
   const filter: Filter = {
     ...(scope.hidden.length > 0 ? { must_not: [{ key: "source", match: { any: scope.hidden } }] } : {}),
-    ...(scope.only ? { must: [{ key: "source", match: { any: scope.only } }] } : {}),
+    must: [
+      { key: "readers", match: { any: scope.readers } },
+      ...(scope.only ? [{ key: "source", match: { any: scope.only } }] : []),
+    ],
   };
   try {
     const [vector] = await embed(semantic, [query], within, SEMANTIC_MS);

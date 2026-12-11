@@ -1,4 +1,5 @@
-import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { teams } from "./app";
 import { users } from "./auth";
 
 /**
@@ -28,6 +29,27 @@ export const credentials = pgTable(
   (table) => [
     index("idx_credentials_user").on(table.userId),
     index("idx_credentials_grant").on(table.grantId),
+  ],
+);
+
+/**
+ * Teams an admin added to a service token: its bot reads what these teams
+ * read too, besides what every member reads.
+ */
+export const credentialTeams = pgTable(
+  "credential_teams",
+  {
+    credentialId: uuid("credential_id")
+      .notNull()
+      .references(() => credentials.id, { onDelete: "cascade" }),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.credentialId, table.teamId] }),
+    index("idx_credential_teams_team").on(table.teamId),
   ],
 );
 

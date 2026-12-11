@@ -52,6 +52,8 @@ export const logbookKnowledge: KnowledgeSource = {
         impact: row.impact,
         ...(row.effectiveDate ? { effectiveDate: row.effectiveDate } : {}),
       },
+      // Every member reads every entry that is not a draft.
+      readers: "everyone",
     };
   },
 

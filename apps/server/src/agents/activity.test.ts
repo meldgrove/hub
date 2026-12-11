@@ -7,6 +7,7 @@ const crew: ServicePrincipal = {
   kind: "service",
   credentialId: "c0ffee00-0000-4000-8000-000000000000",
   name: "Crew",
+  teams: [],
 };
 const entry = { action: "search", query: "salary bands", results: 1, ms: 5 } as const;
 

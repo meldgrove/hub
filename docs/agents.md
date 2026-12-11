@@ -43,11 +43,12 @@ where the browser returns to. Connected apps are listed under **My settings
 | `fetch`       | One document in full by its `id`: `id`, `title`, `text`, `url`, `metadata` (source, type, ref, status, date, facts such as the team).        |
 | `find_people` | Colleagues with access by name or email address, with their teams.                                                                           |
 
-These tools are read-only (`readOnlyHint`). They read only what every member
-may read: the shared index ([Search](architecture.md#search)) leaves out
-Logbook drafts, IT knowledge base pages only for some groups, and the
-documents of modules that are off. A result's `url` opens it in the Hub,
-or on its own site for an IT knowledge base page.
+These tools are read-only (`readOnlyHint`). They read what the app's person
+may read: what every member may read and what their teams read
+([Search](architecture.md#search)), without Logbook drafts, IT knowledge
+base pages only for some groups, and the documents of modules that are off.
+A result's `url` opens it in the Hub, or on its own site for an IT
+knowledge base page.
 
 Modules add their own tools while they are on: Projects adds
 `list_projects`, `get_project`, `list_tasks`, `get_task`, `create_task`,
@@ -98,7 +99,12 @@ once; the Hub stores only its SHA-256 hash. A service token acts for no
 one: it reads what every member may read (the shared index, without
 Logbook drafts and the modules that are off), keeps working when the admin
 who created it leaves, and stops when it expires or an admin revokes it.
-Creating and revoking are in the audit log.
+An admin can add **teams** to a token (when creating it, or with **Teams**
+in its row): its bot then also reads what these teams read, from its next
+search on; a team that is gone at the identity provider no longer counts.
+The page warns that the bot may repeat what it reads wherever it answers,
+also to people outside the teams. Creating and revoking a token and
+changing its teams are in the audit log.
 
 ```http
 POST <APP_URL>/api/v1/knowledge/search
@@ -176,6 +182,7 @@ oversight.
   say when something is missing.
 - Anthropic, Mistral and OpenAI see what their app reads from the Hub.
   Decide which apps the organization allows before people connect them.
-- A service token reads everything members can read. Give each bot its own
-  token, store it in the bot's secret settings, and revoke it when the bot
-  goes.
+- A service token reads everything members can read, and what its teams
+  read. A bot may repeat it to anyone it answers: add teams only to bots
+  that answer within those teams. Give each bot its own token, store it in
+  the bot's secret settings, and revoke it when the bot goes.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nullableText, pageQuerySchema } from "./common";
+import { idSchema, nullableText, pageQuerySchema } from "./common";
 
 /*
  * AI apps (Claude, Le Chat, ChatGPT) that people connect to the Hub over
@@ -52,10 +52,19 @@ export type ConnectedAppList = z.infer<typeof connectedAppListSchema>;
  * Hub's knowledge with them (`POST /api/v1/knowledge/search`).
  */
 
+/** A team a service token's bot reads for. */
+export const tokenTeamSchema = z.object({ id: z.string(), name: z.string() });
+export type TokenTeam = z.infer<typeof tokenTeamSchema>;
+
 /** A service token, without its secret. */
 export const serviceTokenSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /**
+   * Teams whose documents its bot reads too, besides what every member
+   * reads. The bot may repeat them wherever it answers.
+   */
+  teams: z.array(tokenTeamSchema),
   /** The first characters, to recognize it, e.g. `hub_svc_Ab3d…`. */
   prefix: z.string(),
   /** The admin who created it; null when that person is gone. */
@@ -71,18 +80,31 @@ export const serviceTokenListSchema = z.object({
   items: z.array(serviceTokenSchema),
   /** Where bots search, e.g. https://hub.example.org/api/v1/knowledge/search */
   searchUrl: z.string(),
+  /** The active teams an admin can add to a token. */
+  teams: z.array(tokenTeamSchema),
 });
 export type ServiceTokenList = z.infer<typeof serviceTokenListSchema>;
 
 /** Days a new service token can work, at most (10 years). */
 export const MAX_TOKEN_DAYS = 3650;
 
+/** Most teams on one service token. */
+export const MAX_TOKEN_TEAMS = 50;
+
+const tokenTeamIds = z.array(idSchema).max(MAX_TOKEN_TEAMS);
+
 export const serviceTokenCreateSchema = z.object({
   name: z.string().trim().min(1, "Add a name, e.g. the bot that uses it").max(80),
   /** Days until it stops working; null: never. */
   expiresInDays: z.number().int().min(1).max(MAX_TOKEN_DAYS).nullable().default(90),
+  /** Teams whose documents the bot reads too; none: only what every member reads. */
+  teamIds: tokenTeamIds.default([]),
 });
 export type ServiceTokenCreate = z.input<typeof serviceTokenCreateSchema>;
+
+/** The teams of a service token, all at once. */
+export const serviceTokenTeamsSchema = z.object({ teamIds: tokenTeamIds });
+export type ServiceTokenTeams = z.infer<typeof serviceTokenTeamsSchema>;
 
 /** A new service token. `secret` is shown once and never stored. */
 export const serviceTokenCreatedSchema = serviceTokenSchema.extend({ secret: z.string() });

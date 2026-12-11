@@ -87,7 +87,7 @@ export const tokensMessages = defineMessages({
   en: {
     title: "Service tokens",
     description:
-      "Bots such as Crew search the Hub's knowledge with a service token. A token reads what every member can read, and works until it expires or you revoke it.",
+      "Bots such as Crew search the Hub's knowledge with a service token. A token reads what every member can read, and what the teams you add read. It works until it expires or you revoke it.",
     howTitle: "How bots search",
     how: "The bot sends the question with its token. The answer lists matching documents with a link and the text to answer from.",
     exampleQuery: "How do I book a meeting room?",
@@ -126,11 +126,27 @@ export const tokensMessages = defineMessages({
     revokeTitle: "Revoke “{name}”?",
     revokeText: "Bots that use it can no longer search the Hub. This can't be undone.",
     revoked: "Token revoked",
+    colReads: "Reads",
+    everyMember: "What every member reads",
+    teams: "Teams",
+    teamsHint: "The bot also reads what these teams read. Leave empty for what every member reads.",
+    teamsPlaceholder: "No teams",
+    teamsSearch: "Find a team",
+    teamsEmpty: "No team found",
+    teamsWarning:
+      "The bot may repeat what these teams read wherever it answers, also to people outside the teams. Add teams only to bots that answer within them.",
+    changeTeams: "Teams",
+    changeTeamsLabel: "Change the teams of {name}",
+    teamsTitle: "Teams of “{name}”",
+    teamsDescription:
+      "From its next search on, the bot reads what every member reads and what these teams read.",
+    save: "Save",
+    teamsSaved: "Teams saved",
   },
   de: {
     title: "Service-Tokens",
     description:
-      "Bots wie Crew durchsuchen das Wissen des Hubs mit einem Service-Token. Ein Token liest, was alle Mitglieder lesen können, und gilt, bis es abläuft oder du es widerrufst.",
+      "Bots wie Crew durchsuchen das Wissen des Hubs mit einem Service-Token. Ein Token liest, was alle Mitglieder lesen können, und was die Teams lesen, die du hinzufügst. Es gilt, bis es abläuft oder du es widerrufst.",
     howTitle: "So suchen Bots",
     how: "Der Bot sendet die Frage mit seinem Token. Die Antwort nennt passende Dokumente mit Link und dem Text, aus dem er antwortet.",
     exampleQuery: "Wie buche ich einen Besprechungsraum?",
@@ -170,6 +186,22 @@ export const tokensMessages = defineMessages({
     revokeText:
       "Bots, die es nutzen, können den Hub nicht mehr durchsuchen. Das lässt sich nicht rückgängig machen.",
     revoked: "Token widerrufen",
+    colReads: "Liest",
+    everyMember: "Was alle Mitglieder lesen",
+    teams: "Teams",
+    teamsHint: "Der Bot liest auch, was diese Teams lesen. Leer lassen für das, was alle Mitglieder lesen.",
+    teamsPlaceholder: "Keine Teams",
+    teamsSearch: "Team suchen",
+    teamsEmpty: "Kein Team gefunden",
+    teamsWarning:
+      "Der Bot kann wiedergeben, was diese Teams lesen, wo immer er antwortet, auch für Personen außerhalb der Teams. Füge Teams nur Bots hinzu, die innerhalb dieser Teams antworten.",
+    changeTeams: "Teams",
+    changeTeamsLabel: "Teams von {name} ändern",
+    teamsTitle: "Teams von „{name}“",
+    teamsDescription:
+      "Ab seiner nächsten Suche liest der Bot, was alle Mitglieder lesen, und was diese Teams lesen.",
+    save: "Speichern",
+    teamsSaved: "Teams gespeichert",
   },
 });
 

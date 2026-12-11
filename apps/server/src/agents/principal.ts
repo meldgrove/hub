@@ -20,4 +20,6 @@ export type ServicePrincipal = {
   credentialId: string;
   /** The token's name, e.g. "Crew". */
   name: string;
+  /** The active teams an admin added to the token: the bot reads what they read too. */
+  teams: string[];
 };

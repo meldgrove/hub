@@ -3,16 +3,24 @@ import {
   activityListQuerySchema,
   oauthDecisionSchema,
   serviceTokenCreateSchema,
+  serviceTokenTeamsSchema,
   type ActivityList,
   type ConnectedAppList,
   type OauthDecisionResult,
+  type ServiceToken,
   type ServiceTokenCreated,
   type ServiceTokenList,
 } from "@hub/shared/api/agents";
 import { listActivity } from "../agents/activity";
 import { connectedApps, disconnectApp } from "../agents/apps";
 import { decideRequest, describeRequest, mcpUrl } from "../agents/oauth/flow";
-import { createServiceToken, listServiceTokens, revokeServiceToken } from "../agents/service-tokens";
+import {
+  activeTeams,
+  createServiceToken,
+  listServiceTokens,
+  revokeServiceToken,
+  setServiceTokenTeams,
+} from "../agents/service-tokens";
 import { config } from "../config";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
@@ -57,6 +65,7 @@ router.get("/agents/service-tokens", async (c) => {
   const body: ServiceTokenList = {
     items: await listServiceTokens(getDb()),
     searchUrl: `${config().APP_URL}/api/v1/knowledge/search`,
+    teams: await activeTeams(getDb()),
   };
   return c.json(body);
 });
@@ -67,6 +76,15 @@ router.post("/agents/service-tokens", async (c) => {
   const input = await jsonBody(c, serviceTokenCreateSchema);
   const body: ServiceTokenCreated = await createServiceToken(getDb(), actor, input);
   return c.json(body, 201);
+});
+
+/** The teams whose documents a token's bot reads too (all at once). */
+router.put("/agents/service-tokens/:id/teams", async (c) => {
+  const actor = requireAdmin(c);
+  const id = idParam(c);
+  const { teamIds } = await jsonBody(c, serviceTokenTeamsSchema);
+  const body: ServiceToken = await setServiceTokenTeams(getDb(), actor, id, teamIds);
+  return c.json(body);
 });
 
 router.delete("/agents/service-tokens/:id", async (c) => {

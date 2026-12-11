@@ -126,14 +126,15 @@ PostgreSQL holds everything. The core tables are in
   hidden (`hidden_at`), never deleted.
 - `knowledge_*`: the shared index for search ([Search](#search)).
   `knowledge_documents` holds a copy of each document the modules offer
-  (with a weighted full-text `search_vector` in simple, English and German,
-  and when Qdrant last got its vectors); `knowledge_queue` the documents
+  (with who may read it, a weighted full-text `search_vector` in simple,
+  English and German, and when Qdrant last got its vectors); `knowledge_queue` the documents
   that changed and wait for the worker; `knowledge_vector_removals` the
   documents whose vectors Qdrant still has.
 - `oauth_clients`, `oauth_grants`, `oauth_requests`, `credentials`: AI apps
   ([AI apps](#ai-apps)). The apps that registered, each person's consent
   for an app, sign-ins in progress, the apps' access and refresh tokens, and
-  the service tokens of bots (SHA-256 hashes only). `agent_activity`: what
+  the service tokens of bots (SHA-256 hashes only); `credential_teams` the
+  teams an admin added to a service token. `agent_activity`: what
   apps and bots asked (activity log).
 
 ## Sign-in, roles and teams
@@ -200,14 +201,22 @@ core searches it.
 - **Sources.** A module offers its documents with `knowledge` in its
   `ServerModule`: a `KnowledgeSource` (`knowledge/source.ts`) returns one
   document by key (title, reference such as `LB-12`, path in the Hub,
-  summary, text, status, date, short facts), or null when it is gone or not
-  for everyone, and lists every key. Everything in the index is visible to
-  every member, so a source leaves out what only some may see (Logbook
-  drafts). In the transaction of every change the module calls
+  summary, text, status, date, short facts, readers), or null when it is
+  gone or for nobody to find (Logbook drafts), and lists every key. In the transaction of every change the module calls
   `noteChanged(tx, "<module id>", key)`; the Logbook does it in
   `recordEvent`, which every change of an entry calls. A document from
   outside the Hub (an IT knowledge base page) has the address of its
   original as its path: search, AI apps and bots open the original.
+- **Readers** (`knowledge/readers.ts`): each document names who may read
+  it: every member (`everyone`), or only some teams and people
+  (`team:<id>`, `person:<id>`; the column `readers`). A reader holds keys
+  too: a person (and the AI apps that act as them) holds `everyone`, their
+  own and those of their active teams; a bot holds `everyone` and the
+  teams of its service token. Admins hold no more than others. Every
+  search and every read of a document (`findKnowledge`, `getDocument`)
+  takes the reader's keys and keeps only documents that share one; the
+  Logbook, Projects and the IT knowledge base offer their documents to
+  everyone.
 - **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
   document from its module and stores, updates or removes its copy in
   `knowledge_documents`. A queue row is removed only when it was not queued
@@ -223,9 +232,12 @@ core searches it.
   changed document into passages of about 1,200 characters (each with the
   title in front), has the embedding service turn them into vectors and
   stores them in Qdrant (one collection per model, `hub_<model>_<hash>`;
-  a point holds only the document's ID, source and passage number). A search
-  embeds the query and asks Qdrant for the nearest documents (each once, by
-  its nearest passage), within five seconds. Results by words and by
+  a point holds only the document's ID, source, readers and passage
+  number). A search embeds the query and asks Qdrant for the nearest
+  documents the reader may read (each once, by its nearest passage),
+  within five seconds, then reads them again from PostgreSQL, which
+  decides. A change of a document's readers writes its points again.
+  Points of an older Hub, which had no readers, get `everyone` once. Results by words and by
   meaning are fused (reciprocal rank fusion); precise results by words stay
   on top, and a document found by meaning shows the passage that matched.
   A quoted phrase or a word left out (`-wifi`) searches by words only.
@@ -275,7 +287,8 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
 - **Knowledge API for bots** (`agents/knowledge-api.ts`,
   `POST /api/v1/knowledge/search`): admins create service tokens
   (`hub_svc_…`, `agents/service-tokens.ts`, Administration → Service tokens)
-  that act for no one and read what every member may read. Mounted before
+  that act for no one and read what every member may read, and what the
+  teams an admin added to the token read (`credential_teams`). Mounted before
   the same-origin API (bearer tokens only, server to server). Each result
   carries the text a bot answers from: the whole document, or its start and
   the parts that matched (`knowledge/excerpt.ts`, ported from Connector).

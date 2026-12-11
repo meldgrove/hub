@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { KeyRound, Plus, TriangleAlert } from "lucide-react";
-import type { ServiceToken } from "@hub/shared/api/agents";
+import type { ServiceToken, TokenTeam } from "@hub/shared/api/agents";
 import { Alert, AlertDescription } from "@/ui/components/alert";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
@@ -19,6 +19,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
 import { Input } from "@/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select";
+import { OptionPicker } from "@/ui/components/option-picker";
 import { Page, PageHeader } from "@/ui/components/page";
 import { SecretInput } from "@/ui/components/secret-input";
 import { Spinner } from "@/ui/components/spinner";
@@ -28,38 +29,91 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
-import { useCreateServiceToken, useRevokeServiceToken, useServiceTokens } from "./api";
+import { useCreateServiceToken, useRevokeServiceToken, useServiceTokens, useServiceTokenTeams } from "./api";
 import { tokensMessages as messages } from "./messages";
 
 const EXPIRY = ["30", "90", "365", "never"] as const;
 type Expiry = (typeof EXPIRY)[number];
 
-/** Name and expiry of a new token; on success the secret, shown once. */
-function CreateDialog(props: { open: boolean; onClose: () => void; onCreated: (secret: string) => void }) {
+/**
+ * The teams whose documents a token's bot reads too. Chosen teams bring a
+ * warning: the bot may repeat what it reads wherever it answers.
+ */
+function TeamsField(props: {
+  id: string;
+  teams: TokenTeam[];
+  chosen: TokenTeam[];
+  value: string[];
+  onChange: (value: string[]) => void;
+  error?: string;
+}) {
+  const t = useT(messages);
+  return (
+    <Field data-invalid={props.error ? true : undefined}>
+      <FieldLabel htmlFor={props.id}>{t("teams")}</FieldLabel>
+      <OptionPicker
+        id={props.id}
+        multiple
+        options={props.teams.map((team) => ({ value: team.id, label: team.name }))}
+        labels={Object.fromEntries(props.chosen.map((team) => [team.id, team.name]))}
+        value={props.value}
+        onChange={props.onChange}
+        placeholder={t("teamsPlaceholder")}
+        searchPlaceholder={t("teamsSearch")}
+        emptyText={t("teamsEmpty")}
+        invalid={Boolean(props.error)}
+      />
+      <FieldDescription>{t("teamsHint")}</FieldDescription>
+      {props.error ? <FieldError>{props.error}</FieldError> : null}
+      {props.value.length > 0 ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>{t("teamsWarning")}</AlertDescription>
+        </Alert>
+      ) : null}
+    </Field>
+  );
+}
+
+/** The first error of a field, also of its items (`teamIds.0`). */
+const fieldError = (fields: Record<string, string>, name: string) =>
+  Object.entries(fields).find(([key]) => key === name || key.startsWith(`${name}.`))?.[1];
+
+/** Name, expiry and teams of a new token; on success the secret, shown once. */
+function CreateDialog(props: {
+  open: boolean;
+  teams: TokenTeam[];
+  onClose: () => void;
+  onCreated: (secret: string) => void;
+}) {
   const t = useT(messages);
   const tc = useT(common);
   const id = useId();
   const create = useCreateServiceToken();
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState<Expiry>("90");
+  const [teamIds, setTeamIds] = useState<string[]>([]);
   const fields = create.error instanceof ApiError ? (create.error.fields ?? {}) : {};
   const general =
     create.error && !(create.error instanceof ApiError && create.error.fields) ? create.error : null;
-  const close = () => {
-    if (create.isPending) return;
+  const reset = () => {
     setName("");
     setExpiry("90");
+    setTeamIds([]);
+  };
+  const close = () => {
+    if (create.isPending) return;
+    reset();
     create.reset();
     props.onClose();
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     create.mutate(
-      { name: name.trim(), expiresInDays: expiry === "never" ? null : Number(expiry) },
+      { name: name.trim(), expiresInDays: expiry === "never" ? null : Number(expiry), teamIds },
       {
         onSuccess: (created) => {
-          setName("");
-          setExpiry("90");
+          reset();
           props.onCreated(created.secret);
         },
       },
@@ -107,6 +161,14 @@ function CreateDialog(props: { open: boolean; onClose: () => void; onCreated: (s
               ))}
             </NativeSelect>
           </Field>
+          <TeamsField
+            id={`${id}-teams`}
+            teams={props.teams}
+            chosen={[]}
+            value={teamIds}
+            onChange={setTeamIds}
+            error={fieldError(fields, "teamIds")}
+          />
           {general ? (
             <Alert variant="destructive">
               <AlertDescription>{errorMessage(general)}</AlertDescription>
@@ -119,6 +181,77 @@ function CreateDialog(props: { open: boolean; onClose: () => void; onCreated: (s
             <Button type="submit" disabled={create.isPending || name.trim() === ""}>
               {create.isPending ? <Spinner /> : null}
               {t("create")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Changes the teams of a token. */
+function TeamsDialog(props: { token: ServiceToken | null; teams: TokenTeam[]; onClose: () => void }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const id = useId();
+  const save = useServiceTokenTeams();
+  const [teamIds, setTeamIds] = useState<string[]>([]);
+  const [shown, setShown] = useState<string | null>(null);
+  // A token opened again starts from its teams now.
+  if (props.token && shown !== props.token.id) {
+    setShown(props.token.id);
+    setTeamIds(props.token.teams.map((team) => team.id));
+    save.reset();
+  }
+  const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
+  const general = save.error && !(save.error instanceof ApiError && save.error.fields) ? save.error : null;
+  const close = () => {
+    if (save.isPending) return;
+    setShown(null);
+    props.onClose();
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!props.token) return;
+    save.mutate(
+      { id: props.token.id, teamIds },
+      {
+        onSuccess: () => {
+          toast.success(t("teamsSaved"));
+          setShown(null);
+          props.onClose();
+        },
+      },
+    );
+  };
+  return (
+    <Dialog open={props.token !== null} onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{t("teamsTitle", { name: props.token?.name ?? "" })}</DialogTitle>
+            <DialogDescription>{t("teamsDescription")}</DialogDescription>
+          </DialogHeader>
+          <TeamsField
+            id={`${id}-teams`}
+            teams={props.teams}
+            chosen={props.token?.teams ?? []}
+            value={teamIds}
+            onChange={setTeamIds}
+            error={fieldError(fields, "teamIds")}
+          />
+          {general ? (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage(general)}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending ? <Spinner /> : null}
+              {t("save")}
             </Button>
           </DialogFooter>
         </form>
@@ -161,7 +294,15 @@ function SecretDialog(props: { secret: string | null; onClose: () => void }) {
   );
 }
 
-function TokenRow({ token, onRevoke }: { token: ServiceToken; onRevoke: () => void }) {
+function TokenRow({
+  token,
+  onTeams,
+  onRevoke,
+}: {
+  token: ServiceToken;
+  onTeams: () => void;
+  onRevoke: () => void;
+}) {
   const t = useT(messages);
   const format = useFormatter();
   const expired = token.expiresAt !== null && new Date(token.expiresAt).getTime() <= Date.now();
@@ -182,6 +323,19 @@ function TokenRow({ token, onRevoke }: { token: ServiceToken; onRevoke: () => vo
           <span className="text-muted-foreground">{t("notUsed")}</span>
         )}
       </TableCell>
+      <TableCell className="align-top whitespace-normal">
+        {token.teams.length === 0 ? (
+          <span className="text-muted-foreground">{t("everyMember")}</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {token.teams.map((team) => (
+              <Badge key={team.id} variant="secondary">
+                {team.name}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </TableCell>
       <TableCell className="align-top">
         {token.expiresAt ? format.dateTime(token.expiresAt) : t("never")}
         {expired ? (
@@ -191,6 +345,15 @@ function TokenRow({ token, onRevoke }: { token: ServiceToken; onRevoke: () => vo
         ) : null}
       </TableCell>
       <TableCell className="text-right align-top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={t("changeTeamsLabel", { name: token.name })}
+          onClick={onTeams}
+        >
+          {t("changeTeams")}
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -213,6 +376,7 @@ export function ServiceTokensPage() {
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ServiceToken | null>(null);
+  const [changing, setChanging] = useState<ServiceToken | null>(null);
   const example = JSON.stringify({ query: t("exampleQuery"), limit: 6 });
   return (
     <Page>
@@ -263,6 +427,7 @@ export function ServiceTokensPage() {
                     <TableHead>{t("colToken")}</TableHead>
                     <TableHead>{t("colCreatedBy")}</TableHead>
                     <TableHead>{t("colLastUsed")}</TableHead>
+                    <TableHead>{t("colReads")}</TableHead>
                     <TableHead>{t("colExpires")}</TableHead>
                     <TableHead>
                       <span className="sr-only">{t("colActions")}</span>
@@ -271,7 +436,12 @@ export function ServiceTokensPage() {
                 </TableHeader>
                 <TableBody>
                   {tokens.data.items.map((token) => (
-                    <TokenRow key={token.id} token={token} onRevoke={() => setRevoking(token)} />
+                    <TokenRow
+                      key={token.id}
+                      token={token}
+                      onTeams={() => setChanging(token)}
+                      onRevoke={() => setRevoking(token)}
+                    />
                   ))}
                 </TableBody>
               </Table>
@@ -281,6 +451,7 @@ export function ServiceTokensPage() {
       )}
       <CreateDialog
         open={creating}
+        teams={tokens.data?.teams ?? []}
         onClose={() => setCreating(false)}
         onCreated={(created) => {
           setCreating(false);
@@ -289,6 +460,7 @@ export function ServiceTokensPage() {
         }}
       />
       <SecretDialog secret={secret} onClose={() => setSecret(null)} />
+      <TeamsDialog token={changing} teams={tokens.data?.teams ?? []} onClose={() => setChanging(null)} />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}

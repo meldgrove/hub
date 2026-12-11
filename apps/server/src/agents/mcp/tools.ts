@@ -6,6 +6,7 @@ import { documentIdSchema } from "@hub/shared/api/search";
 import { getDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { teamsOf } from "../../directory/teams";
+import { personViewer } from "../../knowledge/readers";
 import {
   documentText,
   documentUrl,
@@ -17,8 +18,8 @@ import { withActivity } from "../activity";
 import type { AgentPrincipal } from "../principal";
 
 /**
- * The tools of the MCP server. They read what every member of the Hub may
- * read: the shared index (search, fetch) and the people list. Each call is
+ * The tools of the MCP server. They read what the app's person may read:
+ * the shared index (search, fetch) and the people list. Each call is
  * recorded in the activity log (`../activity.ts`). `search` and
  * `fetch` follow the shape ChatGPT expects for company knowledge and deep
  * research (id, title, url; id, title, text, url, metadata). Results are
@@ -82,7 +83,14 @@ export function registerTools(server: McpServer, context: ToolContext) {
       const found = await withActivity(
         context.agent,
         { action: "search", query },
-        () => searchKnowledge(db, query, limit ?? 10, context.signal),
+        async () =>
+          searchKnowledge(
+            db,
+            await personViewer(db, context.agent.user.id),
+            query,
+            limit ?? 10,
+            context.signal,
+          ),
         (value) => value.items.length,
       );
       return ok({
@@ -115,10 +123,15 @@ export function registerTools(server: McpServer, context: ToolContext) {
       const document = await withActivity(
         context.agent,
         { action: "fetch", query: id },
-        async () => (documentIdSchema.safeParse(id).success ? await getDocument(db, id) : null),
+        async () =>
+          documentIdSchema.safeParse(id).success
+            ? await getDocument(db, await personViewer(db, context.agent.user.id), id)
+            : null,
         (value) => (value ? 1 : 0),
       );
-      if (!document) return failure("This document does not exist, or its module is turned off.");
+      if (!document) {
+        return failure("This document does not exist, its module is turned off, or you may not read it.");
+      }
       return ok({
         id: document.id,
         title: document.title,

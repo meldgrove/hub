@@ -32,6 +32,8 @@ export const itkbKnowledge: KnowledgeSource = {
         pageType: page.pageType,
         escalation: page.escalation,
       },
+      // Only pages every member may read are stored (`pages.ts`).
+      readers: "everyone",
     };
   },
 

@@ -5,13 +5,14 @@ import { issueCredential } from "../../agents/credentials";
 import { config, resetConfigForTests } from "../../config";
 import { getSetting, putSetting } from "../../core/settings";
 import { getDb } from "../../db/client";
-import { knowledgeDocuments, knowledgeVectorRemovals } from "../../db/schema";
+import { knowledgeDocuments, knowledgeVectorRemovals, teams, userTeams } from "../../db/schema";
 import { startFakeApp, type FakeApp } from "../../test/fake-app";
 import { TEST_QDRANT_URL } from "../../test/env";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 import { indexKnowledge, processQueue } from "../indexer";
 import { noteChanged, type KnowledgeSource, type SourceDocument } from "../source";
-import { collectionExists, collectionName, countPoints } from "./qdrant";
+import { collectionExists, collectionName, countPoints, upsertPoints } from "./qdrant";
+import { semanticMatches } from "./search";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
 
@@ -73,7 +74,7 @@ const source: KnowledgeSource = {
 const run = () => indexKnowledge(db, new Map([["pages", source]]), never);
 const semantic = () => config().semantic!;
 
-type PageInput = { id: string; title: string; text: string };
+type PageInput = { id: string; title: string; text: string; readers?: SourceDocument["readers"] };
 
 async function store(page: PageInput) {
   pages.set(page.id, {
@@ -86,6 +87,7 @@ async function store(page: PageInput) {
     status: null,
     date: null,
     metadata: {},
+    readers: page.readers ?? "everyone",
   });
   await noteChanged(db, "pages", page.id);
 }
@@ -149,9 +151,9 @@ const QUESTION = "wie buche ich einen meetingraum";
 
 let member: string;
 
-async function search(query: string) {
+async function search(query: string, userId = member) {
   const response = await request("GET", `/api/v1/search?q=${encodeURIComponent(query)}&limit=5`, {
-    userId: member,
+    userId,
   });
   expect(response.status).toBe(200);
   return response.body as { items: { id: string; snippet: string }[]; semantic: boolean };
@@ -379,4 +381,77 @@ describe("search by meaning", () => {
     await run();
     expect(await db.select().from(knowledgeVectorRemovals)).toHaveLength(0);
   });
+
+  it("finds by meaning only what the person may read, and follows changes of readers", async () => {
+    const [team] = await db.insert(teams).values({ directoryId: "/office", name: "Office" }).returning();
+    const insider = (await createUser("member")).id;
+    await db.insert(userTeams).values({ userId: insider, teamId: team!.id });
+    await store({ ...BOOKING, readers: { teams: [team!.id], people: [] } });
+    await run();
+    const booking = await documentId(BOOKING.id);
+    expect(await payloadsOf(booking)).toEqual([{ readers: [`team:${team!.id}`] }]);
+    expect(idsOf(await search(QUESTION, insider))).toContain("pages:book-meeting-room");
+    expect(idsOf(await search(QUESTION))).not.toContain("pages:book-meeting-room");
+    // Qdrant itself leaves it out for others, so their nearest results are theirs to read.
+    const nearest = async (readers: string[]) =>
+      (await semanticMatches(QUESTION, 5, { hidden: [], only: null, readers }, never)).map(
+        (match) => match.documentId,
+      );
+    expect(await nearest(["everyone"])).not.toContain(booking);
+    expect(await nearest(["everyone", `team:${team!.id}`])).toContain(booking);
+
+    // For everyone now: its points are written again with the new readers.
+    await store(BOOKING);
+    await run();
+    expect(await payloadsOf(booking)).toEqual([{ readers: ["everyone"] }]);
+    expect(idsOf(await search(QUESTION))).toContain("pages:book-meeting-room");
+  });
+
+  it("gives points from before readers existed everyone as readers, once", async () => {
+    await store(BOOKING);
+    await run();
+    const booking = await documentId(BOOKING.id);
+    // As an older Hub wrote them: no readers in the payload, none in the settings.
+    const stored = await getSetting(db, "semantic");
+    await putSetting(db, "semantic", { ...stored, readers: undefined });
+    await upsertPoints(
+      semantic(),
+      collectionName(MODEL),
+      [
+        {
+          id: (await pointIds(booking))[0]!,
+          vector: vectorOf("Book a meeting room"),
+          payload: { document_id: booking, source: "pages", passage: 0 } as never,
+        },
+      ],
+      never,
+    );
+    expect(await payloadsOf(booking)).toEqual([{}]);
+    const before = embedded();
+    await run();
+    expect(embedded()).toBe(before);
+    expect(await payloadsOf(booking)).toEqual([{ readers: ["everyone"] }]);
+    expect(await getSetting(db, "semantic")).toMatchObject({ readers: true });
+    expect(idsOf(await search(QUESTION))).toContain("pages:book-meeting-room");
+  });
 });
+
+/** The points of a document as Qdrant has them: their readers, if any. */
+async function scrollPoints(documentId: string) {
+  const response = await fetch(`${TEST_QDRANT_URL}/collections/${collectionName(MODEL)}/points/scroll`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      filter: { must: [{ key: "document_id", match: { value: documentId } }] },
+      with_payload: ["readers"],
+      limit: 100,
+    }),
+  });
+  const body = (await response.json()) as {
+    result: { points: { id: string; payload: Record<string, unknown> }[] };
+  };
+  return body.result.points;
+}
+const payloadsOf = async (documentId: string) =>
+  (await scrollPoints(documentId)).map((point) => point.payload);
+const pointIds = async (documentId: string) => (await scrollPoints(documentId)).map((point) => point.id);

@@ -38,6 +38,7 @@ const pages: KnowledgeSource = {
     status: null,
     date: null,
     metadata: {},
+    readers: "everyone",
   }),
 };
 

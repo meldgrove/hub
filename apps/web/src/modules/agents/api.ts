@@ -4,6 +4,7 @@ import type {
   ConnectedAppList,
   OauthDecisionResult,
   OauthRequest,
+  ServiceToken,
   ServiceTokenCreate,
   ServiceTokenCreated,
   ServiceTokenList,
@@ -62,6 +63,16 @@ export function useCreateServiceToken() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: ServiceTokenCreate) => api.post<ServiceTokenCreated>("/agents/service-tokens", input),
+    onSettled: () => void client.invalidateQueries({ queryKey: tokensQuery.queryKey }),
+  });
+}
+
+/** Replaces the teams of a token. */
+export function useServiceTokenTeams() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; teamIds: string[] }) =>
+      api.put<ServiceToken>(`/agents/service-tokens/${input.id}/teams`, { teamIds: input.teamIds }),
     onSettled: () => void client.invalidateQueries({ queryKey: tokensQuery.queryKey }),
   });
 }

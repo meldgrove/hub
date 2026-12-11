@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { knowledgeQueue } from "../db/schema";
+import type { Readers } from "./readers";
 
 /*
  * How a module puts its documents in the shared index (`docs/architecture.md`,
@@ -30,14 +31,19 @@ export type SourceDocument = {
   date: Date | null;
   /** Short facts, e.g. the team. */
   metadata: DocumentFacts;
+  /**
+   * Who may read it: every member, or only some teams and people. Search,
+   * AI apps and bots find and open it only for them.
+   */
+  readers: Readers;
 };
 
 export type KnowledgeSource = {
   /** Raise it when `document` returns something new: every document is read again. */
   version: number;
   /**
-   * The document as every member may see it; null when it is gone or not
-   * for everyone (a draft): then it leaves the index.
+   * The document as its readers see it; null when it is gone or for nobody
+   * to find (a draft): then it leaves the index.
    */
   document(db: DbOrTx, key: string): Promise<SourceDocument | null>;
   /** The keys of every document, for the first index and after a new `version`. */

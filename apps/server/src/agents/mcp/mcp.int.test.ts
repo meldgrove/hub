@@ -71,23 +71,41 @@ async function connectApp(userId: string, name = "Claude") {
   return { token: access.secret, credentialId: access.id, grantId: grant!.id };
 }
 
+/** Finance's own page: for its team only. */
+let financeTeam: string;
+const budget = (): SourceDocument => ({
+  type: "page",
+  ref: "PG-2",
+  title: "Finance budget",
+  path: "/pages/budget",
+  summary: "The budget of each team per quarter.",
+  body: "",
+  status: null,
+  date: null,
+  metadata: {},
+  readers: { teams: [financeTeam], people: [] },
+});
+
 const pages: KnowledgeSource = {
   version: 1,
-  keys: async () => ["travel", "draft"],
+  keys: async () => ["travel", "draft", "budget"],
   document: async (_db, key): Promise<SourceDocument | null> =>
-    key === "travel"
-      ? {
-          type: "page",
-          ref: "PG-1",
-          title: "Travel expenses",
-          path: "/pages/travel",
-          summary: "How travel is booked and paid.",
-          body: "Book trains in second class. Hotels up to 120 euros a night.",
-          status: "published",
-          date: new Date("2026-11-01T09:00:00.000Z"),
-          metadata: { team: "Finance" },
-        }
-      : null,
+    key === "budget"
+      ? budget()
+      : key === "travel"
+        ? {
+            type: "page",
+            ref: "PG-1",
+            title: "Travel expenses",
+            path: "/pages/travel",
+            summary: "How travel is booked and paid.",
+            body: "Book trains in second class. Hotels up to 120 euros a night.",
+            status: "published",
+            date: new Date("2026-11-01T09:00:00.000Z"),
+            metadata: { team: "Finance" },
+            readers: "everyone",
+          }
+        : null,
 };
 
 let ada: { id: string };
@@ -96,6 +114,7 @@ beforeEach(async () => {
   await resetDatabase();
   ada = await createUser("member", { name: "Ada Lovelace", email: "ada@example.org" });
   const [team] = await db.insert(teams).values({ directoryId: "/finance", name: "Finance" }).returning();
+  financeTeam = team!.id;
   await db.insert(userTeams).values({ userId: ada.id, teamId: team!.id });
   await createUser(null, { name: "Ada Nobody", email: "ada.nobody@example.org" });
   await indexKnowledge(db, new Map([["pages", pages]]), new AbortController().signal);
@@ -188,6 +207,17 @@ describe("the MCP endpoint", () => {
       expect(missing.isError).toBe(true);
       expect(missing.content[0]!.text).toContain("does not exist");
     }
+
+    // What the person's teams read too, and only for them.
+    const own = await data(token, "search", { query: "budget" });
+    expect(own.results.map((result: { id: string }) => result.id)).toEqual(["pages:budget"]);
+    expect(await data(token, "fetch", { id: "pages:budget" })).toMatchObject({ title: "Finance budget" });
+    const grace = await createUser("member", { name: "Grace", email: "grace@example.org" });
+    const other = await connectApp(grace.id, "Le Chat");
+    expect((await data(other.token, "search", { query: "budget" })).results).toEqual([]);
+    const hidden = await call(other.token, "fetch", { id: "pages:budget" });
+    expect(hidden.isError).toBe(true);
+    expect(hidden.content[0]!.text).toContain("may not read it");
 
     // Only people with access; "%" is a character, not a wildcard.
     expect(await data(token, "find_people", { query: "ada" })).toEqual({

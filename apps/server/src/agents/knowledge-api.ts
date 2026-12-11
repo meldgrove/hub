@@ -10,6 +10,7 @@ import { getDb, type DbOrTx } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { jsonBody } from "../http/middleware";
 import { excerptFor } from "../knowledge/excerpt";
+import { serviceViewer, type Viewer } from "../knowledge/readers";
 import {
   bodyMatches,
   documentText,
@@ -27,22 +28,23 @@ import { resolveServiceToken } from "./service-tokens";
  * with a service token (`Authorization: Bearer hub_svc_…`). Server to
  * server: no cookies, no browser, so it is mounted before the web app's
  * same-origin API. It searches like the Hub's search (words and meaning,
- * without the modules that are off) and gives each result the text a bot
- * answers from, and records the search in the activity log. Contract:
- * `docs/agents.md`, Bots.
+ * without the modules that are off), in what every member may read and what
+ * the token's teams read, gives each result the text a bot answers from, and
+ * records the search in the activity log. Contract: `docs/agents.md`, Bots.
  */
 
 async function knowledgeResults(
   db: DbOrTx,
+  viewer: Viewer,
   query: string,
   limit: number,
   sources: string[] | null,
   signal: AbortSignal,
 ): Promise<KnowledgeResult[]> {
-  const found = await findKnowledge(db, query, limit, signal, sources);
+  const found = await findKnowledge(db, viewer, query, limit, signal, sources);
   const texts = await Promise.all(
     found.items.map(async ({ hit }) => {
-      const document = await getDocument(db, hit.id);
+      const document = await getDocument(db, viewer, hit.id);
       return document ? documentText(document) : "";
     }),
   );
@@ -50,6 +52,7 @@ async function knowledgeResults(
   const long = found.items.filter((_, index) => texts[index]!.length > MAX_KNOWLEDGE_TEXT);
   const inBody = await bodyMatches(
     db,
+    viewer,
     query,
     long.map(({ hit }) => hit.id),
   );
@@ -101,7 +104,15 @@ export function knowledgeApiRoutes() {
       results: await withActivity(
         service,
         { action: "search", query: input.query },
-        () => knowledgeResults(getDb(), input.query, input.limit, input.sources ?? null, c.req.raw.signal),
+        () =>
+          knowledgeResults(
+            getDb(),
+            serviceViewer(service.teams),
+            input.query,
+            input.limit,
+            input.sources ?? null,
+            c.req.raw.signal,
+          ),
         (results) => results.length,
       ),
     };
