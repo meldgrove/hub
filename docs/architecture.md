@@ -38,9 +38,8 @@ into modules with clear walls between them.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
-  `MODULE_REQUIRES`), `logbook`, `itkb` (the IT knowledge base's pages,
-  [IT knowledge base](it-knowledge-base.md)), `projects`
-  ([Projects](#projects)) and `handbook` ([Handbook](#handbook)).
+  `MODULE_REQUIRES`), `logbook`, `projects` ([Projects](#projects)) and
+  `handbook` ([Handbook](#handbook)).
 
 Each module lives in one folder on each side and declares what it adds:
 
@@ -72,8 +71,10 @@ Rules (`scripts/check-modules.mjs` checks them in `npm run lint`):
   same segment fail at start (`http/module-gate.ts`).
 
 On and off: `settings.modules` stores the modules an admin turned off (no
-row: every module is on, also new ones). A module is active when it is on
-and every module it needs is active (`activeModules`). For a module that is
+row: every module is on, also new ones; IDs of modules the Hub no longer
+has, such as `itkb`, are ignored and dropped with the next change). A
+module is active when it is on and every module it needs is active
+(`activeModules`). For a module that is
 not active, the API answers 404 (`module_off`) for its paths and hooks, its jobs skip
 their runs, `/me` leaves it out of `modules`, and the web app hides its
 pages, sidebar entries and cards (`moduleRoute`/`requireModule` in
@@ -117,8 +118,6 @@ PostgreSQL holds everything. The core tables are in
   `logbook_events` records every change. People are `users` with a role,
   teams are `teams`. Triggers refuse deletes (and changes to
   revisions, addenda and events), except for never-submitted drafts.
-- `itkb_pages`: the IT knowledge base's pages that every member may read,
-  as its site last sent them ([IT knowledge base](it-knowledge-base.md)).
 - `projects`, `project_members`, `project_tasks`, `project_comments`,
   `project_events`: Projects ([Projects](#projects)). `project_events`
   records every change with its fields before and after and the AI app
@@ -127,7 +126,7 @@ PostgreSQL holds everything. The core tables are in
   hidden (`hidden_at`), never deleted.
 - `handbook_*`: the Handbook ([Handbook](#handbook)). `handbook_spaces`
   (with `access`: everyone or teams; `source`: pages, or git for a space
-  from GitHub), `handbook_git_sources` (a space's repository, directory and
+  from GitHub; `collection`: its name for bots), `handbook_git_sources` (a space's repository, directory and
   rules, the last synced commit and its files, the sync's state),
   `handbook_space_teams`,
   `handbook_space_members` (owners and editors), `handbook_pages` (the
@@ -138,8 +137,9 @@ PostgreSQL holds everything. The core tables are in
   text) and `handbook_files` (uploads; their bytes are under `FILES_DIR`).
 - `knowledge_*`: the shared index for search ([Search](#search)).
   `knowledge_documents` holds a copy of each document the modules offer
-  (with who may read it, a weighted full-text `search_vector` in simple,
-  English and German, and the text its vectors are of); `knowledge_queue`
+  (with who may read it, its collection, a weighted full-text
+  `search_vector` in simple, English and German, and the text its vectors
+  are of); `knowledge_queue`
   the documents that changed and wait for the worker; `knowledge_passages`
   (made by the worker with search by meaning, not by a migration) the
   vectors of their passages.
@@ -176,19 +176,6 @@ person looks and stores nothing it read; Notion's task databases found so
 far are kept, because its search is not complete. Provider errors never
 carry response bodies.
 
-## IT knowledge base
-
-`modules/itkb/` takes the pages the knowledge base's site sends after each
-deploy ([IT knowledge base](it-knowledge-base.md)). `hooks.ts` is the
-webhook (`POST /api/v1/hooks/itkb`): it checks the HMAC-SHA256 signature
-over the timestamp and the raw body with `ITKB_WEBHOOK_SECRET` (five
-minutes of skew) before it reads the body, as Connector did. `pages.ts`
-stores a page only when every member may read it (public, or for a group in
-`ITKB_GROUPS`) and it may support answers, removes it otherwise, removes
-the pages an export no longer lists, and queues each change for the shared
-index in the same transaction. `knowledge.ts` offers the stored pages to
-search, with the page's address on the site as its path.
-
 ## Morning brief
 
 `ai/` talks to the installation's model: `openai.ts` (Mistral, OpenAI and
@@ -218,8 +205,15 @@ core searches it.
   gone or for nobody to find (Logbook drafts), and lists every key. In the transaction of every change the module calls
   `noteChanged(tx, "<module id>", key)`; the Logbook does it in
   `recordEvent`, which every change of an entry calls. A document from
-  outside the Hub (an IT knowledge base page) has the address of its
-  original as its path: search, AI apps and bots open the original.
+  outside the Hub would have the address of its original as its path:
+  search, AI apps and bots open the original.
+- **Collections**: a document may also belong to a named collection
+  (`collection` of the document, a column of `knowledge_documents`): the
+  Handbook puts each page in its space's name for bots (`itkb`). Bots that
+  ask for `sources` get the documents whose source or collection is one of
+  them, by words and by meaning, and see the collection as the result's
+  source. A collection is never a module's ID, and a module that is off
+  hides its documents in collections too.
 - **Readers** (`knowledge/readers.ts`): each document names who may read
   it: every member (`everyone`), or only some teams and people
   (`team:<id>`, `person:<id>`; the column `readers`). A reader holds keys
@@ -228,8 +222,8 @@ core searches it.
   teams of its service token. Admins hold no more than others. Every
   search and every read of a document (`findKnowledge`, `getDocument`)
   takes the reader's keys and keeps only documents that share one; the
-  Logbook, Projects and the IT knowledge base offer their documents to
-  everyone; the Handbook offers each page to the readers of its space, and
+  Logbook and Projects offer their documents to everyone; the Handbook
+  offers each page to the readers of its space, and
   drafts to the space's owners and editors.
 - **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
   document from its module and stores, updates or removes its copy in
@@ -306,7 +300,8 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   (`hub_svc_…`, `agents/service-tokens.ts`, Administration → Service tokens)
   that act for no one and read what every member may read, and what the
   teams an admin added to the token read (`credential_teams`). Mounted before
-  the same-origin API (bearer tokens only, server to server). Each result
+  the same-origin API (bearer tokens only, server to server). With
+  `sources`, only documents of these modules or collections. Each result
   carries the text a bot answers from: the whole document, or its start and
   the parts that matched (`knowledge/excerpt.ts`, ported from Connector).
 - **Activity log** (`agents/activity.ts`, `agent_activity`): each MCP tool
@@ -361,8 +356,8 @@ so apps get the same checks, and logs each call (`withActivity`).
 `GET /api/v1/handbook/pages?q=&space=` finds live pages by title or path
 for the editors' link pickers, through the same visibility.
 `knowledge.ts` offers live pages to the shared index (key: the page's ID)
-with their readers; changes to a space's access or people queue all its
-pages. Uploads are files under `FILES_DIR` (`files.ts`); the worker's
+with their readers and the space's name for bots (its collection); changes
+to a space's access, people or name for bots queue all its pages. Uploads are files under `FILES_DIR` (`files.ts`); the worker's
 `handbook-prune` job ends stale edit locks and removes uploads nothing used.
 
 `git/` keeps spaces from GitHub ([Handbook](handbook.md#spaces-from-github))

@@ -25,6 +25,7 @@ const SETTING = "knowledge";
 /** The index keeps a document of `source` as this. */
 function valuesOf(source: string, key: string, document: SourceDocument) {
   const body = document.body.slice(0, MAX_BODY);
+  const collection = document.collection ?? null;
   const content = {
     type: document.type,
     ref: document.ref,
@@ -36,9 +37,11 @@ function valuesOf(source: string, key: string, document: SourceDocument) {
     date: document.date,
     metadata: document.metadata,
     readers: readerKeys(document.readers),
+    // Only when set, so documents without one keep the hash they had.
+    ...(collection !== null ? { collection } : {}),
   };
   const contentHash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
-  return { source, key, ...content, contentHash };
+  return { source, key, ...content, collection, contentHash };
 }
 
 /** Stores a document; an unchanged one keeps its `updated_at`, so it is not embedded again. */

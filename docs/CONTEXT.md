@@ -16,7 +16,7 @@ My settings, the administration, the AI model, sign-in.
 
 **Module that can be turned off**: one listed in `MODULES`
 (`packages/shared/src/api/modules.ts`): Connections, the morning brief, the
-Logbook, the IT knowledge base, Projects and the Handbook.
+Logbook, Projects and the Handbook.
 
 **Enabled**: the admin's switch for a module (Administration → Modules).
 New modules start enabled.
@@ -37,7 +37,7 @@ composition points read it: `http/app.ts` and the worker on the server,
 `router.tsx` in the web app.
 
 **Hook**: a module's route for another app, server to server, at
-`/api/v1/hooks/<module id>` (the IT knowledge base's webhook). It checks
+`/api/v1/hooks/<module id>` (the Handbook's GitHub webhook). It checks
 its caller itself (a signature), since there is no session. _Avoid_:
 callback (that is a sign-in's return), integration.
 
@@ -59,12 +59,16 @@ people. Every search and read filters by them, also by meaning. _Avoid_:
 permissions, visibility (for documents).
 
 **Document**: one thing in the shared index, e.g. a Logbook entry. Its ID
-is `<source>:<key>`. A document from outside the Hub (an IT knowledge base
-page) opens its original. _Avoid_: item, record, hit (a hit is a search
+is `<source>:<key>`. _Avoid_: item, record, hit (a hit is a search
 result).
 
 **Source**: a module that offers documents (`knowledge` in its
 `ServerModule`).
+
+**Collection**: a name a document has besides its source, which bots ask
+for like a source (`sources`) and see as the result's source: a Handbook
+space's **name for bots**, such as `itkb`. Never a module's ID. _Avoid_:
+category, tag.
 
 **By meaning**: search with vectors (an embedding model; PostgreSQL keeps
 them with pgvector) that finds documents without their words. _Avoid_: AI search.
@@ -94,9 +98,10 @@ _Avoid_: API key, admin token.
 documents, people looked up), never what they got. _Avoid_: audit log (that
 records admins' changes), usage, tracking.
 
-**IT knowledge base**: a site of Markdown pages that sends them to the Hub
-(the `itkb` module). The Hub keeps only the pages every member may read.
-_Avoid_: knowledge base alone (too close to the shared index).
+**IT knowledge base**: the IT team's Markdown pages in a GitHub
+repository, in the Hub a space from GitHub named `itkb` for bots
+([IT knowledge base](it-knowledge-base.md)). _Avoid_: knowledge base alone
+(too close to the shared index).
 
 **Module tools** (`mcp` in a `ServerModule`): the tools a module adds to the
 MCP server, offered while it is active (Projects: `create_task` and more).
@@ -200,3 +205,7 @@ of a GitHub repository's default branch, chosen by its **filters** (include
 and exclude rules on the frontmatter). A **sync** brings it up to the
 repository's latest commit. _Avoid_: mirror, import (for the whole), git
 space (in text).
+
+**Name for bots**: a space's collection in the shared index (`itkb`),
+chosen by admins: bots ask for its pages by it. _Avoid_: alias, slug (that
+is the short name for the address).

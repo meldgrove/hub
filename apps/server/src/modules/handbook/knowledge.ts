@@ -28,7 +28,7 @@ export async function noteSubtree(db: DbOrTx, spaceId: string, path: string) {
   for (const row of rows) await notePage(db, row.id);
 }
 
-/** Queues every page of a space: its name, access, members or state changed. */
+/** Queues every page of a space: its name, access, members, name for bots or state changed. */
 export async function noteSpace(db: DbOrTx, spaceId: string) {
   const rows = await db.select({ id: pages.id }).from(pages).where(eq(pages.spaceId, spaceId));
   for (const row of rows) await notePage(db, row.id);
@@ -73,8 +73,9 @@ async function readersOf(
 
 /**
  * The Handbook's live pages in the shared index, with their space's
- * readers. The key is the page's ID; the page core (`pages/core.ts`) and
- * the changes of a space queue the pages they change.
+ * readers and its name for bots (the collection). The key is the page's
+ * ID; the page core (`pages/core.ts`) and the changes of a space queue the
+ * pages they change.
  */
 export const handbookKnowledge: KnowledgeSource = {
   version: 1,
@@ -96,7 +97,13 @@ export const handbookKnowledge: KnowledgeSource = {
           updatedAt: pages.updatedAt,
           deletedAt: pages.deletedAt,
         },
-        space: { id: spaces.id, slug: spaces.slug, name: spaces.name, access: spaces.access },
+        space: {
+          id: spaces.id,
+          slug: spaces.slug,
+          name: spaces.name,
+          access: spaces.access,
+          collection: spaces.collection,
+        },
       })
       .from(pages)
       .innerJoin(spaces, eq(spaces.id, pages.spaceId))
@@ -111,6 +118,7 @@ export const handbookKnowledge: KnowledgeSource = {
       ref: null,
       title: page.title,
       path: pageUrl(space.slug, page.path),
+      collection: space.collection,
       summary: (page.description ?? text).slice(0, 280),
       body: [page.searchTerms.join(", "), text].filter(Boolean).join("\n\n"),
       status: page.status,

@@ -106,6 +106,13 @@
       "when": 1796979617398,
       "tag": "0014_handbook_git",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796983832316,
+      "tag": "0015_knowledge_collections",
+      "breakpoints": true
     }
   ]
 }

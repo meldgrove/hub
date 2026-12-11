@@ -104,17 +104,6 @@ const schema = z
     NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
     NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),
     /**
-     * The IT knowledge base's webhook (`docs/it-knowledge-base.md`): the
-     * secret its site signs deliveries with; the webhook is off when unset.
-     */
-    ITKB_WEBHOOK_SECRET: optional(z.string().min(32).max(500)),
-    /**
-     * The site's groups whose pages every member of the Hub may read
-     * (comma-separated, e.g. the group of all staff). Public pages always
-     * count; pages only for other groups are left out.
-     */
-    ITKB_GROUPS: withDefault(z.string().max(2000), ""),
-    /**
      * Spaces from GitHub (`docs/handbook.md`): the GitHub App with read-only
      * access to the repositories' contents. Its ID (or client ID), its
      * private key (PEM, PKCS#1 or PKCS#8; `\n` for line breaks is fine) and
@@ -258,8 +247,6 @@ export type GitHubConfig = {
 
 export type Config = z.infer<typeof schema> & {
   adminEmails: string[];
-  /** ITKB_GROUPS as a list. */
-  itkbGroups: string[];
   /** Null when the GitHub App is not set up. */
   github: GitHubConfig | null;
   /** Null when search by meaning is off. */
@@ -287,9 +274,6 @@ export function config(): Config {
     ...value,
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     adminEmails: splitList(value.ADMIN_EMAILS),
-    itkbGroups: value.ITKB_GROUPS.split(",")
-      .map((group) => group.trim())
-      .filter(Boolean),
     github:
       value.GITHUB_APP_ID && value.GITHUB_APP_PRIVATE_KEY
         ? {

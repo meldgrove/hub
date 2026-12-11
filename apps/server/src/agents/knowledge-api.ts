@@ -29,8 +29,10 @@ import { resolveServiceToken } from "./service-tokens";
  * server: no cookies, no browser, so it is mounted before the web app's
  * same-origin API. It searches like the Hub's search (words and meaning,
  * without the modules that are off), in what every member may read and what
- * the token's teams read, gives each result the text a bot answers from, and
- * records the search in the activity log. Contract: `docs/agents.md`, Bots.
+ * the token's teams read, optionally only in some sources (module IDs) or
+ * collections (`itkb`: a Handbook space's name for bots), gives each result
+ * the text a bot answers from, and records the search in the activity log.
+ * Contract: `docs/agents.md`, Bots.
  */
 
 async function knowledgeResults(
@@ -56,7 +58,7 @@ async function knowledgeResults(
     query,
     long.map(({ hit }) => hit.id),
   );
-  return found.items.map(({ hit, passage }, index) => {
+  return found.items.map(({ hit, passage, collection }, index) => {
     // A hit found by meaning shows its passage, cut short: the whole passage goes on its own.
     const matched = [inBody.get(hit.id) ?? "", passage === null ? hit.snippet : ""]
       .filter(Boolean)
@@ -74,7 +76,8 @@ async function knowledgeResults(
         passage ?? "",
       ),
       section: [hit.ref, hit.type, hit.status].filter(Boolean).join(" · ") || null,
-      source: hit.source,
+      // A collection's name, as bots ask for it (`itkb`); else the module.
+      source: collection ?? hit.source,
       date: hit.date,
     };
   });

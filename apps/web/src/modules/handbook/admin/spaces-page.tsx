@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
+  Bot,
   FolderGit2,
   Library,
   Plus,
@@ -59,7 +60,14 @@ import { GitSettingsFields } from "../git/git-fields";
 import { RepositoryLink, SyncNowButton, SyncStatus } from "../git/git-notice";
 import { messages as gitMessages } from "../git/messages";
 import { emptyGitForm, gitFormOf, gitSettingsOf, type GitForm } from "../git/rules";
-import { useAdminSpaces, useArchiveSpace, useCreateSpace, useSetAccess, useSetOwners } from "./api";
+import {
+  useAdminSpaces,
+  useArchiveSpace,
+  useCreateSpace,
+  useSetAccess,
+  useSetCollection,
+  useSetOwners,
+} from "./api";
 import { messages } from "./messages";
 
 /** A URL slug from a space name, within the space slug's length. */
@@ -504,10 +512,71 @@ function OwnersDialog(props: { space: AdminSpace; onClose: () => void }) {
   );
 }
 
+/** Sets or removes a space's name for bots, the collection bots ask for its pages with. */
+function BotNameDialog(props: { space: AdminSpace; onClose: () => void }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const save = useSetCollection();
+  const [collection, setCollection] = useState(props.space.collection ?? "");
+  const { fields, general } = problemsOf(save.error);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save.mutate(
+      { slug: props.space.slug, collection: collection.trim() || null },
+      {
+        onSuccess: () => {
+          toast.success(t("botNameSaved"));
+          props.onClose();
+        },
+      },
+    );
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && !save.isPending && props.onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{t("botNameTitle", { name: props.space.name })}</DialogTitle>
+            <DialogDescription>{t("botNameDescription")}</DialogDescription>
+          </DialogHeader>
+          <Field data-invalid={Boolean(fields.collection)}>
+            <FieldLabel htmlFor="space-collection">{t("botName")}</FieldLabel>
+            <Input
+              id="space-collection"
+              value={collection}
+              maxLength={40}
+              className="font-mono"
+              aria-invalid={Boolean(fields.collection)}
+              onChange={(event) => setCollection(event.target.value.toLowerCase())}
+            />
+            <FieldDescription>{t("botNameHint")}</FieldDescription>
+            {fields.collection ? <FieldError>{fields.collection}</FieldError> : null}
+          </Field>
+          {general ? (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage(general)}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={props.onClose}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending ? <Spinner /> : null}
+              {tc("save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 type Dialogs =
   | { kind: "create" }
   | { kind: "access"; space: AdminSpace }
   | { kind: "owners"; space: AdminSpace }
+  | { kind: "botName"; space: AdminSpace }
   | { kind: "repository"; space: AdminSpace }
   | { kind: "archive"; space: AdminSpace }
   | null;
@@ -547,6 +616,12 @@ function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog:
           {space.owners.length > 0
             ? t("ownedBy", { names: space.owners.map((owner) => owner.name).join(", ") })
             : t("noOwners")}
+          {space.collection ? (
+            <>
+              {" · "}
+              <span className="font-mono">{t("forBots", { collection: space.collection })}</span>
+            </>
+          ) : null}
         </p>
         {space.git ? (
           <div className="flex items-start gap-2 text-xs">
@@ -575,6 +650,10 @@ function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog:
         <Button variant="outline" size="sm" onClick={() => props.onDialog({ kind: "owners", space })}>
           <UserRoundCog />
           {t("ownersButton")}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => props.onDialog({ kind: "botName", space })}>
+          <Bot />
+          {t("botNameButton")}
         </Button>
         {space.git ? (
           <>
@@ -676,6 +755,9 @@ export function AdminSpacesPage() {
       ) : null}
       {dialog?.kind === "owners" ? (
         <OwnersDialog space={dialog.space} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === "botName" ? (
+        <BotNameDialog space={dialog.space} onClose={() => setDialog(null)} />
       ) : null}
       {dialog?.kind === "repository" ? (
         <RepositoryDialog space={dialog.space} onClose={() => setDialog(null)} />

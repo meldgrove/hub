@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { auditLog } from "../db/schema";
+import { getSetting, putSetting } from "./settings";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { moduleJobs } from "../worker";
 import { activeModules, enableModule } from "./modules";
@@ -29,7 +30,6 @@ describe("modules", () => {
       { id: "connections", enabled: true, active: true },
       { id: "brief", enabled: true, active: true },
       { id: "logbook", enabled: true, active: true },
-      { id: "itkb", enabled: true, active: true },
       { id: "projects", enabled: true, active: true },
       { id: "handbook", enabled: true, active: true },
     ]);
@@ -37,10 +37,35 @@ describe("modules", () => {
       "connections",
       "brief",
       "logbook",
-      "itkb",
       "projects",
       "handbook",
     ]);
+  });
+
+  it("ignore a stored choice for a module the Hub no longer has", async () => {
+    // The IT knowledge base's webhook (itkb) was a module that could be turned off.
+    await putSetting(db, "modules", { off: ["itkb", "logbook"] });
+    const list = await request("GET", "/api/v1/modules", { userId: admin });
+    expect(list.status).toBe(200);
+    expect(list.body.modules.map((module: { id: string }) => module.id)).toEqual([
+      "connections",
+      "brief",
+      "logbook",
+      "projects",
+      "handbook",
+    ]);
+    expect(list.body.modules).toContainEqual({ id: "logbook", enabled: false, active: false });
+    expect([...(await activeModules(db))]).toEqual(["connections", "brief", "projects", "handbook"]);
+    expect((await request("GET", "/api/v1/me", { userId: member })).body.modules).toEqual([
+      "connections",
+      "brief",
+      "projects",
+      "handbook",
+    ]);
+    expect((await request("POST", "/api/v1/hooks/itkb", { body: {} })).status).toBe(404);
+    // The next change keeps only the modules the Hub has.
+    expect((await turn("projects", false)).status).toBe(200);
+    expect(await getSetting(db, "modules")).toEqual({ off: ["logbook", "projects"] });
   });
 
   it("are turned on and off by admins only", async () => {
@@ -78,7 +103,6 @@ describe("modules", () => {
     expect((await request("GET", "/api/v1/me", { userId: member })).body.modules).toEqual([
       "connections",
       "brief",
-      "itkb",
       "projects",
       "handbook",
     ]);
@@ -107,7 +131,6 @@ describe("modules", () => {
       { id: "connections", enabled: false, active: false },
       { id: "brief", enabled: true, active: false },
       { id: "logbook", enabled: true, active: true },
-      { id: "itkb", enabled: true, active: true },
       { id: "projects", enabled: true, active: true },
       { id: "handbook", enabled: true, active: true },
     ]);

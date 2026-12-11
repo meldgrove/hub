@@ -3,6 +3,7 @@ import type {
   AdminSpace,
   Space,
   SpaceAccessInput,
+  SpaceCollectionInput,
   SpaceCreate,
   SpaceMember,
   SpaceMemberPut,
@@ -374,6 +375,41 @@ export async function setSpaceAccess(db: Db, actor: Principal, space: SpaceRow, 
   });
 }
 
+/**
+ * Sets or removes a space's name for bots (admins): its pages join that
+ * collection of the shared index within a minute.
+ */
+export async function setSpaceCollection(
+  db: Db,
+  actor: Principal,
+  space: SpaceRow,
+  input: SpaceCollectionInput,
+) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ collection: spaces.collection })
+      .from(spaces)
+      .where(eq(spaces.id, space.id))
+      .for("update");
+    if (!before) throw notFound("No such space");
+    if (before.collection === input.collection) return;
+    await tx
+      .update(spaces)
+      .set({ collection: input.collection, updatedAt: sql`now()` })
+      .where(eq(spaces.id, space.id));
+    await noteSpace(tx, space.id);
+    await audit(tx, actor, {
+      action: "space.collection_changed",
+      entityType: "space",
+      entityId: space.id,
+      summary:
+        input.collection === null
+          ? `Removed the name for bots of the space ${space.name}`
+          : `Named the space ${space.name} “${input.collection}” for bots`,
+    });
+  });
+}
+
 /** Every space with its access and owners, for admins (also spaces they may not read). */
 export async function adminSpaces(db: DbOrTx): Promise<AdminSpace[]> {
   const rows = await db.select().from(spaces).orderBy(asc(spaces.name));
@@ -400,6 +436,7 @@ export async function adminSpaces(db: DbOrTx): Promise<AdminSpace[]> {
     source: sourceOf(space),
     access: accessOf(space),
     teams: spaceTeamList.get(space.id) ?? [],
+    collection: space.collection,
     owners: owners
       .filter((owner) => owner.spaceId === space.id)
       .map((owner) => ({ id: owner.id, name: personName(owner) })),
