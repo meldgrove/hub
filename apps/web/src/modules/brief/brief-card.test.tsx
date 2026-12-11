@@ -86,7 +86,14 @@ describe("BriefCard", () => {
 
   it("says when the brief comes and writes it on request", async () => {
     const fetch = stubFetch(
-      { body: { state: "scheduled", brief: null, scheduledAt: "2026-12-11T06:30:00Z" } },
+      // Later today: a fixed time would pass and break the test.
+      {
+        body: {
+          state: "scheduled",
+          brief: null,
+          scheduledAt: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+      },
       { body: { state: "writing", brief: null, scheduledAt: null } },
     );
     renderWithProviders(<BriefCard />);
