@@ -1,4 +1,5 @@
-# Local development: PostgreSQL 18 and a Keycloak with a development realm.
+# Local development: PostgreSQL 18, a Keycloak with a development realm, and
+# Qdrant for search by meaning (the integration tests use it too).
 #   docker compose -f compose.dev.yaml up -d
 # Keycloak: http://localhost:8110 (admin / admin), realm "hub", test users
 # with the password "hub-dev":
@@ -43,5 +44,32 @@ services:
     volumes:
       - ./dev/keycloak:/opt/keycloak/data/import:ro
 
+  # Search by meaning (QDRANT_URL=http://localhost:6390).
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "127.0.0.1:6390:6333"
+    volumes:
+      - qdrant:/qdrant/storage
+
+  # The embedding model for search by meaning
+  # (EMBEDDINGS_URL=http://localhost:8190/v1, EMBEDDINGS_MODEL=BAAI/bge-m3),
+  # only with --profile embeddings: it downloads about 2 GB at its first
+  # start. Tests use a stand-in instead.
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    profiles: [embeddings]
+    command: ["--model-id", "BAAI/bge-m3", "--max-batch-tokens", "2048", "--auto-truncate"]
+    environment:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      RAYON_NUM_THREADS: "4"
+    ports:
+      - "127.0.0.1:8190:80"
+    volumes:
+      - embeddings:/data
+
 volumes:
   postgres:
+  qdrant:
+  embeddings:

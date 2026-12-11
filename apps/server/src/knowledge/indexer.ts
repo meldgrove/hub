@@ -1,0 +1,163 @@
+import { createHash } from "node:crypto";
+import { and, asc, eq, notInArray, sql, type SQL } from "drizzle-orm";
+import { getSetting, putSetting } from "../core/settings";
+import type { Db, DbOrTx } from "../db/client";
+import { knowledgeDocuments, knowledgeQueue, knowledgeVectorRemovals } from "../db/schema";
+import { logger } from "../logger";
+import { syncVectors } from "./semantic/sync";
+import type { KnowledgeSource, SourceDocument } from "./source";
+
+/*
+ * The worker's index job (every minute): reads the queued documents from
+ * their modules into `knowledge_documents`, then brings Qdrant in step
+ * (search by meaning). A module's tables stay the record.
+ */
+
+/** The most text of a document the index keeps. */
+export const MAX_BODY = 100_000;
+/** Queue rows read per round. */
+const ROUND = 100;
+/** A run stops reading the queue after this long; the next one goes on. */
+const RUN_MS = 5 * 60_000;
+const SETTING = "knowledge";
+
+/** The index keeps a document of `source` as this. */
+function valuesOf(source: string, key: string, document: SourceDocument) {
+  const body = document.body.slice(0, MAX_BODY);
+  const content = {
+    type: document.type,
+    ref: document.ref,
+    title: document.title,
+    path: document.path,
+    summary: document.summary,
+    body,
+    status: document.status,
+    date: document.date,
+    metadata: document.metadata,
+  };
+  const contentHash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+  return { source, key, ...content, contentHash };
+}
+
+/** Stores a document; an unchanged one keeps its `updated_at`, so it is not embedded again. */
+async function storeDocument(db: DbOrTx, source: string, key: string, document: SourceDocument) {
+  const values = valuesOf(source, key, document);
+  await db
+    .insert(knowledgeDocuments)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [knowledgeDocuments.source, knowledgeDocuments.key],
+      set: { ...values, updatedAt: sql`clock_timestamp()` },
+      setWhere: sql`${knowledgeDocuments.contentHash} is distinct from excluded.content_hash`,
+    });
+}
+
+/** Removes documents and notes their vectors for removal. */
+async function removeDocuments(db: DbOrTx, condition: SQL) {
+  const removed = await db
+    .delete(knowledgeDocuments)
+    .where(condition)
+    .returning({ id: knowledgeDocuments.id });
+  if (removed.length > 0) {
+    await db
+      .insert(knowledgeVectorRemovals)
+      .values(removed.map((row) => ({ documentId: row.id })))
+      .onConflictDoNothing();
+  }
+  return removed.length;
+}
+
+/**
+ * A source that is new, or has a new `version`, gets all its documents
+ * queued (and those the index has, so the gone ones leave). Documents of a
+ * source that no longer exists leave the index.
+ */
+async function prepareSources(db: Db, sources: Map<string, KnowledgeSource>) {
+  const stored = (await getSetting(db, SETTING))?.versions;
+  const versions: Record<string, unknown> =
+    stored && typeof stored === "object" ? { ...(stored as Record<string, unknown>) } : {};
+  let changed = false;
+  for (const [name, source] of sources) {
+    if (versions[name] === source.version) continue;
+    const keys = await source.keys(db);
+    const known = await db
+      .select({ key: knowledgeDocuments.key })
+      .from(knowledgeDocuments)
+      .where(eq(knowledgeDocuments.source, name));
+    const all = [...new Set([...keys, ...known.map((row) => row.key)])];
+    for (let start = 0; start < all.length; start += 1000) {
+      await db
+        .insert(knowledgeQueue)
+        .values(all.slice(start, start + 1000).map((key) => ({ source: name, key })))
+        .onConflictDoNothing();
+    }
+    versions[name] = source.version;
+    changed = true;
+    logger.info({ source: name, documents: all.length }, "knowledge source queued for the index");
+  }
+  const names = [...sources.keys()];
+  const gone = await removeDocuments(
+    db,
+    names.length > 0 ? notInArray(knowledgeDocuments.source, names) : sql`true`,
+  );
+  if (gone > 0) logger.info({ documents: gone }, "documents of removed sources left the index");
+  for (const name of Object.keys(versions)) {
+    if (!sources.has(name)) {
+      delete versions[name];
+      changed = true;
+    }
+  }
+  if (changed) await putSetting(db, SETTING, { versions });
+}
+
+/** Reads the queued documents into the index; returns how many it read. */
+export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>, signal: AbortSignal) {
+  const started = Date.now();
+  let read = 0;
+  while (!signal.aborted && Date.now() - started < RUN_MS) {
+    const rows = await db
+      .select({
+        source: knowledgeQueue.source,
+        key: knowledgeQueue.key,
+        // As PostgreSQL writes it (microseconds), to compare exactly.
+        queuedAt: sql<string>`${knowledgeQueue.queuedAt}::text`,
+      })
+      .from(knowledgeQueue)
+      .orderBy(asc(knowledgeQueue.queuedAt))
+      .limit(ROUND);
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      const source = sources.get(row.source);
+      const document = source ? await source.document(db, row.key) : null;
+      await db.transaction(async (tx) => {
+        if (document) await storeDocument(tx, row.source, row.key, document);
+        else
+          await removeDocuments(
+            tx,
+            sql`${knowledgeDocuments.source} = ${row.source} and ${knowledgeDocuments.key} = ${row.key}`,
+          );
+        // Queued again meanwhile: it stays, and the next round reads the newer state.
+        await tx
+          .delete(knowledgeQueue)
+          .where(
+            and(
+              eq(knowledgeQueue.source, row.source),
+              eq(knowledgeQueue.key, row.key),
+              sql`${knowledgeQueue.queuedAt} = ${row.queuedAt}::timestamptz`,
+            ),
+          );
+      });
+      read += 1;
+    }
+  }
+  return read;
+}
+
+/** The index job: queued documents into the index, then their vectors into Qdrant. */
+export async function indexKnowledge(db: Db, sources: Map<string, KnowledgeSource>, signal: AbortSignal) {
+  await prepareSources(db, sources);
+  const read = await processQueue(db, sources, signal);
+  if (read > 0) logger.info({ documents: read }, "knowledge index updated");
+  await syncVectors(db, signal);
+  return { read };
+}

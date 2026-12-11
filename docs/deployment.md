@@ -25,11 +25,12 @@ version (`0.1.0`), its series (`0.1`; from 1.0.0 the major version, `1`) and
 `latest`. Every commit on `main` that passes CI is published as
 `sha-<commit>` and `main` (linux/amd64).
 
-| File                    | Contains                                                                     |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `Dockerfile`            | The image. Its command (`all`, `web`, `worker`, `migrate`) picks the role.   |
-| `compose.yaml`          | A one-off `migrate`, the web app (`web`) and the `worker`.                   |
-| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own. |
+| File                    | Contains                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| `Dockerfile`            | The image. Its command (`all`, `web`, `worker`, `migrate`) picks the role.         |
+| `compose.yaml`          | A one-off `migrate`, the web app (`web`) and the `worker`.                         |
+| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.       |
+| `compose.semantic.yaml` | Adds Qdrant and an embedding service, for [search by meaning](#search-by-meaning). |
 
 The image runs as an unprivileged user (uid 1000). `web` listens on port
 3000, published on `127.0.0.1:3000` for a reverse proxy on the same machine;
@@ -120,6 +121,30 @@ that the image is `ghcr.io/meldgrove/hub:sha-<40 hex digits>`, log in to
 `ghcr.io` with the token, and keep the image and settings before for a
 rollback.
 
+## Search by meaning
+
+Search works by words without anything more. To also find documents by
+meaning (a question in German finds an English entry), add
+`compose.semantic.yaml`: Qdrant stores the vectors, Text Embeddings
+Inference with the multilingual model `BAAI/bge-m3` makes them, both only
+on the containers' own network.
+
+1. Add it in `.env`: `COMPOSE_FILE=compose.yaml:compose.semantic.yaml` (with
+   your own PostgreSQL), or
+   `COMPOSE_FILE=compose.yaml:compose.postgres.yaml:compose.semantic.yaml`.
+2. Run `docker compose up -d --pull always`. The embedding service downloads
+   the model (about 2 GB) at its first start; plan about 3 GB of memory for
+   it.
+3. The worker embeds every document (about three passages a second on four
+   cores) and logs `semantic index updated`. Search finds by words meanwhile.
+
+Qdrant or the embedding service can also run elsewhere: set the variables
+under [Configuration](configuration.md#search-by-meaning) instead. Qdrant's
+data needs no backup: the worker rebuilds it from the database when it is
+lost. With deploys from main, set `QDRANT_URL`, `EMBEDDINGS_URL` and
+`EMBEDDINGS_MODEL` as variables (keys as secrets) of the environment
+`production`.
+
 ## Health checks
 
 - `GET /-/livez`: the web process runs.
@@ -141,7 +166,8 @@ start.
 
 Back up together:
 
-- the PostgreSQL database (`pg_dump`, or the `postgres` volume),
+- the PostgreSQL database (`pg_dump`, or the `postgres` volume; Qdrant's
+  volume needs no backup),
 - `ENCRYPTION_KEY`, kept separately. Without it, the database still works,
   but everyone must connect their accounts again.
 
@@ -157,8 +183,9 @@ repository has the Sentry secret ([Contributing](../CONTRIBUTING.md)).
 - **Performance:** set `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.2`) to trace
   that share of requests and page loads.
 - **Logs:** warnings and errors of the server.
-- **Cron monitors:** the directory sync checks in (`hub-directory-sync`), so
-  Sentry raises an alert when it stops running or keeps failing.
+- **Cron monitors:** the directory sync (`hub-directory-sync`) and the index
+  for search (`hub-knowledge-index`) check in, so Sentry raises an alert when
+  one stops running or keeps failing.
 
 Reports never contain names, email addresses, request data or variables;
 error messages are left out because database errors can quote values. There

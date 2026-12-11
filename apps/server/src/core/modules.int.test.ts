@@ -115,12 +115,13 @@ describe("modules", () => {
       { id: "logbook", jobs: [schedule] },
       { id: "people", core: true, jobs: [schedule] },
     ]);
+    const signal = new AbortController().signal;
     await enableModule(db, "logbook", false);
-    expect(await logbookJob!.run()).toBe("module off");
+    expect(await logbookJob!.run(signal)).toBe("module off");
     expect(run).not.toHaveBeenCalled();
-    expect(await coreJob!.run()).toBe("ran");
+    expect(await coreJob!.run(signal)).toBe("ran");
     await enableModule(db, "logbook", true);
-    expect(await logbookJob!.run()).toBe("ran");
+    expect(await logbookJob!.run(signal)).toBe("ran");
     expect(run).toHaveBeenCalledTimes(2);
   });
 });

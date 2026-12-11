@@ -7,6 +7,8 @@ import { directory } from "../directory";
 import { getDb } from "../db/client";
 import { moduleActive, type Job, type ServerModule } from "../core/modules";
 import { MODULES } from "../modules";
+import { indexKnowledge } from "../knowledge/indexer";
+import type { KnowledgeSource } from "../knowledge/source";
 
 /** How often the worker touches WORKER_HEARTBEAT_FILE. */
 const HEARTBEAT_MS = 5_000;
@@ -19,8 +21,19 @@ export function moduleJobs(modules: ServerModule[]): Job[] {
     (module.jobs ?? []).map((job) => {
       if (module.core) return job;
       const id = module.id;
-      return { ...job, run: async () => ((await moduleActive(getDb(), id)) ? job.run() : "module off") };
+      return {
+        ...job,
+        run: async (signal: AbortSignal) =>
+          (await moduleActive(getDb(), id)) ? job.run(signal) : "module off",
+      };
     }),
+  );
+}
+
+/** The sources of the shared index, by module ID. A module that is off still keeps its documents current. */
+export function knowledgeSources(modules: ServerModule[]): Map<string, KnowledgeSource> {
+  return new Map(
+    modules.flatMap((module) => (module.knowledge ? [[module.id, module.knowledge] as const] : [])),
   );
 }
 
@@ -31,13 +44,16 @@ type Schedule = Omit<Job, "run">;
  * check-ins. While the database is unreachable, a run tries again (see
  * `retryWhileUnavailable`). Errors are logged, never thrown.
  */
-function every({ task, monitor, minutes, firstDelayMs }: Schedule, job: () => Promise<unknown>): Stop {
+function every(
+  { task, monitor, minutes, firstDelayMs }: Schedule,
+  job: (signal: AbortSignal) => Promise<unknown>,
+): Stop {
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<unknown> | undefined;
   const stopping = new AbortController();
   const run = () => {
     running = monitored(monitor, { minutes }, () =>
-      retryWhileUnavailable(task, job, { signal: stopping.signal }),
+      retryWhileUnavailable(task, () => job(stopping.signal), { signal: stopping.signal }),
     )
       .catch((error: unknown) => {
         // The outage itself is reported once, by `databaseOutage`.
@@ -59,8 +75,9 @@ function every({ task, monitor, minutes, firstDelayMs }: Schedule, job: () => Pr
 
 /**
  * The worker: runs the scheduled jobs (the directory sync with
- * DIRECTORY=keycloak, and the jobs of the modules: the morning briefs, the
- * Logbook's readiness to decide as deadlines pass). It survives a database restart: a job logs warnings
+ * DIRECTORY=keycloak, the shared index for search, and the jobs of the
+ * modules: the morning briefs, the Logbook's readiness to decide as
+ * deadlines pass). It survives a database restart: a job logs warnings
  * and tries again with backoff (`db/outage.ts`).
  */
 export function startWorker(): Stop {
@@ -87,6 +104,14 @@ export function startWorker(): Stop {
     );
   }
   for (const { run, ...schedule } of moduleJobs(MODULES)) stops.push(every(schedule, run));
+  // The shared index for search: changed documents, then their vectors.
+  const sources = knowledgeSources(MODULES);
+  stops.push(
+    every(
+      { task: "knowledge-index", monitor: "hub-knowledge-index", minutes: 1, firstDelayMs: 10_000 },
+      (signal) => indexKnowledge(getDb(), sources, signal),
+    ),
+  );
   logger.info({ directory: mode }, "worker started");
 
   return async () => {

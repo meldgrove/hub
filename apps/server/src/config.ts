@@ -103,6 +103,21 @@ const schema = z
     WORKER_HEARTBEAT_FILE: optional(z.string()),
     /** Version of a release image, set by the image workflow; unset in images built from source. */
     APP_VERSION: optional(z.string().max(100)),
+    /**
+     * Search by meaning: Qdrant holds the vectors of the indexed documents,
+     * an embedding service with an OpenAI-compatible API (`POST /embeddings`,
+     * e.g. Text Embeddings Inference) makes them. On when QDRANT_URL and
+     * EMBEDDINGS_URL are both set; keyword search works without.
+     */
+    QDRANT_URL: optional(z.url()),
+    QDRANT_API_KEY: optional(z.string().min(1)),
+    /** Base URL of the embedding service, e.g. http://embeddings/v1 */
+    EMBEDDINGS_URL: optional(z.url()),
+    /** The model name the embedding service expects, e.g. BAAI/bge-m3. A new model builds a new index. */
+    EMBEDDINGS_MODEL: optional(z.string().min(1).max(200)),
+    EMBEDDINGS_API_KEY: optional(z.string().min(1)),
+    /** Passages less similar to a query than this (cosine, 0 to 1) are no results by meaning. */
+    EMBEDDINGS_MIN_SCORE: withDefault(z.coerce.number().min(0).max(1), 0),
     /** Error reports and performance data to Sentry or a compatible service; off when unset. */
     SENTRY_DSN: optional(z.url()),
     SENTRY_ENVIRONMENT: optional(z.string().max(64)),
@@ -148,6 +163,20 @@ const schema = z
         });
       }
     }
+    if (Boolean(value.QDRANT_URL) !== Boolean(value.EMBEDDINGS_URL)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [value.QDRANT_URL ? "EMBEDDINGS_URL" : "QDRANT_URL"],
+        message: "Search by meaning needs both QDRANT_URL and EMBEDDINGS_URL",
+      });
+    }
+    if (value.EMBEDDINGS_URL && !value.EMBEDDINGS_MODEL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMBEDDINGS_MODEL"],
+        message: "Set the model the embedding service runs",
+      });
+    }
   });
 
 function splitList(value: string): string[] {
@@ -157,7 +186,21 @@ function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
-export type Config = z.infer<typeof schema> & { adminEmails: string[] };
+/** Search by meaning (QDRANT_URL, EMBEDDINGS_*). */
+export type SemanticConfig = {
+  qdrantUrl: string;
+  qdrantApiKey: string | null;
+  embeddingsUrl: string;
+  model: string;
+  embeddingsApiKey: string | null;
+  minScore: number;
+};
+
+export type Config = z.infer<typeof schema> & {
+  adminEmails: string[];
+  /** Null when search by meaning is off. */
+  semantic: SemanticConfig | null;
+};
 
 let cached: Config | undefined;
 
@@ -180,6 +223,17 @@ export function config(): Config {
     ...value,
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     adminEmails: splitList(value.ADMIN_EMAILS),
+    semantic:
+      value.QDRANT_URL && value.EMBEDDINGS_URL && value.EMBEDDINGS_MODEL
+        ? {
+            qdrantUrl: value.QDRANT_URL.replace(/\/+$/, ""),
+            qdrantApiKey: value.QDRANT_API_KEY ?? null,
+            embeddingsUrl: value.EMBEDDINGS_URL.replace(/\/+$/, ""),
+            model: value.EMBEDDINGS_MODEL,
+            embeddingsApiKey: value.EMBEDDINGS_API_KEY ?? null,
+            minScore: value.EMBEDDINGS_MIN_SCORE,
+          }
+        : null,
   };
   return cached;
 }

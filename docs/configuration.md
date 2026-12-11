@@ -67,6 +67,25 @@ Without these, the overview says that the part is not set up.
 The AI model for the morning brief is set up in the app (**Administration →
 AI model**), not here: [Morning brief](morning-brief.md).
 
+## Search by meaning
+
+Search finds documents by their words without any of these. With them, it
+also finds them by meaning ([Architecture](architecture.md#search)):
+`compose.semantic.yaml` runs both services next to the Hub and sets
+`QDRANT_URL`, `EMBEDDINGS_URL`, `EMBEDDINGS_MODEL` and
+`EMBEDDINGS_MIN_SCORE` (`0.5`, fitted to bge-m3: passages that answer a
+query score about 0.6 and more, unrelated ones below 0.45)
+([Deployment](deployment.md#search-by-meaning)).
+
+| Variable               | Default | Description                                                                                                            |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `QDRANT_URL`           |         | Qdrant's REST API, e.g. `http://qdrant:6333`. Set it together with `EMBEDDINGS_URL`.                                   |
+| `QDRANT_API_KEY`       |         | Qdrant's API key, when it has one.                                                                                     |
+| `EMBEDDINGS_URL`       |         | An embedding service with an OpenAI-compatible API (`POST <url>/embeddings`), e.g. `http://embeddings/v1`.             |
+| `EMBEDDINGS_MODEL`     |         | The model it runs, e.g. `BAAI/bge-m3` (multilingual). A new model builds a new index; search works by words meanwhile. |
+| `EMBEDDINGS_API_KEY`   |         | Sent as a bearer token, when the service needs one.                                                                    |
+| `EMBEDDINGS_MIN_SCORE` | `0`     | Passages less similar to a query (cosine, 0 to 1) are no results by meaning.                                           |
+
 ## Sentry
 
 | Variable                    | Default         | Description                                                              |

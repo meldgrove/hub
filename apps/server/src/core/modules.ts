@@ -9,6 +9,7 @@ import {
 } from "@hub/shared/api/modules";
 import type { DbOrTx } from "../db/client";
 import type { AppEnv } from "../http/env";
+import type { KnowledgeSource } from "../knowledge/source";
 import { getSetting, putSetting } from "./settings";
 
 /** A job the worker repeats every `minutes`, first after `firstDelayMs`. */
@@ -18,7 +19,8 @@ export type Job = {
   monitor: string;
   minutes: number;
   firstDelayMs: number;
-  run: () => Promise<unknown>;
+  /** `signal` aborts when the worker stops; long jobs end early then. */
+  run: (signal: AbortSignal) => Promise<unknown>;
 };
 
 type Parts = {
@@ -26,6 +28,12 @@ type Parts = {
   api?: Hono<AppEnv>;
   /** Scheduled jobs. A module that is off skips its runs. */
   jobs?: Job[];
+  /**
+   * Documents for the shared index (search, `docs/architecture.md`). Its
+   * source name is the module's ID; while the module is off, its documents
+   * are left out of search.
+   */
+  knowledge?: KnowledgeSource;
 };
 
 /**

@@ -2,3 +2,4 @@
 // (drizzle.config.ts reads both).
 export * from "./auth";
 export * from "./app";
+export * from "./knowledge";

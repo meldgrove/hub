@@ -1,0 +1,81 @@
+import { sql } from "drizzle-orm";
+import {
+  customType,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/*
+ * The shared index (`docs/architecture.md`, Search): what modules put in it
+ * for search, by words and by meaning. A module's own tables stay the
+ * record; the index is a copy that the worker keeps in step.
+ */
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+
+/** Documents that changed and wait for the worker; modules add them in the transaction of the change. */
+export const knowledgeQueue = pgTable(
+  "knowledge_queue",
+  {
+    source: text("source").notNull(),
+    key: text("key").notNull(),
+    queuedAt: timestamptz("queued_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.source, table.key] }),
+    index("knowledge_queue_queued_idx").on(table.queuedAt),
+  ],
+);
+
+/** Every document in the index: everything here is visible to every member. */
+export const knowledgeDocuments = pgTable(
+  "knowledge_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The module it comes from. */
+    source: text("source").notNull(),
+    /** The module's ID for it. */
+    key: text("key").notNull(),
+    type: text("type").notNull(),
+    ref: text("ref"),
+    title: text("title").notNull(),
+    /** Where it is in the Hub (`/logbook/LB-12`). */
+    path: text("path").notNull(),
+    summary: text("summary").notNull().default(""),
+    body: text("body").notNull().default(""),
+    status: text("status"),
+    date: timestamptz("date"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    /** What the document says, hashed: an unchanged document keeps `updated_at` (and its vectors). */
+    contentHash: text("content_hash").notNull(),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      sql`setweight(to_tsvector('simple', coalesce(ref, '') || ' ' || title), 'A') || setweight(to_tsvector('english', title), 'A') || setweight(to_tsvector('german', title), 'A') || setweight(to_tsvector('simple', summary), 'B') || setweight(to_tsvector('english', summary), 'B') || setweight(to_tsvector('german', summary), 'B') || setweight(to_tsvector('simple', left(body, 200000)), 'C') || setweight(to_tsvector('english', left(body, 200000)), 'C') || setweight(to_tsvector('german', left(body, 200000)), 'C')`,
+    ),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+    /** `updated_at` of the text Qdrant has vectors of; null: none yet. */
+    vectorsUpdatedAt: timestamptz("vectors_updated_at"),
+    /** Hash of what was embedded, so an unchanged text is not embedded again. */
+    vectorsHash: text("vectors_hash"),
+  },
+  (table) => [
+    uniqueIndex("knowledge_documents_source_key_idx").on(table.source, table.key),
+    index("knowledge_documents_search_idx").using("gin", table.searchVector),
+    index("knowledge_documents_vectors_due_idx")
+      .on(table.updatedAt)
+      .where(sql`${table.vectorsUpdatedAt} is distinct from ${table.updatedAt}`),
+  ],
+);
+
+/** Documents that left the index and whose vectors Qdrant still has. */
+export const knowledgeVectorRemovals = pgTable("knowledge_vector_removals", {
+  documentId: uuid("document_id").primaryKey(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+});

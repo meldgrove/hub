@@ -6,6 +6,7 @@ import { logbookModule } from "./logbook";
 import { overviewModule } from "./overview";
 import { peopleModule } from "./people";
 import { profileModule } from "./profile";
+import { searchModule } from "./search";
 
 /**
  * Every module of the Hub, in the order of their cards. Only `router.tsx`
@@ -17,6 +18,7 @@ export const MODULES: readonly WebModule[] = [
   peopleModule,
   profileModule,
   adminModule,
+  searchModule,
   connectionsModule,
   briefModule,
   logbookModule,
