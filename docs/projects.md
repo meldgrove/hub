@@ -30,8 +30,9 @@ A task has a title, a description, a status (to do, in progress, blocked,
 done), a priority (low, normal, high), an assignee and a due date. It is
 shown as `T-<number>`, e.g. `T-12`.
 
-- On the project page, **New task** adds one; filter the list by status
-  (open, each status, archived) and assignee.
+- On the project page, **New task** adds one, assigned to you unless you
+  choose someone else or nobody. Filter the list by status (open, each
+  status, archived) and assignee.
 - **Board** shows the project's tasks in a column per status (archived
   tasks leave it). Drag a card to another column to change its status, or
   use the card's menu (**…**, also with the keyboard and on a phone). You

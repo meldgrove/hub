@@ -12,6 +12,7 @@ import { stubFetch } from "@/test-utils";
 import { TaskBoard } from "./board";
 import { MyProjectTasks } from "./my-tasks";
 import { HistoryList, today } from "./parts";
+import { TaskDialog } from "./task-dialog";
 
 /** Renders inside a memory router, for components with links; `me` is the signed-in person. */
 function renderWithRouter(ui: ReactNode, me?: Me) {
@@ -258,5 +259,35 @@ describe("TaskBoard", () => {
     await waitFor(() => expect(refused).toHaveBeenCalledWith("Not yours"));
     expect(within(column("To do")).getByRole("link", { name: /Order desks/ })).toBeInTheDocument();
     expect(within(column("Done")).getByRole("link", { name: /Book movers/ })).toBeInTheDocument();
+  });
+});
+
+describe("TaskDialog", () => {
+  it("assigns a new task to the person who adds it", async () => {
+    const options = {
+      people: [
+        { id: KIM, name: "Kim Example" },
+        { id: "6b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e", name: "Sam Example" },
+      ],
+      teams: [],
+    };
+    const fetch = stubFetch(
+      { body: options },
+      { body: { id: "0b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e", number: 14 } },
+      { body: options },
+    );
+    renderWithRouter(
+      <TaskDialog projectRef="P-3" trigger={<button type="button">New task</button>} />,
+      me(KIM),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "New task" }));
+    const assignee = await screen.findByRole("combobox", { name: "Assignee" });
+    await waitFor(() => expect(assignee).toHaveTextContent("Kim Example"));
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Order chairs");
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const [url, init] = fetch.mock.calls.find(([, sent]) => sent?.method === "POST")!;
+    expect(url).toBe("/api/v1/projects/P-3/tasks");
+    expect(JSON.parse(String(init?.body))).toMatchObject({ title: "Order chairs", assigneeId: KIM });
   });
 });
