@@ -125,9 +125,14 @@ export function Skipped({ source }: { source: GitSource }) {
 /**
  * The notice of a space from GitHub, on the space and its pages: where its
  * pages come from and change, the last sync, and "Sync now" for those who
- * manage the space.
+ * manage the space (archived spaces do not sync).
  */
-export function GitSourceNotice(props: { slug: string; source: GitSource; manage: boolean }) {
+export function GitSourceNotice(props: {
+  slug: string;
+  source: GitSource;
+  manage: boolean;
+  archived: boolean;
+}) {
   const t = useT(messages);
   return (
     <div
@@ -142,12 +147,12 @@ export function GitSourceNotice(props: { slug: string; source: GitSource; manage
         <SyncStatus source={props.source} />
         {props.manage ? <Skipped source={props.source} /> : null}
       </div>
-      {props.manage ? <SyncNowButton slug={props.slug} /> : null}
+      {props.manage && !props.archived ? <SyncNowButton slug={props.slug} /> : null}
     </div>
   );
 }
 
-/** Once a sync changed pages, the space's tree and its recent changes load again. */
+/** Once a sync changed pages, the space's tree, its pages and recent changes load again. */
 export function useFollowSync(slug: string, source: GitSource | null | undefined) {
   const client = useQueryClient();
   const syncedAt = source?.syncedAt ?? null;
@@ -156,6 +161,7 @@ export function useFollowSync(slug: string, source: GitSource | null | undefined
     if (seen.current === syncedAt) return;
     seen.current = syncedAt;
     void client.invalidateQueries({ queryKey: ["handbook", "space", slug, "tree"] });
+    void client.invalidateQueries({ queryKey: ["handbook", "page-by-path", slug] });
     void client.invalidateQueries({ queryKey: ["handbook", "recent"] });
   }, [client, slug, syncedAt]);
 }

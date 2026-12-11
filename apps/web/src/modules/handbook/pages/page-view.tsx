@@ -47,7 +47,8 @@ import { useFormatter } from "@/lib/format";
 import { cn } from "@/ui/lib/utils";
 import { initials, saveTextFile } from "../util";
 import { useT } from "@/i18n";
-import { GitSourceNotice } from "../git/git-notice";
+import { syncPoll } from "../git/api";
+import { GitSourceNotice, useFollowSync } from "../git/git-notice";
 import { messages } from "./messages";
 import { MoveDialog } from "./move-dialog";
 
@@ -56,7 +57,12 @@ export function PageView({ space, path }: { space: string; path: string }) {
   const t = useT(messages);
   const navigate = useNavigate();
   const query = useQuery(pageByPathQuery(space, path));
-  const spaceData = useQuery(spaceQuery(space)).data;
+  // A space from GitHub waiting for a sync asks again, and the page follows once it changed.
+  const spaceData = useQuery({
+    ...spaceQuery(space),
+    refetchInterval: (query) => syncPoll(query.state.data?.git, query.state.data?.archived),
+  }).data;
+  useFollowSync(space, spaceData?.git);
 
   const actualPath = query.data?.path;
   useEffect(() => {
@@ -168,7 +174,13 @@ function Notices({ page, space }: { page: Page; space: Space | undefined }) {
   // A space from GitHub: its pages change there.
   if (space?.git && space.slug === page.space) {
     notices.push(
-      <GitSourceNotice key="git" slug={page.space} source={space.git} manage={page.abilities.manage} />,
+      <GitSourceNotice
+        key="git"
+        slug={page.space}
+        source={space.git}
+        manage={page.abilities.manage}
+        archived={space.archived}
+      />,
     );
   }
   if (page.status === "deprecated") {

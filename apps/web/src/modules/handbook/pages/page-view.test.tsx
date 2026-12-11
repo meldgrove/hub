@@ -235,6 +235,73 @@ describe("PageView", () => {
     }
   });
 
+  it("shows the new text once a sync its owner asked for changed the page", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const owner = {
+      ...abilities,
+      editLive: false,
+      review: false,
+      propose: false,
+      readOnly: true,
+      manage: true,
+    };
+    const git = {
+      repository: "example-org/it-docs",
+      url: "https://github.com/example-org/it-docs",
+      directory: "docs",
+      include: [],
+      exclude: [],
+      commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      syncRequestedAt: "2026-11-17T10:00:00.000Z",
+      checkedAt: "2026-11-17T09:00:00.000Z",
+      syncedAt: "2026-11-17T09:00:00.000Z",
+    };
+    const reply = page({ abilities: owner, status: "active", lock: null, changeSets: [], updatedBy: null });
+    const spaceReply: Space = { ...space, source: "git", abilities: owner, git };
+    render404(reply, spaceReply);
+    expect(await screen.findByText(/A sync runs within a minute/)).toBeInTheDocument();
+    expect(screen.queryByText("Connect with the new client.")).toBeNull();
+
+    // The worker synced: the space and the page changed.
+    spaceReply.git = { ...git, syncRequestedAt: null, syncedAt: "2026-11-17T10:00:30.000Z" };
+    reply.body = "# VPN\n\nConnect with the new client.\n";
+    reply.markdown = `---\ntitle: VPN\n---\n\n${reply.body}`;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await screen.findByText("Connect with the new client.")).toBeInTheDocument();
+    expect(screen.queryByText(/A sync runs within a minute/)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("offers no sync of an archived space from GitHub", async () => {
+    const owner = {
+      ...abilities,
+      editLive: false,
+      review: false,
+      propose: false,
+      readOnly: true,
+      manage: true,
+    };
+    render404(page({ abilities: owner, status: "active", lock: null, changeSets: [], updatedBy: null }), {
+      ...space,
+      source: "git",
+      archived: true,
+      abilities: owner,
+      git: {
+        repository: "example-org/it-docs",
+        url: "https://github.com/example-org/it-docs",
+        directory: "docs",
+        include: [],
+        exclude: [],
+        commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+        syncRequestedAt: null,
+        checkedAt: "2026-11-17T09:00:00.000Z",
+        syncedAt: "2026-11-17T09:00:00.000Z",
+      },
+    });
+    const notice = await screen.findByRole("note");
+    expect(within(notice).queryByRole("button", { name: "Sync now" })).toBeNull();
+  });
+
   it("offers readers only a suggestion", async () => {
     render404(page({ abilities: { ...abilities, editLive: false, review: false }, lock: null }));
     expect(await screen.findByRole("link", { name: "Suggest an edit" })).toBeInTheDocument();

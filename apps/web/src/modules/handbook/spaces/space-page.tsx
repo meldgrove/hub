@@ -134,7 +134,9 @@ export function SpacePage({ space: slug }: { space: string }) {
           <AlertDescription>{t("archived")}</AlertDescription>
         </Alert>
       ) : null}
-      {data.git ? <GitSourceNotice slug={slug} source={data.git} manage={abilities.manage} /> : null}
+      {data.git ? (
+        <GitSourceNotice slug={slug} source={data.git} manage={abilities.manage} archived={data.archived} />
+      ) : null}
       {data.myRole ? (
         <p className="text-muted-foreground -mt-3 text-sm">
           {t("yourRole", { role: data.myRole === "owner" ? t("owner") : t("editor") })}
