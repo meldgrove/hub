@@ -622,6 +622,31 @@ describe("spaces from GitHub", () => {
     expect(await syncGitSpaces()).toEqual({});
   });
 
+  it("reads a file skipped before reasons had codes once more, even for the same commit", async () => {
+    github.push({ ...FIRST, "docs/broken.md": "---\ntitle: [unclosed\n---\n\nText.\n" });
+    const { space, owner } = await createGitSpace();
+    await syncGitSpaces();
+    const synced = await sourceOf(space.id);
+    expect(synced.skipped).toEqual([
+      expect.objectContaining({ file: "docs/broken.md", code: "frontmatter_invalid" }),
+    ]);
+
+    // As an older version stored it: the reason in English only.
+    const legacy = synced.skipped.map(({ file, reason }) => ({ file, reason }));
+    await getDb().update(gitSources).set({ skipped: legacy }).where(eq(gitSources.spaceId, space.id));
+    await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id });
+    github.downloads = [];
+    expect(await syncGitSpaces()).toEqual({ synced: 1 });
+    expect(github.downloads).toEqual(["docs/broken.md"]);
+    const after = await sourceOf(space.id);
+    expect(after.skipped).toEqual(synced.skipped);
+    expect(after.files).toEqual(synced.files);
+
+    // Every reason has its code now: the same commit is left alone again.
+    await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id });
+    expect(await syncGitSpaces()).toEqual({ unchanged: 1 });
+  });
+
   it("takes pushes to the default branch only, signed with the secret", async () => {
     const { space } = await createGitSpace();
     await syncGitSpaces();

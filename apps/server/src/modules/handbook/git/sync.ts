@@ -257,7 +257,8 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
   try {
     const github = githubClient();
     const head = await github.head(source.repository);
-    if (head.commit === source.commit) {
+    // A reason stored without its code (before 0019) needs one more read of its file.
+    if (head.commit === source.commit && source.skipped.every((item) => item.code)) {
       await db
         .update(gitSources)
         .set({

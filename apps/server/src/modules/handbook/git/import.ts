@@ -490,9 +490,11 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
         }
       : {};
   const previousFolders = withAncestors(Object.keys(input.previous).map((path) => posix.dirname(path)));
+  // Files skipped before reasons had codes are read again, so their reason gets one.
+  const uncoded = new Set(input.previousSkipped.flatMap((item) => (item.code ? [] : [item.file])));
   const changed = files.filter(
     (entry) =>
-      entry.sha !== input.previous[entry.path]?.sha &&
+      (entry.sha !== input.previous[entry.path]?.sha || uncoded.has(entry.path)) &&
       !input.contents.has(entry.path) &&
       (entry.size ?? 0) <= MAX_PAGE_CHARACTERS,
   );
