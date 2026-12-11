@@ -14,7 +14,7 @@ import {
   resetDatabase,
 } from "../../../test/handbook";
 import { handbookKnowledge } from "../knowledge";
-import { gitSources, pageRevisions, pages, spaces } from "../schema";
+import { gitSources, pageLinks, pageRevisions, pages, spaces } from "../schema";
 import { resetGitHubForTests } from "./github";
 import { signatureOf } from "./hooks";
 import type { TreeEntry } from "./import";
@@ -263,12 +263,12 @@ describe("spaces from GitHub", () => {
     expect(imported.map((page) => [page.path, page.title])).toEqual([
       ["devices", "Devices"],
       ["devices/laptop", "Laptop"],
-      ["index", "IT handbook"],
+      ["home", "IT handbook"],
       ["network", "Network"],
       ["network/vpn", "VPN"],
     ]);
     const byPath = new Map(imported.map((page) => [page.path, page]));
-    expect(byPath.get("index")!.markdown).toContain(
+    expect(byPath.get("home")!.markdown).toContain(
       "Start with the [laptop](/handbook/it/devices/laptop) and the [VPN guide](/handbook/it/network/vpn#setup).",
     );
     const laptop = byPath.get("devices/laptop")!.markdown;
@@ -276,7 +276,13 @@ describe("spaces from GitHub", () => {
     expect(laptop).toContain(`[setup script](${WEB}/${REPOSITORY}/blob/main/scripts/setup.sh)`);
     expect(laptop).toContain("hardware");
     expect(laptop).not.toContain("audience");
-    expect(byPath.get("network/vpn")!.markdown).toContain("Back to [the start](/handbook/it/index).");
+    expect(byPath.get("network/vpn")!.markdown).toContain("Back to [the start](/handbook/it/home).");
+    // The link back to the top page counts as a link to it (backlinks, link checks).
+    const vpnLinks = await getDb()
+      .select({ to: pageLinks.toPageId })
+      .from(pageLinks)
+      .where(eq(pageLinks.fromPageId, byPath.get("network/vpn")!.id));
+    expect(vpnLinks.map((link) => link.to)).toContain(byPath.get("home")!.id);
 
     // Only the Markdown files below docs/ were downloaded; the first sync reads them all once.
     expect(github.downloads.sort()).toEqual(
@@ -356,11 +362,11 @@ describe("spaces from GitHub", () => {
       ["docs/README.md", "docs/devices/laptop.md", "docs/devices/phone.md"].sort(),
     );
     const after = await livePages(space.id);
-    expect(after.map((page) => page.path)).toEqual(["devices", "devices/laptop", "devices/phone", "index"]);
+    expect(after.map((page) => page.path)).toEqual(["devices", "devices/laptop", "devices/phone", "home"]);
     const byPath = new Map(after.map((page) => [page.path, page]));
     expect(byPath.get("devices/laptop")!.id).toBe(before.get("devices/laptop")!.id);
     expect(byPath.get("devices/laptop")!.markdown).toContain("twice");
-    expect(byPath.get("index")!.markdown).toContain(
+    expect(byPath.get("home")!.markdown).toContain(
       `[VPN guide](${WEB}/${REPOSITORY}/blob/main/docs/network/vpn.md#setup)`,
     );
     expect(byPath.get("devices")!.markdown).toBe(before.get("devices")!.markdown);

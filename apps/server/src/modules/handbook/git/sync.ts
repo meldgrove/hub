@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { lastSegment, parentPath } from "@hub/shared/handbook/paths";
-import { getDb, getPool, type DbOrTx } from "../../../db/client";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { getDb, getPool, schema, type Db, type DbOrTx } from "../../../db/client";
 import { isDatabaseUnavailable } from "../../../db/outage";
 import { AppError } from "../../../http/errors";
 import { logger } from "../../../logger";
@@ -73,8 +74,12 @@ function answeredRequest(startedAt: Date) {
   return sql`case when ${gitSources.syncRequestedAt} <= ${startedAt.toISOString()}::timestamptz then null else ${gitSources.syncRequestedAt} end`;
 }
 
-/** Runs `work` while this process holds the space's sync lock; "locked" when another one holds it. */
-async function withSyncLock<T>(spaceId: string, work: () => Promise<T>): Promise<T | "locked"> {
+/**
+ * Runs `work` while this process holds the space's sync lock; "locked" when
+ * another one holds it. `work` gets the lock's connection: a sync needs no
+ * second one (DATABASE_POOL_SIZE may be 1).
+ */
+async function withSyncLock<T>(spaceId: string, work: (db: Db) => Promise<T>): Promise<T | "locked"> {
   const client = await getPool().connect();
   const key = `hub:handbook-git:${spaceId}`;
   let broken: Error | undefined;
@@ -85,7 +90,7 @@ async function withSyncLock<T>(spaceId: string, work: () => Promise<T>): Promise
     );
     if (!rows[0]?.locked) return "locked";
     try {
-      return await work();
+      return await work(drizzle(client, { schema }));
     } finally {
       // A connection that cannot unlock is closed, which ends the lock too.
       await client.query("select pg_advisory_unlock(hashtext($1))", [key]).catch((error: unknown) => {
@@ -126,13 +131,14 @@ const depth = (path: string) => path.split("/").length;
 
 /** Writes the planned pages and the new state of the source, in one transaction. */
 async function applyPlan(
+  db: Db,
   started: GitSourceRow,
   space: SpaceRow,
   plan: ImportPlan,
   head: Head,
   startedAt: Date,
 ): Promise<{ created: number; updated: number; deleted: number } | "outdated"> {
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
       .from(gitSources)
@@ -235,8 +241,7 @@ async function restoreFromTrash(tx: DbOrTx, space: SpaceRow, path: string, autho
 }
 
 /** Syncs one space from GitHub now (the caller holds its lock). Failures are stored on the source. */
-export async function syncSpace(spaceId: string): Promise<SyncResult> {
-  const db = getDb();
+export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<SyncResult> {
   const [row] = await db
     .select({ source: gitSources, space: spaces })
     .from(gitSources)
@@ -284,7 +289,7 @@ export async function syncSpace(spaceId: string): Promise<SyncResult> {
       else await download(github, source.repository, result.need, contents);
     }
     if (!plan) throw new Error("the import did not settle");
-    const applied = await applyPlan(source, space, plan, head, startedAt);
+    const applied = await applyPlan(db, source, space, plan, head, startedAt);
     if (applied === "outdated") return { status: "outdated" };
     const result = {
       status: "synced" as const,
@@ -322,14 +327,14 @@ export async function syncSpace(spaceId: string): Promise<SyncResult> {
 
 /** Syncs the space when it is still due and no other worker syncs it. */
 export async function syncIfDue(spaceId: string): Promise<SyncResult> {
-  const result = await withSyncLock(spaceId, async () => {
+  const result = await withSyncLock(spaceId, async (db) => {
     // Another worker may have synced it since the list was read.
-    const [stillDue] = await getDb()
+    const [stillDue] = await db
       .select({ id: gitSources.spaceId })
       .from(gitSources)
       .innerJoin(spaces, eq(spaces.id, gitSources.spaceId))
       .where(and(eq(gitSources.spaceId, spaceId), due()));
-    return stillDue ? syncSpace(spaceId) : ({ status: "not_due" } as const);
+    return stillDue ? syncSpace(spaceId, db) : ({ status: "not_due" } as const);
   });
   return result === "locked" ? { status: "locked" } : result;
 }

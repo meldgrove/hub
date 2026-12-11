@@ -231,7 +231,7 @@ tools), and the Hub follows within a minute of each push.
 **Which files.** The Markdown files (`.md`, `.markdown`) below the space's
 **directory** (the whole repository when it is empty); hidden files and
 folders (`.github/`) stay out. A folder's `README.md` or `index.md` is its
-folder's page, and the top one is the space's start page (`index`); a
+folder's page, and the top one is the space's start page (`home`); a
 folder without one gets a page with its name. Paths follow the file names
 (`Getting Started.md` becomes `getting-started`).
 

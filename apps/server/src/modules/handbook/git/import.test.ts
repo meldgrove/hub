@@ -61,7 +61,7 @@ describe("pagePathOf", () => {
     });
   });
 
-  it("takes index.md and README.md as their folder's page, the top one as `index`", () => {
+  it("takes index.md and README.md as their folder's page, the top one as `home`", () => {
     expect(pagePathOf("docs/onboarding/README.md", "docs", "handbook")).toMatchObject({
       path: "onboarding",
       folders: [],
@@ -73,11 +73,11 @@ describe("pagePathOf", () => {
       fallbackTitle: "B",
     });
     expect(pagePathOf("README.md", "", "it_handbook")).toMatchObject({
-      path: "index",
+      path: "home",
       fallbackTitle: "It handbook",
     });
     expect(pagePathOf("docs/index.md", "docs", "handbook")).toMatchObject({
-      path: "index",
+      path: "home",
       fallbackTitle: "Docs",
     });
   });
@@ -200,7 +200,7 @@ describe("rewriteLinks", () => {
   const pages = new Map([
     ["docs/vpn.md", "network/vpn"],
     ["docs/network/index.md", "network"],
-    ["docs/README.md", "index"],
+    ["docs/README.md", "home"],
   ]);
   const context = (file: string): LinkContext => ({
     file,
@@ -237,7 +237,7 @@ describe("rewriteLinks", () => {
     const result = rewriteLinks(body, context("docs/guide.md"));
     expect(result.body).toBe(
       [
-        "See [the VPN](/handbook/it/network/vpn#on-a-mac), [the network](/handbook/it/network), [start](/handbook/it/index) and [setup](https://github.com/example-org/it-docs/blob/main/docs/setup.md).",
+        "See [the VPN](/handbook/it/network/vpn#on-a-mac), [the network](/handbook/it/network), [start](/handbook/it/home) and [setup](https://github.com/example-org/it-docs/blob/main/docs/setup.md).",
         "",
         '![Diagram](https://github.com/example-org/it-docs/raw/main/docs/images/net%20work.png) and [a picture](https://github.com/example-org/it-docs/blob/main/docs/images/net%20work.png "Title").',
         "",
@@ -385,7 +385,7 @@ describe("planImport", () => {
 
   it("downloads only changed files, and pages whose links lead somewhere else now", () => {
     const first = run(repository);
-    expect(first.plan.pages.has("index")).toBe(true);
+    expect(first.plan.pages.has("home")).toBe(true);
     const livePaths = new Set(first.plan.pages.keys());
     const previous = first.plan.files;
 
@@ -398,7 +398,7 @@ describe("planImport", () => {
     expect(same.downloaded).toEqual([]);
     expect(same.plan.pages).toEqual(
       new Map([
-        ["index", { keep: true }],
+        ["home", { keep: true }],
         ["guides", { markdown: "---\ntitle: Guides\n---\n" }],
         ["guides/secret", { keep: true }],
         ["guides/vpn", { keep: true }],
@@ -421,7 +421,7 @@ describe("planImport", () => {
       "guides/new",
       "guides/vpn",
       "guides/wifi",
-      "index",
+      "home",
     ]);
     expect(markdownOf(second.plan, "guides/vpn")).toContain(
       "See [Wifi](/handbook/it/guides/wifi) and [Secret](https://github.com/example-org/it-docs/blob/main/guides/secret.md).",

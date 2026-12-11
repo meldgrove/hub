@@ -36,7 +36,7 @@ import type { GitFileState } from "../schema";
  * - Markdown files (`.md`, `.markdown`) below the directory are pages;
  *   hidden files and folders (starting with ".") are left out. A folder's
  *   `index.md` or `README.md` is the folder's page; the top one is the page
- *   `index`. Each segment of the path becomes a slug.
+ *   `home` (`index` would read as the space itself in links). Each segment of the path becomes a slug.
  * - A file is a page when its frontmatter matches an include rule (or there
  *   are none) and no exclude rule.
  * - Only the Handbook's built-in properties of the frontmatter stay, and
@@ -64,7 +64,7 @@ const SYMLINK_MODE = "120000";
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /** The top index.md or README.md becomes this page (the Handbook has no start page of its own). */
-export const TOP_PAGE = "index";
+export const TOP_PAGE = "home";
 
 /** The path of a file relative to the directory; null when it is not below it. */
 export function relativeTo(directory: string, path: string): string | null {
@@ -102,7 +102,7 @@ export type PagePath = {
 /**
  * The page path of a Markdown file: its path below the directory, each
  * segment as a slug, without the extension; index.md and README.md are their
- * folder's page, the top one is `index`. A problem when the path cannot be
+ * folder's page, the top one is `home`. A problem when the path cannot be
  * a page path (too deep, too long).
  */
 export function pagePathOf(
