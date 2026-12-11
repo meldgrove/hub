@@ -401,6 +401,64 @@ To bring existing documents in, give them to an AI app and let it create
 the pages in a change set (`get_space_schema`, then `create_page`); an
 editor reviews and merges it.
 
+## Moving pages in from Notion
+
+A page of Notion, with the pages below it, moves into a space as one
+change set: the space's owners and editors review it and merge it like any
+other ([Change sets](#change-sets)). Nothing changes in Notion.
+
+1. In Notion, open the page, **⋯ → Export**: format **Markdown & CSV**,
+   include **Everything**, **Include subpages** and **Create folders for
+   subpages** on. Notion sends a zip (large exports by email).
+2. An admin creates the space, if it does not exist yet
+   ([Setting up a space](#setting-up-a-space)); start with **Blank**, so
+   the space has only the imported pages.
+3. Someone with access to the server imports the zip as a person who may
+   suggest changes in the space, usually one of its owners. `--dry-run`
+   first lists the pages and what does not carry over, and changes nothing:
+
+   ```sh
+   docker compose exec -T web node apps/server/dist/cli.mjs handbook import-notion - \
+     --space finance --as owner@example.org --dry-run < notion-export.zip
+   ```
+
+   Without `--dry-run`, it prints the change set's address. It is by that
+   person "via Notion import" and waits for review. The space must not have
+   pages at the paths the import needs.
+
+4. An owner or editor reviews the change set, adds or corrects what is
+   missing, and merges it.
+
+What the import does:
+
+- **Pages and tree:** every page becomes a page, the pages below it pages
+  below it. The page you exported becomes `home`, and its subpages become
+  the space's top-level pages (the space stands for the page). Addresses
+  follow the titles; pages of one level are in alphabetical order.
+- **Text:** headings, lists, task lists, tables, code, quotes and links as
+  Notion writes them in Markdown; its callouts become callouts (`TIP` for
+  💡, `WARNING` for ⚠️, otherwise `NOTE`); line breaks in table cells
+  become spaces.
+- **Links** to pages and databases of the export lead to their pages in
+  the Hub, also links with a Notion address. Links to Notion pages outside
+  the export stay as they are.
+- **Images and attachments** the pages link to become uploads of the space
+  (at most `MAX_UPLOAD_MB` each).
+- **Databases** become a page with their rows as a table (every row, not
+  only those of Notion's view); each row's page is below it, its
+  properties as a table above its text.
+- **Not carried over:** comments, page icons and covers, colours,
+  Notion's permissions and history, and database properties as Handbook
+  properties (they stay text). The change set's description lists the
+  files left out, the links that stay Notion addresses, and the pages with
+  HTML, which the Handbook shows as text.
+
+Notion's export varies with the content: read the dry run and the change
+set before merging.
+
+The space's own access decides who reads the pages, not Notion's
+permissions: check them before the import.
+
 ## When the module is off
 
 The Handbook disappears for everyone: its API answers 404, search leaves
@@ -409,5 +467,5 @@ sets and uploads stay; turned on again, everything is back.
 
 ## Not yet
 
-Repositories on other git hosts; moving pages in from Notion, editing
-together at the same time, and notifications.
+Repositories on other git hosts; importing from Notion in the web app,
+editing together at the same time, and notifications.

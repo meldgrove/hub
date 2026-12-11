@@ -30,6 +30,7 @@ One Docker image runs every process: `APP_ROLE` = `all | web | worker | migrate`
 ```
 apps/server/src/
   main.ts          entry; APP_ROLE selects the processes
+  cli.ts           commands for operators (`node dist/cli.mjs <module> <command>`); modules offer them
   instrument.ts    starts Sentry before the app loads (node --import)
   config.ts        every environment variable (zod); read only via config()
   db/schema/       the core tables (auth.ts, app.ts, knowledge.ts, agents.ts); db/client.ts, db/migrate.ts
@@ -54,7 +55,8 @@ apps/server/src/
     projects/      projects and tasks: rules.ts (who, undo), commands.ts (every change, its event),
                    queries.ts, tools.ts (MCP tools), knowledge.ts
     handbook/      spaces and pages: pages/core.ts (every live change), changes/ (change sets, merge),
-                   spaces/ (access.ts: who reads, visibility.ts: drafts), routes/, tools.ts, knowledge.ts, files.ts
+                   spaces/ (access.ts: who reads, visibility.ts: drafts), routes/, tools.ts, knowledge.ts, files.ts,
+                   notion/ (a Notion export as a change set) and commands.ts
 apps/web/src/      web app; modules/<id>/index.ts declares each module's pages, sidebar entries and cards
                    (app/modules.ts: WebModule); modules/index.ts lists them; ui/ the components
 packages/shared/src/  contracts, roles, locale

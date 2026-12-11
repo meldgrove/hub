@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const APPS = [
-  { src: "apps/server/src", alias: null, composition: ["http/app.ts", "worker/index.ts"] },
+  { src: "apps/server/src", alias: null, composition: ["http/app.ts", "worker/index.ts", "cli.ts"] },
   { src: "apps/web/src", alias: "@/", composition: ["router.tsx"] },
 ];
 

@@ -1,5 +1,6 @@
-// Bundles the server into dist/main.mjs and the Sentry start-up into
-// dist/instrument.mjs (loaded first with node --import). npm dependencies
+// Bundles the server into dist/main.mjs, the Sentry start-up into
+// dist/instrument.mjs (loaded first with node --import) and the commands for
+// operators into dist/cli.mjs. npm dependencies
 // stay external (they are installed in the image), @sentry/node too: its
 // tracing hooks into packages such as pg as they load, which does not work
 // from inside a bundle. The workspace package (@hub/shared) is bundled.
@@ -16,10 +17,11 @@ await build({
   entryPoints: {
     main: path.join(root, "src/main.ts"),
     instrument: path.join(root, "src/instrument.ts"),
+    cli: path.join(root, "src/cli.ts"),
   },
   outdir: path.join(root, "dist"),
   outExtension: { ".js": ".mjs" },
-  // One copy of shared code (Sentry) for both entry points.
+  // One copy of shared code for every entry point.
   splitting: true,
   chunkNames: "chunks/[name]-[hash]",
   bundle: true,

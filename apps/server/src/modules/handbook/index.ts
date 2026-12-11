@@ -1,4 +1,5 @@
 import type { ServerModule } from "../../core/modules";
+import { handbookCommands } from "./commands";
 import { gitHooks } from "./git/hooks";
 import { syncGitSpaces } from "./git/sync";
 import { pruneHandbook } from "./jobs";
@@ -9,8 +10,9 @@ import { handbookTools } from "./tools";
 /**
  * The Handbook (`docs/handbook.md`): spaces of Markdown pages with their
  * history, change sets for suggestions and AI apps, edit locks and
- * uploads, and read-only spaces from GitHub repositories (`git/`). Offers
- * nothing to other modules.
+ * uploads, read-only spaces from GitHub repositories (`git/`), and
+ * commands for operators, e.g. moving pages in from Notion (`notion/`).
+ * Offers nothing to other modules.
  */
 export const handbookModule: ServerModule = {
   id: "handbook",
@@ -18,6 +20,7 @@ export const handbookModule: ServerModule = {
   hooks: gitHooks(),
   knowledge: handbookKnowledge,
   mcp: handbookTools,
+  commands: handbookCommands,
   jobs: [
     {
       task: "handbook-prune",

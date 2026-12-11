@@ -335,7 +335,7 @@ function targetUrl(target: Target, image: boolean, context: LinkContext): { url:
  * `<url>`). Null when it is written differently from its URL (escapes,
  * entities): such a link stays as it is.
  */
-function destinationRange(source: string, node: Link | Image | Definition): [number, number] | null {
+export function destinationRange(source: string, node: Link | Image | Definition): [number, number] | null {
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
   if (start === undefined || end === undefined || !node.url) return null;
