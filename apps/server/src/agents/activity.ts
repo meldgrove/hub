@@ -3,7 +3,7 @@ import type { ActivityList, ActivityListQuery } from "@hub/shared/api/agents";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { agentActivity } from "../db/schema";
-import { logger } from "../logger";
+import { isFailedQuery, logger } from "../logger";
 import type { AgentPrincipal, ServicePrincipal } from "./principal";
 
 /*
@@ -22,15 +22,35 @@ export type ActivityInput = {
   ms: number;
 };
 
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
+
 /** The longest an answer to an AI app or bot waits for its log entry. */
 export const RECORD_WAIT_MS = 1000;
+/** The longest one log write may wait for a lock or run; then the database cancels it. */
+const WRITE_TIMEOUT_MS = 2000;
 
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
+let pending = 0;
+/** Log writes not finished yet (for tests). */
+export const pendingActivityWrites = () => pending;
+/** The log never holds more than half of the database connections. */
+const maxPending = () => Math.max(1, Math.floor(config().DATABASE_POOL_SIZE / 2));
+
+/** Writes one entry; the database cancels it after WRITE_TIMEOUT_MS so it never holds a connection long. */
+async function insertEntry(db: DbOrTx, values: typeof agentActivity.$inferInsert) {
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select set_config('lock_timeout', ${String(WRITE_TIMEOUT_MS)}, true), set_config('statement_timeout', ${String(WRITE_TIMEOUT_MS)}, true)`,
+    );
+    await tx.insert(agentActivity).values(values);
+  });
+}
 
 /**
  * Records a request of an AI app or bot. A failure is logged (without the
- * query) and never fails the request, and the request waits at most
- * `waitMs` for the entry: a slow database lets the write finish later.
+ * query) and never fails the request. The request waits at most `waitMs`
+ * for the entry; the write itself is cancelled after WRITE_TIMEOUT_MS, and
+ * while half of the connections are busy with log writes, new entries
+ * are dropped (with a warning) instead of queuing.
  */
 export async function recordActivity(
   db: DbOrTx,
@@ -39,29 +59,39 @@ export async function recordActivity(
   waitMs = RECORD_WAIT_MS,
 ) {
   if (config().ACTIVITY_LOG_DAYS === 0) return;
+  if (pending >= maxPending()) {
+    logger.warn({ pending }, "AI activity not recorded: earlier entries are still being written");
+    return;
+  }
   const app = who.kind === "agent";
-  const write = db
-    .insert(agentActivity)
-    .values({
-      userId: app ? who.user.id : null,
-      credentialId: who.credentialId,
-      actor: app ? who.user.name || who.user.email : who.name,
-      channel: app ? "app" : "bot",
-      client: app ? who.clientName : null,
-      action: entry.action,
-      query: entry.query?.slice(0, 500) ?? null,
-      results: entry.results,
-      ms: Math.max(0, Math.round(entry.ms)),
-    })
+  pending += 1;
+  const write = insertEntry(db, {
+    userId: app ? who.user.id : null,
+    credentialId: who.credentialId,
+    actor: app ? who.user.name || who.user.email : who.name,
+    channel: app ? "app" : "bot",
+    client: app ? who.clientName : null,
+    action: entry.action,
+    query: entry.query?.slice(0, 500) ?? null,
+    results: entry.results,
+    ms: Math.max(0, Math.round(entry.ms)),
+  })
     .then(
       () => true,
       (error: unknown) => {
-        // Database errors can quote the values, so only the code.
-        const code = error instanceof Error && "code" in error ? String(error.code) : undefined;
+        // Database errors can quote the values, so only the code (Drizzle wraps it in `cause`).
+        const cause: unknown = isFailedQuery(error) ? error.cause : error;
+        const code =
+          cause instanceof Error && "code" in cause && typeof cause.code === "string"
+            ? cause.code
+            : undefined;
         logger.warn({ code }, "could not record AI activity");
         return true;
       },
-    );
+    )
+    .finally(() => {
+      pending -= 1;
+    });
   let timer: NodeJS.Timeout | undefined;
   const waited = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), waitMs);

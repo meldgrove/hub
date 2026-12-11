@@ -252,7 +252,9 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   request failed) and the time taken, never the results; Administration →
   AI activity lists it. `ACTIVITY_LOG_DAYS` (90; 0 records nothing). A
   failed record is logged without the query and never fails the request;
-  the request waits at most `RECORD_WAIT_MS` (1 s) for it.
+  the request waits at most `RECORD_WAIT_MS` (1 s) for it, the write has a
+  2 s lock and statement timeout, and at most half of `DATABASE_POOL_SIZE`
+  log writes run at once (more are dropped with a warning).
 - **Cleanup**: the worker removes expired sign-ins and tokens of AI apps,
   apps nobody connected within three days, and activity older than
   `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until an admin

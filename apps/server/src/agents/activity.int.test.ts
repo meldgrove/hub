@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { resetConfigForTests } from "../config";
-import { getDb } from "../db/client";
+import { getDb, getPool } from "../db/client";
 import { agentActivity, oauthClients, oauthGrants } from "../db/schema";
 import { indexKnowledge } from "../knowledge/indexer";
 import * as search from "../knowledge/search";
 import type { KnowledgeSource } from "../knowledge/source";
 import { createUser, request, resetDatabase } from "../test/helpers";
-import { pruneActivity } from "./activity";
+import { pendingActivityWrites, pruneActivity } from "./activity";
 import { issueCredential } from "./credentials";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
@@ -197,6 +197,36 @@ describe("the activity log", () => {
     ]);
     const list = await request("GET", "/api/v1/agents/activity", { userId: admin.id });
     expect(list.body.items.map((item: { results: number | null }) => item.results)).toEqual([null, null]);
+  });
+
+  it("keeps answering while the log table is locked, with more requests than connections", async () => {
+    const crew = await crewToken();
+    const locker = await getPool().connect();
+    try {
+      await locker.query("begin");
+      await locker.query("lock table agent_activity in access exclusive mode");
+      const started = performance.now();
+      // 12 requests, 10 connections, one of them holding the lock.
+      const answers = await Promise.all(
+        Array.from({ length: 12 }, (_, index) =>
+          request("POST", "/api/v1/knowledge/search", {
+            token: crew,
+            headers: { origin: "https://crew.example.org" },
+            body: { query: `question ${index}` },
+          }),
+        ),
+      );
+      expect(answers.map((answer) => answer.status)).toEqual(Array(12).fill(200));
+      expect(performance.now() - started).toBeLessThan(10_000);
+      // The database cancels the waiting writes: their connections come back.
+      await vi.waitFor(() => expect(pendingActivityWrites()).toBe(0), { timeout: 5000 });
+    } finally {
+      await locker.query("rollback");
+      locker.release();
+    }
+    expect(await rows()).toEqual([]);
+    await botSearch(crew, "after the lock");
+    expect((await rows()).map((row) => row.query)).toEqual(["after the lock"]);
   });
 
   it("keeps entries ACTIVITY_LOG_DAYS days, and records nothing with 0", async () => {
