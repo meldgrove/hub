@@ -305,8 +305,10 @@ Library stays a separate app.
   pages, email) is heavy and risky for the rest, the condition under which
   a module moves out, and the Library is not in use yet. It is tried as it
   is first. When teams use it, its webhook (published notes for everyone or
-  for a team, with the team's group ID) feeds the shared index through a
-  hook, with the same access per document.
+  for a team) feeds the shared index through a hook, with the same access
+  per document. A team's note carries the team's group ID only when the
+  Library takes its teams from the identity provider; a team's note without
+  one stays out of the index.
 
 **Alternatives.** Live co-editing like Notion: a sync server and a much
 larger editor, and harder to keep Markdown history and AI change sets. Access
