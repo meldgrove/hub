@@ -9,6 +9,7 @@ import { newDecisions, settleBriefs } from "./write";
 import { saveConnection } from "../connections/store";
 import { enableModule } from "../../core/modules";
 import { getSetting } from "../../core/settings";
+import { dateIn } from "../../core/time";
 import { getDb } from "../../db/client";
 import { auditLog, teams, users, userTeams } from "../../db/schema";
 import { briefs } from "./schema";
@@ -316,6 +317,71 @@ describe("the morning brief", () => {
     const { body } = await request("GET", "/api/v1/brief", { userId: user.id });
     expect(body.brief).toMatchObject({ summary: "", points: [], unread: ["google"] });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("what waits for the person in the brief", () => {
+  it("reads the agenda: steps in the Hub and tasks due today, with links from the data", async () => {
+    await setUpModel();
+    const user = await connectedMember();
+    const draft = await request("POST", "/api/v1/logbook/proposals", {
+      userId: user.id,
+      body: {
+        title: "Four-day week",
+        question: "Should we try a four-day week?",
+        body: "Focus time is scarce.",
+        proposalText: "We try it for three months.",
+        impact: "large",
+        reversibility: "two_way",
+        deciderId: user.id,
+        feedbackGiverIds: [],
+        objectionPeriodDays: 1,
+      },
+    });
+    expect(draft.status, JSON.stringify(draft.body)).toBe(201);
+    const today = dateIn(new Date(), "Europe/Berlin");
+    day.tasks = {
+      state: "ok",
+      sources: 1,
+      items: [
+        {
+          id: "n1",
+          title: "Send the report",
+          url: "https://notion.example.org/n1",
+          status: null,
+          due: today,
+          source: "Team tasks",
+        },
+        // Not due: on My tasks, not in the brief.
+        {
+          id: "n2",
+          title: "Plan January",
+          url: "https://notion.example.org/n2",
+          status: null,
+          due: null,
+          source: "Team tasks",
+        },
+      ],
+    } satisfies TaskList;
+    const calls = fakeModel(
+      JSON.stringify({
+        summary: "Finish your draft.",
+        points: [
+          { text: "Send the report today.", ref: "t1" },
+          { text: "Submit the four-day week draft.", ref: "t2" },
+        ],
+      }),
+    );
+    await request("POST", "/api/v1/brief", { userId: user.id });
+    await settleBriefs();
+
+    const { body } = await request("GET", "/api/v1/brief", { userId: user.id });
+    expect(body.brief.points).toMatchObject([
+      { text: "Send the report today.", kind: "task", url: "https://notion.example.org/n1" },
+      { text: "Submit the four-day week draft.", kind: "task", url: "/logbook/LB-1" },
+    ]);
+    expect(calls[0]!.prompt).toContain('"what":"Logbook: finish and submit your draft proposal"');
+    expect(calls[0]!.prompt).not.toContain("Plan January");
   });
 });
 

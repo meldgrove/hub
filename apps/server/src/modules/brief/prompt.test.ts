@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Email, Meeting, Task } from "@hub/shared/api/overview";
+import type { AgendaItem } from "@hub/shared/api/agenda";
+import type { Email, Meeting } from "@hub/shared/api/overview";
 import { briefData, briefFromReply, briefRequest, type BriefSources } from "./prompt";
 
 const meeting = (overrides: Partial<Meeting> = {}): Meeting => ({
@@ -27,13 +28,19 @@ const email = (overrides: Partial<Email> = {}): Email => ({
   ...overrides,
 });
 
-const task = (overrides: Partial<Task> = {}): Task => ({
+const item = (overrides: Partial<AgendaItem> = {}): AgendaItem => ({
   id: "task-1",
+  source: "notion",
+  kind: "task",
+  action: null,
+  count: null,
   title: "Send the report",
-  url: "https://notion.example.org/task-1",
-  status: "In progress",
+  ref: null,
+  context: "Team tasks",
   due: "2026-12-09",
-  source: "Team tasks",
+  at: null,
+  url: "https://notion.example.org/task-1",
+  note: null,
   ...overrides,
 });
 
@@ -42,7 +49,30 @@ const context = { locale: "de" as const, timeZone: "Europe/Berlin", now: new Dat
 const sources = (overrides: Partial<BriefSources> = {}): BriefSources => ({
   meetings: [meeting()],
   emails: [email()],
-  tasks: [task(), task({ id: "task-2", title: "Plan January", due: null, status: null })],
+  agenda: [
+    item(),
+    item({
+      id: "entry-1:feedback",
+      source: "logbook",
+      kind: "step",
+      action: "feedback",
+      title: "Travel cost rule",
+      ref: "LB-4",
+      context: null,
+      due: "2026-12-10",
+      url: "/logbook/LB-4",
+    }),
+    item({
+      id: "change-1",
+      source: "handbook",
+      kind: "review",
+      title: "Onboarding",
+      ref: "#3",
+      context: "People",
+      due: null,
+      url: "/handbook/changes/3",
+    }),
+  ],
   decisions: [],
   ...overrides,
 });
@@ -63,14 +93,37 @@ describe("the brief's data", () => {
         preview: "Could you look at section 3 before Friday?",
       },
     ]);
-    expect(data.tasks).toEqual([
-      { id: "t1", title: "Send the report", status: "In progress", due: "2026-12-09", overdue: true },
-      { id: "t2", title: "Plan January", status: null, due: null, overdue: false },
+    expect(data.waiting).toEqual([
+      {
+        id: "t1",
+        what: "Notion: task",
+        title: "Send the report",
+        where: "Team tasks",
+        due: "2026-12-09",
+        overdue: true,
+      },
+      {
+        id: "t2",
+        what: "Logbook: give feedback on a proposal",
+        title: "Travel cost rule",
+        where: null,
+        due: "2026-12-10",
+        overdue: false,
+      },
+      {
+        id: "t3",
+        what: "Handbook: review a change set",
+        title: "Onboarding",
+        where: "People",
+        due: null,
+        overdue: false,
+      },
     ]);
     // No links, locations or join URLs reach the model.
     expect(JSON.stringify(data)).not.toMatch(/example\.org\/|Room 1/);
     expect(refs.get("e1")).toEqual({ kind: "email", url: "https://mail.example.org/1" });
-    expect(refs.get("t2")).toEqual({ kind: "task", url: "https://notion.example.org/task-1" });
+    expect(refs.get("t1")).toEqual({ kind: "task", url: "https://notion.example.org/task-1" });
+    expect(refs.get("t2")).toEqual({ kind: "task", url: "/logbook/LB-4" });
   });
 
   it("gives decisions their impact and team, and links them to the Hub's own page", () => {
@@ -78,7 +131,7 @@ describe("the brief's data", () => {
       sources({
         meetings: [],
         emails: [],
-        tasks: [],
+        agenda: [],
         decisions: [
           {
             id: "entry-1",
@@ -106,7 +159,7 @@ describe("the brief's data", () => {
   });
 
   it("is empty without items", () => {
-    expect(briefData(sources({ meetings: [], emails: [], tasks: [] }), context).empty).toBe(true);
+    expect(briefData(sources({ meetings: [], emails: [], agenda: [] }), context).empty).toBe(true);
   });
 
   it("asks in the person's language and keeps the data inside its tags", () => {

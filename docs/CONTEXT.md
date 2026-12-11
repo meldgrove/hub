@@ -42,8 +42,9 @@ its caller itself (a signature), since there is no session. _Avoid_:
 callback (that is a sign-in's return), integration.
 
 **Overview card**: what a module adds to the overview: next to the
-greeting (`header`), across the width (`top`) or in the two columns
-(`grid`). **Settings card**: what a module adds to My settings.
+greeting (`header`), first under Today (`top`, the brief) or after it
+(`today`, the meetings). **Settings card**: what a module adds to My
+settings.
 
 ### Search
 
@@ -153,16 +154,26 @@ never edits roles.
 account, which the Hub reads only for that person. The Connections module
 holds them.
 
-**Day**: the person's meetings, important emails and open tasks today,
-read from their connections when they look; nothing of it is stored.
+**Day**: the person's meetings, important emails and Notion tasks, read
+from their connections when they look; nothing of it is stored.
+
+**Agenda**: what waits for a person across the Hub, each with its day:
+steps of the Logbook's consent process, Handbook change sets to review,
+tasks with a due date (Projects, Notion) and important emails. Each module
+offers its part, an **agenda source** (`agenda` in its `ServerModule` and
+`WebModule`). _Avoid_: to-dos, inbox, notifications.
+
+**Needs you today**: the overview's list of the agenda for today: what is
+overdue or due today, and what waits without a date. A person's other open
+tasks are on My tasks.
 
 **Important email**: an unread email of the last day that matters to the
 person: picked by the AI model, with a reason, for people who use the
 morning brief; otherwise marked important by Gmail.
 
 **Morning brief**: a short summary of the day by the installation's AI
-model, at each person's time, with new decisions from the Logbook while it
-is active.
+model, at each person's time, from the day, what needs the person today
+(the agenda) and new decisions from the Logbook while it is active.
 
 **AI model**: the one model an installation sets up for every module that
 writes with AI.

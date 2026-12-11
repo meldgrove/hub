@@ -1,3 +1,4 @@
+import { ListTodo } from "lucide-react";
 import type { WebModule } from "@/app/modules";
 import { MyProjectTasks } from "./my-tasks";
 import { routes } from "./routes";
@@ -13,4 +14,5 @@ export const projectsModule: WebModule = {
   routes,
   nav: [{ to: "/projects", label: { en: "Projects", de: "Projekte" }, order: 15, shortcut: "j" }],
   tasks: [{ id: "projects", Component: MyProjectTasks }],
+  agenda: [{ source: "projects", name: { en: "Projects", de: "Projekte" }, icon: ListTodo }],
 };

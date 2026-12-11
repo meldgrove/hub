@@ -1,6 +1,8 @@
 import { createContext, useContext, type ComponentType } from "react";
 import type { AnyRoute } from "@tanstack/react-router";
+import type { AgendaItem, AgendaSourceId } from "@hub/shared/api/agenda";
 import type { ModuleId } from "@hub/shared/api/modules";
+import type { SourceState } from "@hub/shared/api/overview";
 import type { Role } from "@hub/shared/roles";
 import type { Locale } from "@/i18n";
 import { useMe } from "@/hooks/use-me";
@@ -20,10 +22,27 @@ export type ModuleLink = {
 };
 
 /**
- * A card on the overview: `header` next to the greeting, `top` across the
- * whole width, `grid` in the two columns below.
+ * A card on the overview: `header` next to the greeting, `top` first under
+ * Today (the brief), `today` after it (the meetings). "Needs you today"
+ * follows, from the agenda parts.
  */
-export type OverviewPart = { id: string; place: "header" | "top" | "grid"; Component: ComponentType };
+export type OverviewPart = { id: string; place: "header" | "top" | "today"; Component: ComponentType };
+
+/**
+ * How the overview shows a source of the agenda the module offers (its
+ * server part): the source's name and icon on each item, the item's first
+ * line (default: its title), and what to show when the source cannot be
+ * read (default: nothing), e.g. a Connect button.
+ */
+export type AgendaPart = {
+  source: AgendaSourceId;
+  name: Labels;
+  icon: ComponentType<{ className?: string }>;
+  Title?: ComponentType<{ item: AgendaItem }>;
+  State?: ComponentType<{ state: Exclude<SourceState, "ok"> }>;
+  /** How long a read stays fresh, for sources outside the Hub (default 0: read on every visit). */
+  staleTime?: number;
+};
 
 /** A card on My settings, below the person's own settings. */
 export type SettingsPart = { id: string; Component: ComponentType };
@@ -46,6 +65,8 @@ type Parts = {
   settings?: SettingsPart[];
   /** Sections on My tasks, e.g. the Logbook's proposals waiting for the person. */
   tasks?: TasksPart[];
+  /** Sources of the agenda (the overview's "Needs you today"). */
+  agenda?: AgendaPart[];
 };
 
 /**
