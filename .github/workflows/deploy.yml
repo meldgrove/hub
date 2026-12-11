@@ -58,7 +58,8 @@ jobs:
         run: echo "image=$IMAGE:sha-$SHA" >> "$GITHUB_OUTPUT"
       # Only main's newest commit, and only after CI passed for it: a rerun of an older
       # CI run must not take :main and the server back, and "Run workflow" must not
-      # deploy a commit whose checks are still running or failed.
+      # deploy a commit whose checks are still running or failed. A run that CI started
+      # knows from its event that CI passed: GitHub's list of runs can lag behind it.
       - name: Check that the commit is main's newest and passed CI
         id: check
         env:
@@ -70,10 +71,12 @@ jobs:
             echo "newest=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" --jq .total_count)
-          if [ "$passed" -eq 0 ]; then
-            echo "::error::CI has not passed for $SHA (yet); the deploy starts by itself once it does."
-            exit 1
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" --jq .total_count)
+            if [ "$passed" -eq 0 ]; then
+              echo "::error::CI has not passed for $SHA (yet); the deploy starts by itself once it does."
+              exit 1
+            fi
           fi
           echo "newest=true" >> "$GITHUB_OUTPUT"
       - if: steps.check.outputs.newest == 'true'
