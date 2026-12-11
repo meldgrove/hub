@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  ActivityList,
   ConnectedAppList,
   OauthDecisionResult,
   OauthRequest,
@@ -70,5 +71,14 @@ export function useRevokeServiceToken() {
   return useMutation({
     mutationFn: (id: string) => api.delete(`/agents/service-tokens/${id}`),
     onSettled: () => void client.invalidateQueries({ queryKey: tokensQuery.queryKey }),
+  });
+}
+
+/** What AI apps and bots asked (admins); `q` finds words in the person, bot, app or query. */
+export function useActivity(q: string, limit: number, offset: number) {
+  return useQuery({
+    queryKey: ["agent-activity", q, limit, offset],
+    queryFn: ({ signal }) => api.get<ActivityList>("/agents/activity", { limit, offset, q }, signal),
+    placeholderData: keepPreviousData,
   });
 }

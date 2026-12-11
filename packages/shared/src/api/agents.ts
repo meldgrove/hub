@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nullableText, pageQuerySchema } from "./common";
 
 /*
  * AI apps (Claude, Le Chat, ChatGPT) that people connect to the Hub over
@@ -16,6 +17,8 @@ export const oauthRequestSchema = z.object({
   redirectHost: z.string(),
   registration: z.enum(["dynamic", "metadata_document"]),
   expiresAt: z.string(),
+  /** Whether admins see what the app asks (the activity log is on). */
+  activityLogged: z.boolean(),
 });
 export type OauthRequest = z.infer<typeof oauthRequestSchema>;
 
@@ -117,3 +120,40 @@ export type KnowledgeResult = z.infer<typeof knowledgeResultSchema>;
 
 export const knowledgeResponseSchema = z.object({ results: z.array(knowledgeResultSchema) });
 export type KnowledgeResponse = z.infer<typeof knowledgeResponseSchema>;
+
+/*
+ * The activity log: what AI apps and bots asked (Administration → AI
+ * activity). Never what the results said.
+ */
+
+export const activityEntrySchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  /** The person an app acted for, or the bot's name. */
+  actor: z.string(),
+  /** app: a person's AI app (MCP); bot: a service token (knowledge API). */
+  channel: z.enum(["app", "bot"]),
+  /** The app's name, e.g. "Claude"; null for bots. */
+  client: z.string().nullable(),
+  /** search, fetch or find_people. */
+  action: z.string(),
+  /** The search words, the document ID or the name looked up. */
+  query: z.string().nullable(),
+  results: z.number().int(),
+  ms: z.number().int(),
+});
+export type ActivityEntry = z.infer<typeof activityEntrySchema>;
+
+export const activityListQuerySchema = pageQuerySchema.extend({
+  /** Words in the person, bot, app or query. */
+  q: nullableText(100).optional(),
+});
+export type ActivityListQuery = z.infer<typeof activityListQuerySchema>;
+
+export const activityListSchema = z.object({
+  items: z.array(activityEntrySchema),
+  total: z.number().int(),
+  /** Days the log keeps entries; 0: it records nothing. */
+  days: z.number().int(),
+});
+export type ActivityList = z.infer<typeof activityListSchema>;

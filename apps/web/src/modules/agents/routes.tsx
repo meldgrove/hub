@@ -4,6 +4,7 @@ import { meQuery } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
 import { appRoute, requireRole } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
+import { ActivityPage } from "./activity-page";
 import { ConsentPage } from "./consent-page";
 import { ServiceTokensPage } from "./service-tokens-page";
 
@@ -34,4 +35,12 @@ export const serviceTokensRoute = createRoute({
   path: "/admin/service-tokens",
   beforeLoad: requireRole("admin"),
   component: ServiceTokensPage,
+});
+
+/** Administration → AI activity. */
+export const activityRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/admin/ai-activity",
+  beforeLoad: requireRole("admin"),
+  component: ActivityPage,
 });

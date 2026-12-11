@@ -184,8 +184,8 @@ repository has the Sentry secret ([Contributing](../CONTRIBUTING.md)).
   that share of requests and page loads.
 - **Logs:** warnings and errors of the server.
 - **Cron monitors:** the directory sync (`hub-directory-sync`), the index
-  for search (`hub-knowledge-index`) and the cleanup of AI apps' tokens
-  (`hub-agents-prune`) check in, so Sentry raises an alert when one stops
+  for search (`hub-knowledge-index`) and the cleanup of AI apps' tokens and
+  the activity log (`hub-agents-prune`) check in, so Sentry raises an alert when one stops
   running or keeps failing.
 
 Reports never contain names, email addresses, request data or variables;

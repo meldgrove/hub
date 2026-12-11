@@ -14,6 +14,7 @@ const request: OauthRequest = {
   redirectHost: "claude.ai",
   registration: "metadata_document",
   expiresAt: "2026-12-11T10:10:00.000Z",
+  activityLogged: true,
 };
 
 /** The value next to a label in the facts list ("Identified by", "Returns to"). */
@@ -61,6 +62,9 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/claude.ai published this app's details/)).toBeInTheDocument();
     expect(screen.queryByText("Not verified")).not.toBeInTheDocument();
     expect(screen.getByText(/not change anything/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Admins can see what the app searches for and opens in the Hub."),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));
 
     await vi.waitFor(() => expect(onRedirect).toHaveBeenCalledWith(redirectUrl));
@@ -74,7 +78,13 @@ describe("ConsentPage", () => {
     const fetch = routeFetch({
       "GET /api/v1/auth-config": authConfig,
       [`GET /api/v1/agents/requests/${REQUEST_ID}`]: {
-        body: { ...request, clientHost: null, redirectHost: "claude.example.org", registration: "dynamic" },
+        body: {
+          ...request,
+          clientHost: null,
+          redirectHost: "claude.example.org",
+          registration: "dynamic",
+          activityLogged: false,
+        },
       },
       [`POST /api/v1/agents/requests/${REQUEST_ID}`]: { body: { redirectUrl } },
     });
@@ -84,6 +94,8 @@ describe("ConsentPage", () => {
     expect(await screen.findByText("Not verified")).toBeInTheDocument();
     expect(fact("Returns to")).toHaveTextContent("claude.example.org");
     expect(screen.getByText(/its name is its own claim/)).toBeInTheDocument();
+    // Without the activity log, nothing to tell.
+    expect(screen.queryByText(/Admins can see/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     await vi.waitFor(() => expect(onRedirect).toHaveBeenCalledWith(redirectUrl));

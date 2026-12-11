@@ -57,6 +57,13 @@
       "when": 1796965435892,
       "tag": "0007_service_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796966266290,
+      "tag": "0008_agent_activity",
+      "breakpoints": true
     }
   ]
 }

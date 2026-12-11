@@ -153,6 +153,7 @@ export async function describeRequest(db: Db, principal: UserPrincipal, id: stri
       redirectHost: redirectTarget(request.redirectUri),
       registration: document ? "metadata_document" : "dynamic",
       expiresAt: request.expiresAt.toISOString(),
+      activityLogged: config().ACTIVITY_LOG_DAYS > 0,
     };
   });
 }
