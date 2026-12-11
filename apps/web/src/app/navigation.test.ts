@@ -4,7 +4,7 @@ import { breadcrumbsFor, navigationFor } from "./navigation";
 
 const items = [
   { label: "Overview", href: "/" },
-  { label: "People", href: "/people" },
+  { label: "Handbook", href: "/handbook" },
   { label: "Access", href: "/admin/access" },
 ];
 
@@ -15,22 +15,22 @@ describe("breadcrumbsFor", () => {
   });
 
   it("leads back from a page below a sidebar page", () => {
-    expect(breadcrumbsFor("/people/123", items)).toEqual([{ label: "People", href: "/people" }]);
+    expect(breadcrumbsFor("/handbook/123", items)).toEqual([{ label: "Handbook", href: "/handbook" }]);
   });
 
   it("adds the steps a page names below its sidebar page", () => {
-    const below = [{ label: "IT", href: "/people/it" }, { label: "Laptop" }];
-    expect(breadcrumbsFor("/people/it/laptop", items, below)).toEqual([
-      { label: "People", href: "/people" },
+    const below = [{ label: "IT", href: "/handbook/it" }, { label: "Laptop" }];
+    expect(breadcrumbsFor("/handbook/it/laptop", items, below)).toEqual([
+      { label: "Handbook", href: "/handbook" },
       ...below,
     ]);
-    expect(breadcrumbsFor("/people", items, below)).toEqual([{ label: "People" }]);
+    expect(breadcrumbsFor("/handbook", items, below)).toEqual([{ label: "Handbook" }]);
     expect(breadcrumbsFor("/elsewhere", items, below)).toEqual([]);
   });
 
   it("has nothing for pages outside the sidebar", () => {
     expect(breadcrumbsFor("/settings", items)).toEqual([]);
-    expect(breadcrumbsFor("/people-old", items)).toEqual([]);
+    expect(breadcrumbsFor("/handbook-old", items)).toEqual([]);
   });
 });
 
@@ -40,7 +40,7 @@ describe("navigationFor", () => {
 
   it("orders the entries of every module, and shows Administration to admins only", () => {
     expect(labels(navigationFor(MODULES, "admin", "en"))).toEqual([
-      ["Hub", ["Overview", "My tasks", "Projects", "Logbook", "Handbook", "People"]],
+      ["Hub", ["Overview", "My tasks", "Projects", "Logbook", "Handbook"]],
       [
         "Administration",
         [
@@ -56,7 +56,7 @@ describe("navigationFor", () => {
       ],
     ]);
     expect(labels(navigationFor(MODULES, "member", "de"))).toEqual([
-      ["Hub", ["Übersicht", "Meine Aufgaben", "Projekte", "Logbuch", "Handbuch", "Personen"]],
+      ["Hub", ["Übersicht", "Meine Aufgaben", "Projekte", "Logbuch", "Handbuch"]],
     ]);
   });
 
@@ -65,7 +65,7 @@ describe("navigationFor", () => {
       (module) => module.id !== "logbook" && module.id !== "projects" && module.id !== "handbook",
     );
     expect(labels(navigationFor(active, "admin", "en"))).toEqual([
-      ["Hub", ["Overview", "My tasks", "People"]],
+      ["Hub", ["Overview", "My tasks"]],
       ["Administration", ["Access", "AI model", "Modules", "Service tokens", "AI activity", "Audit log"]],
     ]);
   });
@@ -74,6 +74,6 @@ describe("navigationFor", () => {
     const shortcuts = navigationFor(MODULES, "admin", "en").flatMap((group) =>
       group.items.flatMap((item) => item.shortcut ?? []),
     );
-    expect(shortcuts).toEqual(["o", "t", "j", "l", "h", "p"]);
+    expect(shortcuts).toEqual(["o", "t", "j", "l", "h"]);
   });
 });

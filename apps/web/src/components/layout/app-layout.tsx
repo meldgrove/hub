@@ -73,7 +73,7 @@ export function AppLayout() {
 
   // Search finds documents of the index (Logbook entries, Handbook pages,
   // projects and tasks; by words and by meaning), then people by name, email
-  // or team.
+  // or team; a person opens an email to them.
   const find = async (query: string, signal: AbortSignal): Promise<SearchResult[]> => {
     const [documents, people] = await Promise.all([
       api
@@ -94,9 +94,8 @@ export function AppLayout() {
         kind: modules.find((module) => module.id === hit.source)?.name?.[locale] ?? hit.source,
       })),
       ...people.slice(0, documents.length > 0 ? 4 : 8).map((person) => ({
-        href: `/people?${new URLSearchParams({ q: person.email })}`,
+        href: `mailto:${person.email}`,
         title: person.name || person.email,
-        reference: person.email,
         kind: person.teams.map((team) => team.name).join(", ") || t("people"),
       })),
     ];
@@ -114,12 +113,12 @@ export function AppLayout() {
       nav={nav}
       pathname={pathname}
       link={AppLink}
-      navigate={(href) =>
-        // A document from outside the Hub (search) opens its original.
-        isExternalPath(href)
-          ? void window.open(href, "_blank", "noopener,noreferrer")
-          : void router.navigate({ to: href })
-      }
+      navigate={(href) => {
+        // A document from outside the Hub (search) opens its original; a person, an email to them.
+        if (isExternalPath(href)) window.open(href, "_blank", "noopener,noreferrer");
+        else if (href.startsWith("mailto:")) window.location.assign(href);
+        else void router.navigate({ to: href });
+      }}
       user={{ name: me.name || me.email, email: me.email, detail: roleLabel(me.role), image: me.image }}
       theme={theme}
       onThemeChange={setTheme}

@@ -11,8 +11,7 @@ export const messages = defineMessages({
     start: "What are you looking for?",
     startHint: "Search by words, a reference like LB-12, or a question.",
     empty: "Nothing matches “{q}”",
-    emptyHint: "Try other words, or search people by name.",
-    people: "Search people for “{q}”",
+    emptyHint: "Try other words.",
   },
   de: {
     title: "Suche",
@@ -25,7 +24,6 @@ export const messages = defineMessages({
     start: "Wonach suchst du?",
     startHint: "Suche nach Wörtern, einer Referenz wie LB-12 oder einer Frage.",
     empty: "Nichts passt zu „{q}“",
-    emptyHint: "Versuch andere Wörter oder suche Personen nach Namen.",
-    people: "Personen suchen: „{q}“",
+    emptyHint: "Versuch andere Wörter.",
   },
 });
