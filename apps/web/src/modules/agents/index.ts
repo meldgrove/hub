@@ -10,7 +10,7 @@ import { activityRoute, consentRoute, serviceTokensRoute } from "./routes";
 export const agentsModule: WebModule = {
   id: "agents",
   core: true,
-  routes: [serviceTokensRoute, activityRoute],
+  adminRoutes: [serviceTokensRoute, activityRoute],
   rootRoutes: [consentRoute],
   admin: [
     { to: "/admin/service-tokens", label: { en: "Service tokens", de: "Service-Tokens" }, order: 35 },

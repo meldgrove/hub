@@ -17,6 +17,12 @@ neither cannot sign in.
 Addresses in `ADMIN_EMAILS` are always admins, whatever their groups: use it
 for the first sign-in and as the way back in.
 
+Admins open the **Administration** with the shield at the right of the
+header. It has its own sidebar (Access, AI model, Modules, the modules'
+settings, AI activity, the audit log); the cross at the right of its header
+leads back to the page they came from. Everyone else sees "not found" at
+its addresses (`/admin/…`).
+
 ## Teams
 
 Teams are the direct subgroups of `GROUP_TEAMS` (default `/teams`): with

@@ -5,7 +5,7 @@ import type { Role } from "@hub/shared/roles";
 import type { Locale } from "@/i18n";
 import { useMe } from "@/hooks/use-me";
 
-/** A text in every language, for parts the frame shows (sidebar, administration). */
+/** A text in every language, for parts the frame shows (sidebars, administration). */
 export type Labels = Record<Locale, string>;
 
 /** A sidebar entry. `order` sorts the entries of a group across modules. */
@@ -36,9 +36,11 @@ type Parts = {
   routes?: AnyRoute[];
   /** Pages outside the frame (children of `rootRoute`), e.g. a consent screen; they check sign-in themselves. */
   rootRoutes?: AnyRoute[];
-  /** Entries in the sidebar's main group. */
+  /** Pages of the administration at `/admin/…`: children of `adminRoute`, or of `adminModuleRoute(id)`. */
+  adminRoutes?: AnyRoute[];
+  /** Entries in the Hub's sidebar. */
   nav?: ModuleLink[];
-  /** Entries in the sidebar's Administration group (admins only). */
+  /** Entries in the administration's sidebar (admins only). */
   admin?: ModuleLink[];
   overview?: OverviewPart[];
   settings?: SettingsPart[];

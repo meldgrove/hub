@@ -1,11 +1,11 @@
 import type { WebModule } from "@/app/modules";
-import { routes } from "./routes";
+import { adminRoutes } from "./routes";
 
 /** Administration: access, the AI model, the modules and the audit log. */
 export const adminModule: WebModule = {
   id: "admin",
   core: true,
-  routes,
+  adminRoutes,
   admin: [
     { to: "/admin/access", label: { en: "Access", de: "Zugriff" }, order: 10 },
     { to: "/admin/ai", label: { en: "AI model", de: "KI-Modell" }, order: 20 },

@@ -1,15 +1,23 @@
-import { createRoute, type AnyRoute } from "@tanstack/react-router";
+import { createRoute, redirect, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { appRoute, requireRole } from "@/routes/app";
+import { adminRoute } from "@/routes/admin";
 import { AccessPage } from "./access-page";
 import { AiPage } from "./ai-page";
 import { AuditPage } from "./audit-page";
 import { ModulesPage } from "./modules-page";
 
+/** `/admin`, the header's way in, opens the first page. */
+const indexRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/admin",
+  beforeLoad: () => {
+    throw redirect({ to: "/admin/access", replace: true });
+  },
+});
+
 const accessRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => adminRoute,
   path: "/admin/access",
-  beforeLoad: requireRole("admin"),
   validateSearch: z.object({
     access: z.enum(["without", "all"]).optional().catch(undefined),
   }),
@@ -28,9 +36,8 @@ const accessRoute = createRoute({
 });
 
 const auditRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => adminRoute,
   path: "/admin/audit",
-  beforeLoad: requireRole("admin"),
   validateSearch: z.object({
     page: z.coerce.number().int().min(1).max(100_000).optional().catch(undefined),
   }),
@@ -47,17 +54,15 @@ const auditRoute = createRoute({
 });
 
 const aiRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => adminRoute,
   path: "/admin/ai",
-  beforeLoad: requireRole("admin"),
   component: AiPage,
 });
 
 const modulesRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => adminRoute,
   path: "/admin/modules",
-  beforeLoad: requireRole("admin"),
   component: ModulesPage,
 });
 
-export const routes: AnyRoute[] = [accessRoute, aiRoute, modulesRoute, auditRoute];
+export const adminRoutes: AnyRoute[] = [indexRoute, accessRoute, aiRoute, modulesRoute, auditRoute];

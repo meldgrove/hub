@@ -5,8 +5,22 @@ import type { NavGroup, NavItem } from "@/ui/components/app-frame";
 import type { ModuleLink, WebModule } from "./modules";
 
 export const navMessages = defineMessages({
-  en: { hub: "Hub", admin: "Administration", settings: "My settings", people: "People" },
-  de: { hub: "Hub", admin: "Verwaltung", settings: "Meine Einstellungen", people: "Personen" },
+  en: {
+    hub: "Hub",
+    admin: "Administration",
+    openAdmin: "Open the administration",
+    closeAdmin: "Close the administration",
+    settings: "My settings",
+    people: "People",
+  },
+  de: {
+    hub: "Hub",
+    admin: "Verwaltung",
+    openAdmin: "Verwaltung öffnen",
+    closeAdmin: "Verwaltung schließen",
+    settings: "Meine Einstellungen",
+    people: "Personen",
+  },
 });
 
 const itemsOf = (links: ModuleLink[], role: Role | null, locale: Locale): NavItem[] =>
@@ -15,33 +29,29 @@ const itemsOf = (links: ModuleLink[], role: Role | null, locale: Locale): NavIte
     .sort((a, b) => a.order - b.order)
     .map((link) => ({ label: link.label[locale], href: link.to, shortcut: link.shortcut }));
 
-/**
- * The sidebar: the main group from the modules' `nav`, then Administration
- * from their `admin` (admins only). The server checks access too.
- */
+/** The Hub's sidebar, from the modules' `nav`. The server checks access too. */
 export function navigationFor(modules: readonly WebModule[], role: Role | null, locale: Locale): NavGroup[] {
-  const t = navMessages[locale];
-  const groups: NavGroup[] = [
-    {
-      label: t.hub,
-      items: itemsOf(
-        modules.flatMap((module) => module.nav ?? []),
-        role,
-        locale,
-      ),
-    },
-  ];
-  if (hasRole(role, "admin")) {
-    groups.push({
-      label: t.admin,
-      items: itemsOf(
-        modules.flatMap((module) => module.admin ?? []),
-        role,
-        locale,
-      ),
-    });
-  }
-  return groups.filter((group) => group.items.length > 0);
+  const items = itemsOf(
+    modules.flatMap((module) => module.nav ?? []),
+    role,
+    locale,
+  );
+  return items.length > 0 ? [{ label: navMessages[locale].hub, items }] : [];
+}
+
+/** The administration's sidebar, from the modules' `admin` (admins only; `routes/admin.tsx`). */
+export function adminNavigationFor(
+  modules: readonly WebModule[],
+  role: Role | null,
+  locale: Locale,
+): NavGroup[] {
+  if (!hasRole(role, "admin")) return [];
+  const items = itemsOf(
+    modules.flatMap((module) => module.admin ?? []),
+    role,
+    locale,
+  );
+  return items.length > 0 ? [{ items }] : [];
 }
 
 export type Crumb = { label: string; href?: string };
