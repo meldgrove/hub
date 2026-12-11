@@ -36,9 +36,10 @@ async function knowledgeResults(
   db: DbOrTx,
   query: string,
   limit: number,
+  sources: string[] | null,
   signal: AbortSignal,
 ): Promise<KnowledgeResult[]> {
-  const found = await findKnowledge(db, query, limit, signal);
+  const found = await findKnowledge(db, query, limit, signal, sources);
   const texts = await Promise.all(
     found.items.map(async ({ hit }) => {
       const document = await getDocument(db, hit.id);
@@ -100,7 +101,7 @@ export function knowledgeApiRoutes() {
       results: await withActivity(
         service,
         { action: "search", query: input.query },
-        () => knowledgeResults(getDb(), input.query, input.limit, c.req.raw.signal),
+        () => knowledgeResults(getDb(), input.query, input.limit, input.sources ?? null, c.req.raw.signal),
         (results) => results.length,
       ),
     };

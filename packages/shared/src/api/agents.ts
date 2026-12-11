@@ -100,6 +100,12 @@ export const MAX_KNOWLEDGE_TEXT = 4000;
 export const knowledgeSearchSchema = z.object({
   query: z.string().trim().min(1).max(500),
   limit: z.coerce.number().int().min(1).max(20).default(6),
+  /** Only documents of these sources (module IDs, e.g. `itkb`); all when left out. */
+  sources: z
+    .array(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "Not a source"))
+    .min(1)
+    .max(20)
+    .optional(),
 });
 export type KnowledgeSearch = z.input<typeof knowledgeSearchSchema>;
 

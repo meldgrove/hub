@@ -224,6 +224,24 @@ describe("the knowledge API", () => {
     expect((await search()).body.results).toEqual([]);
   });
 
+  it("reads only the sources a bot asks for", async () => {
+    const { secret } = await newToken();
+    const search = (body: Record<string, unknown>) =>
+      request("POST", SEARCH, { token: secret, headers: BOT, body: { query: "LB-1 travel", ...body } });
+    const ids = (response: { body: { results: { id: string }[] } }) =>
+      response.body.results.map((result) => result.id).sort();
+    expect(ids(await search({}))).toEqual(["logbook:decision", "pages:travel"]);
+    expect(ids(await search({ sources: ["pages"] }))).toEqual(["pages:travel"]);
+    expect(ids(await search({ sources: ["logbook", "pages"] }))).toEqual([
+      "logbook:decision",
+      "pages:travel",
+    ]);
+    expect(ids(await search({ sources: ["itkb"] }))).toEqual([]);
+    const invalid = await search({ sources: ["Not a source"] });
+    expect(invalid.status).toBe(422);
+    expect((await search({ sources: [] })).status).toBe(422);
+  });
+
   it("refuses requests without a working service token", async () => {
     const { id, secret } = await newToken();
     const person = await createUser("member", { email: "oauth@example.org" });
