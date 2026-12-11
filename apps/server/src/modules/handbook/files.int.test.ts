@@ -140,6 +140,18 @@ describe("uploads", () => {
     expect(tooBig.status).toBe(413);
   });
 
+  it("leave the API's limit for JSON as it is, even for JSON sent as multipart", async () => {
+    const editor = await createUser();
+    await createSpace({ slug: "it", members: { [editor.id]: "editor" } });
+    const body = { title: "Big", body: "x".repeat(600 * 1024) };
+    const send = (headers: Record<string, string> = {}) =>
+      request("POST", "/api/v1/handbook/spaces/it/pages", { userId: editor.id, body, headers });
+    expect((await send()).status).toBe(413);
+    const labelled = await send({ "content-type": "multipart/form-data; boundary=x" });
+    expect(labelled.status).toBe(400);
+    expect(labelled.body.error.message).toBe("Send the body as JSON");
+  });
+
   it("stay with the readers of their space: no download, and no export through another space", async () => {
     const insider = await createUser();
     const reader = await createUser();
