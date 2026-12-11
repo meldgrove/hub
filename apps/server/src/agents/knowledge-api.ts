@@ -98,7 +98,6 @@ export function knowledgeApiRoutes() {
     const input = await jsonBody(c, knowledgeSearchSchema);
     const body: KnowledgeResponse = {
       results: await withActivity(
-        getDb(),
         service,
         { action: "search", query: input.query },
         () => knowledgeResults(getDb(), input.query, input.limit, c.req.raw.signal),

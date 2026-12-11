@@ -62,7 +62,6 @@ export function registerTools(server: McpServer, context: ToolContext) {
     },
     async ({ query, limit }) => {
       const found = await withActivity(
-        db,
         context.agent,
         { action: "search", query },
         () => searchKnowledge(db, query, limit ?? 10, context.signal),
@@ -96,7 +95,6 @@ export function registerTools(server: McpServer, context: ToolContext) {
     },
     async ({ id }) => {
       const document = await withActivity(
-        db,
         context.agent,
         { action: "fetch", query: id },
         async () => (documentIdSchema.safeParse(id).success ? await getDocument(db, id) : null),
@@ -132,7 +130,6 @@ export function registerTools(server: McpServer, context: ToolContext) {
     async ({ query }) => {
       const pattern = `%${escapeLike(query)}%`;
       const { rows, memberships } = await withActivity(
-        db,
         context.agent,
         { action: "find_people", query },
         async () => {

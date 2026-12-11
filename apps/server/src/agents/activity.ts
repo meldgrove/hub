@@ -1,7 +1,7 @@
 import { count, desc, ilike, lt, or, sql } from "drizzle-orm";
 import type { ActivityList, ActivityListQuery } from "@hub/shared/api/agents";
 import { config } from "../config";
-import type { DbOrTx } from "../db/client";
+import { getDb, type DbOrTx } from "../db/client";
 import { agentActivity } from "../db/schema";
 import { isFailedQuery, logger } from "../logger";
 import type { AgentPrincipal, ServicePrincipal } from "./principal";
@@ -35,9 +35,13 @@ export const pendingActivityWrites = () => pending;
 /** The log never holds more than half of the database connections. */
 const maxPending = () => Math.max(1, Math.floor(config().DATABASE_POOL_SIZE / 2));
 
-/** Writes one entry; the database cancels it after WRITE_TIMEOUT_MS so it never holds a connection long. */
-async function insertEntry(db: DbOrTx, values: typeof agentActivity.$inferInsert) {
-  await db.transaction(async (tx) => {
+/**
+ * Writes one entry in its own transaction on the pool, never in a caller's
+ * transaction (the timeouts would outlive the write); the database cancels
+ * it after WRITE_TIMEOUT_MS so it never holds a connection long.
+ */
+async function insertEntry(values: typeof agentActivity.$inferInsert) {
+  await getDb().transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('lock_timeout', ${String(WRITE_TIMEOUT_MS)}, true), set_config('statement_timeout', ${String(WRITE_TIMEOUT_MS)}, true)`,
     );
@@ -53,7 +57,6 @@ async function insertEntry(db: DbOrTx, values: typeof agentActivity.$inferInsert
  * are dropped (with a warning) instead of queuing.
  */
 export async function recordActivity(
-  db: DbOrTx,
   who: AgentPrincipal | ServicePrincipal,
   entry: ActivityInput,
   waitMs = RECORD_WAIT_MS,
@@ -65,7 +68,7 @@ export async function recordActivity(
   }
   const app = who.kind === "agent";
   pending += 1;
-  const write = insertEntry(db, {
+  const write = insertEntry({
     userId: app ? who.user.id : null,
     credentialId: who.credentialId,
     actor: app ? who.user.name || who.user.email : who.name,
@@ -106,7 +109,6 @@ export async function recordActivity(
  * results `count` gives, or as failed (results null) when `run` throws.
  */
 export async function withActivity<T>(
-  db: DbOrTx,
   who: AgentPrincipal | ServicePrincipal,
   entry: Pick<ActivityInput, "action" | "query">,
   run: () => Promise<T>,
@@ -117,10 +119,10 @@ export async function withActivity<T>(
   try {
     value = await run();
   } catch (error) {
-    await recordActivity(db, who, { ...entry, results: null, ms: performance.now() - started });
+    await recordActivity(who, { ...entry, results: null, ms: performance.now() - started });
     throw error;
   }
-  await recordActivity(db, who, { ...entry, results: count(value), ms: performance.now() - started });
+  await recordActivity(who, { ...entry, results: count(value), ms: performance.now() - started });
   return value;
 }
 
