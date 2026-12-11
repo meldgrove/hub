@@ -413,7 +413,9 @@ is the `iCalUID` of a recurring event. `rules.ts` holds the pure rules
 (which meetings are asked about, two working days, who writes and
 deletes). `commands.ts` makes every change in a transaction under a row
 lock, records it in `meeting_events` (notes before and after) and queues
-the log for search; a stale save of the notes (`updatedAt`) answers 409.
+the log for search; a stale save of the notes (`updatedAt`) or of the
+transcript (`transcript_updated_at`) answers 409. The transcript stays out of
+the search document and the AI prompt.
 A task becomes a task of the inbox through the projects module's
 `createInboxTask`, done and its owner come from `taskStates`; without
 Projects a task stays in the log. `suggest.ts` asks the AI model for

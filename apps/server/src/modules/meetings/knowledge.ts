@@ -40,7 +40,14 @@ export const meetingsKnowledge: KnowledgeSource = {
         .where(eq(meetingTasks.meetingId, key))
         .orderBy(asc(meetingTasks.createdAt)),
     ]);
-    if (!isWritten({ notes: log.notes, decisions: decisions.length, tasks: tasks.length })) return null;
+    const written = {
+      notes: log.notes,
+      transcript: log.transcript !== "",
+      decisions: decisions.length,
+      tasks: tasks.length,
+    };
+    // The transcript itself stays out of search: the notes, decisions and tasks are what came out of it.
+    if (!isWritten(written)) return null;
     const internal = attendees.filter((attendee) => attendee.internal);
     const external = attendees.length - internal.length;
     const date = log.startsAt.toISOString().slice(0, 10);

@@ -150,13 +150,17 @@ decisions and tasks. One per meeting of the calendar (by its calendar ID
 and start), or written with **New log**. _Avoid_: minutes, protocol,
 meeting notes (the notes are one part of it).
 
-**Written**: a log with notes, a decision or a task. Until then the
+**Written**: a log with notes, a transcript, a decision or a task. Until then the
 meeting still waits to be logged. **Don't log**: someone of the meeting
 says it needs no log; nobody is asked again.
 
 **Decision** (of a meeting): one sentence in its log. Only the important
 ones go to the Logbook as well (**Add to Logbook**). _Avoid_: Logbook
 decision (that is an entry).
+
+**Transcript**: what was said in a meeting, word for word, as plain text in
+its log. Raw material: the notes, decisions and tasks are what came out of
+it. _Avoid_: recording, protocol.
 
 **Draft**: notes an AI app wrote for a log; the meeting's people add it to
 the notes or dismiss it.

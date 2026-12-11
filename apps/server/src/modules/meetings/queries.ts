@@ -165,6 +165,8 @@ export async function logDetail(
     startsAt: log.startsAt.toISOString(),
     endsAt: log.endsAt.toISOString(),
     notes: log.notes,
+    transcript: log.transcript,
+    transcriptUpdatedAt: log.transcriptUpdatedAt?.toISOString() ?? null,
     fromCalendar: log.calendarKey !== null,
     attendees: attendees.map((attendee) => ({
       name: attendee.name?.trim() || attendee.email,

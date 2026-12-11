@@ -380,6 +380,56 @@ describe("meetings to log", () => {
   });
 });
 
+describe("the transcript", () => {
+  const paste = (userId: string, id: string, transcript: string, updatedAt: string | null) =>
+    request("PUT", `/api/v1/meetings/logs/${id}/transcript`, { userId, body: { transcript, updatedAt } });
+
+  it("is pasted by the meeting's people, read by every member, and counts as written", async () => {
+    const id = await logOf(kim, "kim-budget");
+    expect((await overview(lea)).toLog).toMatchObject([{ eventId: "lea-budget", logId: id }]);
+
+    const pasted = await paste(
+      kim,
+      id,
+      "  Kim: The smaller venue is enough.\nAnna: We send the quote.\n",
+      null,
+    );
+    expect(pasted.status, JSON.stringify(pasted.body)).toBe(200);
+    expect(pasted.body).toEqual({ changed: true });
+    const seen = await read(ola, id);
+    expect(seen.transcript).toBe("Kim: The smaller venue is enough.\nAnna: We send the quote.");
+    expect(seen.transcriptUpdatedAt).toEqual(expect.any(String));
+    expect((await paste(ola, id, "Mine.", seen.transcriptUpdatedAt)).status).toBe(403);
+
+    // A transcript someone saved meanwhile is not overwritten; the notes are not affected.
+    const stale = await paste(lea, id, "Lea's copy.", null);
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe("changed");
+    expect((await paste(lea, id, "Lea's copy.", seen.transcriptUpdatedAt)).status).toBe(200);
+    expect((await write(kim, id, "Smaller venue.")).status).toBe(200);
+    expect((await read(kim, id)).history.slice(0, 2)).toMatchObject([
+      { action: "log.changed" },
+      {
+        action: "transcript.changed",
+        actor: { id: lea },
+        before: "Kim: The smaller venue is enough.\nAnna: We send the quote.",
+        after: "Lea's copy.",
+      },
+    ]);
+
+    // The meeting counts as logged: nobody is asked, and Don't log keeps the log.
+    expect((await overview(lea)).toLog).toEqual([]);
+    expect((await write(kim, id, "")).status).toBe(200);
+    expect((await overview(lea)).toLog).toEqual([]);
+    const skip = await request("POST", "/api/v1/meetings/skips", {
+      userId: lea,
+      body: { eventId: "lea-budget" },
+    });
+    expect(skip.status).toBe(409);
+    expect(skip.body.error.code).toBe("logged");
+  });
+});
+
 describe("decisions and tasks", () => {
   it("puts tasks into the inbox of Projects and shows them to every reader", async () => {
     const id = await logOf(kim, "kim-budget");
@@ -479,6 +529,10 @@ describe("decisions and tasks", () => {
   it("suggests decisions and tasks from the notes with the AI model; people confirm each", async () => {
     const id = await logOf(kim, "kim-budget");
     await write(kim, id, "Venue: smaller one. Lea books it by 15 December. Anna sends the quote.");
+    await request("PUT", `/api/v1/meetings/logs/${id}/transcript`, {
+      userId: kim,
+      body: { transcript: "Anna Partner: Our quote is confidential.", updatedAt: null },
+    });
     expect((await request("POST", `/api/v1/meetings/logs/${id}/suggestions`, { userId: kim })).status).toBe(
       404,
     );
@@ -527,6 +581,8 @@ describe("decisions and tasks", () => {
     expect(calls[0]!.prompt).toContain('"people":["Kim","Lea"]');
     expect(calls[0]!.prompt).toContain("1 more (external)");
     expect(calls[0]!.prompt).not.toContain("partner.example.net");
+    // The transcript stays out: it names people from outside.
+    expect(calls[0]!.prompt).not.toContain("confidential");
     // Nothing was added.
     expect((await read(kim, id)).tasks).toEqual([]);
   });
@@ -577,10 +633,16 @@ describe("search, settings and the module", () => {
     await indexKnowledge(db, sources, new AbortController().signal);
     expect(await search("Budget")).toEqual([]);
     await write(kim, id, "The marquee is too expensive.");
+    await request("PUT", `/api/v1/meetings/logs/${id}/transcript`, {
+      userId: kim,
+      body: { transcript: "Kim: What about a pavilion?", updatedAt: null },
+    });
     await indexKnowledge(db, sources, new AbortController().signal);
     expect((await search("marquee")).map((hit) => [hit.type, hit.path])).toEqual([
       ["meeting", `/meetings/${id}`],
     ]);
+    // The transcript stays out of search.
+    expect(await search("pavilion")).toEqual([]);
   });
 
   it("lets admins set the organization's domains and how long logs are kept", async () => {
@@ -704,11 +766,21 @@ describe("AI apps", () => {
 
     // Ola's app reads the log but may not draft into it.
     const olaToken = await connectApp(ola, "Le Chat");
-    expect((await tool(olaToken, "get_meeting_log", { log: id })).structuredContent).toMatchObject({
+    const opened = (await tool(olaToken, "get_meeting_log", { log: id })).structuredContent;
+    expect(opened).toMatchObject({
       title: "Budget review",
       notes: "Summary from the note-taker: smaller venue.",
+      has_transcript: false,
       can_draft: false,
     });
+    expect(opened).not.toHaveProperty("transcript");
+    await request("PUT", `/api/v1/meetings/logs/${id}/transcript`, {
+      userId: kim,
+      body: { transcript: "Kim: Smaller venue.", updatedAt: null },
+    });
+    expect(
+      (await tool(olaToken, "get_meeting_log", { log: id, transcript: true })).structuredContent,
+    ).toMatchObject({ has_transcript: true, transcript: "Kim: Smaller venue." });
     expect(
       (await tool(olaToken, "list_meeting_logs", { query: "venue" })).structuredContent.logs,
     ).toMatchObject([{ id, title: "Budget review" }]);

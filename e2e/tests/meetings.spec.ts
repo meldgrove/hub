@@ -3,14 +3,16 @@ import { apiCall, sidebar, signIn } from "./helpers";
 
 /*
  * Meetings: Fiona writes the log of a call with Oscar by hand: notes, a
- * decision she also takes to the Logbook, and a task for Oscar, which
- * reaches his inbox in Projects. Ada, who wasn't there, reads the log but
- * doesn't write in it. Fiona deletes the log; Oscar's task stays.
+ * decision she also takes to the Logbook, a task for Oscar, which reaches
+ * his inbox in Projects, and the call's transcript. Ada, who wasn't there,
+ * reads the log and its transcript but doesn't write in it. Fiona deletes
+ * the log; Oscar's task stays.
  */
 
 const TITLE = "Call with the print shop";
 const DECISION = "We print 500 annual reports on recycled paper.";
 const TASK = "Send the print shop the final PDF";
+const TRANSCRIPT = "Fiona: Can you print on recycled paper?\nPrint shop: Yes, for the same price now.";
 
 test("people log a meeting: notes, a decision for the Logbook and a task for the inbox", async ({
   browser,
@@ -50,6 +52,11 @@ test("people log a meeting: notes, a decision for the Logbook and a task for the
   await expect(tasks.getByText(TASK)).toBeVisible();
   await expect(tasks.getByText("Oscar Operations")).toBeVisible();
 
+  // The transcript of the call, pasted as plain text.
+  await fiona.getByRole("textbox", { name: "Transcript" }).fill(TRANSCRIPT);
+  await fiona.getByRole("button", { name: "Save transcript" }).click();
+  await expect(fiona.getByText("Transcript saved")).toBeVisible();
+
   // The decision matters to everyone: the Logbook's form opens filled in.
   await fiona.getByRole("link", { name: "Add to Logbook" }).click();
   await expect(fiona).toHaveURL(/\/logbook\/new/);
@@ -71,6 +78,8 @@ test("people log a meeting: notes, a decision for the Logbook and a task for the
   await expect(ada.getByRole("list", { name: "Tasks" }).getByText(TASK)).toBeVisible();
   await expect(ada.getByRole("link", { name: new RegExp(TASK) })).toBeHidden();
   await expect(ada.getByRole("button", { name: "Save notes" })).toBeHidden();
+  await ada.getByRole("button", { name: "Show the transcript" }).click();
+  await expect(ada.getByText("Fiona: Can you print on recycled paper?")).toBeVisible();
 
   // The log is listed with its counts; Fiona deletes it, and the task stays.
   await sidebar(fiona).getByRole("link", { name: "Meetings" }).click();

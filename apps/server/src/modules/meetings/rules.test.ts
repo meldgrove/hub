@@ -43,10 +43,12 @@ describe("meetings to log", () => {
   });
 
   it("count as written once they have notes, a decision or a task", () => {
-    expect(isWritten({ notes: " \n", decisions: 0, tasks: 0 })).toBe(false);
-    expect(isWritten({ notes: "x", decisions: 0, tasks: 0 })).toBe(true);
-    expect(isWritten({ notes: "", decisions: 1, tasks: 0 })).toBe(true);
-    expect(isWritten({ notes: "", decisions: 0, tasks: 1 })).toBe(true);
+    const empty = { notes: "", transcript: false, decisions: 0, tasks: 0 };
+    expect(isWritten({ ...empty, notes: " \n" })).toBe(false);
+    expect(isWritten({ ...empty, notes: "x" })).toBe(true);
+    expect(isWritten({ ...empty, transcript: true })).toBe(true);
+    expect(isWritten({ ...empty, decisions: 1 })).toBe(true);
+    expect(isWritten({ ...empty, tasks: 1 })).toBe(true);
   });
 });
 

@@ -64,9 +64,14 @@ export function askSince(today: string): string {
   return date;
 }
 
-/** A log counts as written once it has notes, a decision or a task. */
-export function isWritten(log: { notes: string; decisions: number; tasks: number }): boolean {
-  return log.notes.trim() !== "" || log.decisions > 0 || log.tasks > 0;
+/** A log counts as written once it has notes, a transcript, a decision or a task. */
+export function isWritten(log: {
+  notes: string;
+  transcript: boolean;
+  decisions: number;
+  tasks: number;
+}): boolean {
+  return log.notes.trim() !== "" || log.transcript || log.decisions > 0 || log.tasks > 0;
 }
 
 /** Who writes in a log: whoever started it, and the meeting's people of the Hub. */
