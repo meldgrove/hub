@@ -151,8 +151,9 @@ describe("the MCP endpoint", () => {
   });
 
   it("lists read-only tools and answers search, fetch and find_people", async () => {
-    // The core tools only: modules add their own (projects.int.test.ts).
+    // The core tools only: modules add their own (projects.int.test.ts, handbook/tools.int.test.ts).
     await enableModule(db, "projects", false);
+    await enableModule(db, "handbook", false);
     const { token, credentialId } = await connectApp(ada.id);
     const initialized = await rpc(token, "initialize", {
       protocolVersion: "2025-06-18",

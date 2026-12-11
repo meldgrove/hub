@@ -5,7 +5,7 @@ import type { Actor } from "../auth/principal";
 /** Records a change made in the admin interface. `summary` must never contain secrets. */
 export async function audit(
   db: DbOrTx,
-  actor: Actor | null,
+  actor: Pick<Actor, "id" | "email"> | null,
   entry: { action: string; entityType: string; entityId?: string | null; summary: string },
 ) {
   await db.insert(auditLog).values({

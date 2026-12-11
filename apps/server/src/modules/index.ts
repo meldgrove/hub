@@ -3,6 +3,7 @@ import agents from "./agents";
 import ai from "./ai";
 import { briefModule } from "./brief";
 import { connectionsModule } from "./connections";
+import { handbookModule } from "./handbook";
 import { itkbModule } from "./itkb";
 import { logbookModule } from "./logbook";
 import meta from "./meta";
@@ -25,4 +26,5 @@ export const MODULES: ServerModule[] = [
   logbookModule,
   itkbModule,
   projectsModule,
+  handbookModule,
 ];

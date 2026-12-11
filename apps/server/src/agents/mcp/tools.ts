@@ -67,7 +67,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "Search",
       description:
-        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, pages of the IT knowledge base, and projects and tasks. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
+        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, pages of the Handbook and the IT knowledge base, and projects and tasks. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
       inputSchema: {
         query: z
           .string()
@@ -115,7 +115,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "Fetch",
       description:
-        "Reads one document in full by its id from search (e.g. logbook:… or itkb:…). Returns id, title, text, url and metadata (source, type, ref, status, date and facts such as the team).",
+        "Reads one document in full by its id from search (e.g. logbook:… or handbook:…). Returns id, title, text, url and metadata (source, type, ref, status, date and facts such as the team).",
       inputSchema: { id: z.string().min(1).max(300).describe("The document's id") },
       annotations: READ,
     },

@@ -29,7 +29,8 @@ decisions.
   project tasks, for them; they can disconnect it at any time. Bots such as Crew search with service tokens
   that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
-  (connected accounts, morning brief, Logbook, IT knowledge base, Projects);
+  (connected accounts, morning brief, Logbook, IT knowledge base, Projects,
+  Handbook);
   the data stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
@@ -75,5 +76,7 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   keeps, how the site sends them.
 - [Projects](docs/projects.md): projects and tasks, who may change what,
   history and undo, the tools for AI apps.
+- [Handbook](docs/handbook.md): spaces and pages, who reads and edits them,
+  change sets, uploads, the tools for AI apps.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.

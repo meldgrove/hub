@@ -1,11 +1,10 @@
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
-import { ZodError } from "zod";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "./env";
-import { AppError, zodFieldErrors } from "./errors";
+import { AppError } from "./errors";
+import { errorResponse } from "./error-response";
 import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
@@ -47,39 +46,7 @@ export function createApp() {
     }),
   );
 
-  app.onError((error, c) => {
-    if (error instanceof AppError) {
-      return c.json(
-        { error: { code: error.code, message: error.message, fields: error.fields } },
-        error.status,
-      );
-    }
-    if (error instanceof ZodError) {
-      return c.json(
-        {
-          error: {
-            code: "validation_error",
-            message: "Check the highlighted fields",
-            fields: zodFieldErrors(error),
-          },
-        },
-        422,
-      );
-    }
-    if (error instanceof HTTPException) {
-      return c.json(
-        {
-          error: { code: error.status === 413 ? "payload_too_large" : "bad_request", message: error.message },
-        },
-        error.status,
-      );
-    }
-    logger.error(
-      { err: error, requestId: c.get("requestId"), route: `${c.req.method} ${c.req.routePath}` },
-      "unhandled error",
-    );
-    return c.json({ error: { code: "internal_error", message: "Something went wrong. Try again." } }, 500);
-  });
+  app.onError(errorResponse);
 
   app.route("/", health);
 
