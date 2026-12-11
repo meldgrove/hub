@@ -285,15 +285,21 @@ function decode(value: string): string {
   }
 }
 
+/** Spaces, parentheses and angle brackets percent-encoded: they would end the rewritten link. */
+const unbroken = (part: string) =>
+  part.replace(/[\s()<>]/g, (character) =>
+    encodeURIComponent(character).replace("(", "%28").replace(")", "%29"),
+  );
+
 /** The repository path a relative link points to, from the file it is in; null for other links. */
 export function linkTarget(url: string, from: string): Target | null {
   const text = url.trim();
   if (!text || text.startsWith("#") || text.startsWith("/") || SCHEME.test(text)) return null;
   const hashIndex = text.indexOf("#");
-  const hash = hashIndex === -1 ? "" : text.slice(hashIndex);
+  const hash = hashIndex === -1 ? "" : unbroken(text.slice(hashIndex));
   let rest = hashIndex === -1 ? text : text.slice(0, hashIndex);
   const queryIndex = rest.indexOf("?");
-  const query = queryIndex === -1 ? "" : rest.slice(queryIndex);
+  const query = queryIndex === -1 ? "" : unbroken(rest.slice(queryIndex));
   if (queryIndex !== -1) rest = rest.slice(0, queryIndex);
   if (!rest) return null;
   const resolved = posix.normalize(posix.join(posix.dirname(from), decode(rest))).replace(/\/+$/, "");
@@ -458,7 +464,12 @@ export function planImport(input: ImportInput): { need: TreeEntry[] } | { plan: 
   const repositoryName = input.repository.split("/")[1] ?? input.repository;
   const files = markdownFiles(input.tree, input.directory);
   const folders = new Set(input.tree.filter((entry) => entry.type === "tree").map((entry) => entry.path));
-  const blobs = new Map(input.tree.map((entry) => [entry.path, entry.sha]));
+  // Files only: a symbolic link's blob stays the same when the file it points to changes.
+  const blobs = new Map(
+    input.tree.flatMap((entry) =>
+      entry.type === "blob" && entry.mode !== SYMLINK_MODE ? [[entry.path, entry.sha] as const] : [],
+    ),
+  );
   const shown = (images: string[] | undefined) =>
     images?.length
       ? {
