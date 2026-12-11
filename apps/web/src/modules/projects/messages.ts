@@ -102,6 +102,15 @@ export const messages = defineMessages({
     addComment: "Write a comment",
     comment: "Comment",
 
+    // Board
+    view: "View",
+    viewList: "List",
+    viewBoard: "Board",
+    noTasksInColumn: "No tasks",
+    moveTask: "Move {ref}",
+    moveTo: "Move to",
+    movedTo: "{ref} moved to {status}",
+
     // History
     byAi: "AI for {name}, via {app}",
     noHistory: "No changes yet.",
@@ -243,6 +252,15 @@ export const messages = defineMessages({
     noComments: "Noch keine Kommentare.",
     addComment: "Schreib einen Kommentar",
     comment: "Kommentieren",
+
+    // Board
+    view: "Ansicht",
+    viewList: "Liste",
+    viewBoard: "Board",
+    noTasksInColumn: "Keine Aufgaben",
+    moveTask: "{ref} verschieben",
+    moveTo: "Verschieben nach",
+    movedTo: "{ref} ist jetzt: {status}",
 
     // History
     byAi: "KI für {name}, über {app}",

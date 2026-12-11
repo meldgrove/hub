@@ -32,6 +32,13 @@ shown as `T-<number>`, e.g. `T-12`.
 
 - On the project page, **New task** adds one; filter the list by status
   (open, each status, archived) and assignee.
+- **Board** shows the project's tasks in a column per status (archived
+  tasks leave it). Drag a card to another column to change its status, or
+  use the card's menu (**…**, also with the keyboard and on a phone). You
+  move the cards you may change (see below); each move is a status change
+  in the history and can be undone. The address keeps the view
+  (`?view=board`), so a link opens the board. Cards keep the list's order
+  (status, priority, due date); there is no ordering by hand.
 - The task's page changes its status in one step, and **Edit** changes the
   rest. Everyone can **comment**.
 - **Archive** takes a task out of the project; it leaves the lists and
@@ -107,6 +114,6 @@ again, everything is back.
 
 ## Not yet
 
-Notifications and email, boards (kanban), recurring tasks, templates,
-import from Notion, file uploads, time tracking, and tasks in the morning
-brief.
+Notifications and email, ordering cards by hand on the board, recurring
+tasks, templates, import from Notion, file uploads, time tracking, and tasks
+in the morning brief.

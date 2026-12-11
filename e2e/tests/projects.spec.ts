@@ -75,6 +75,54 @@ test("people plan a project, work on a task and undo a change", async ({ browser
   await fiona.context().close();
 });
 
+test("the project's board moves tasks between statuses", async ({ browser }) => {
+  const oscar = await signIn(browser, "oscar");
+  await expect(sidebar(oscar).getByRole("link", { name: "Projects" })).toBeVisible();
+  const me = await apiCall<{ id: string }>(oscar, "GET", "/me");
+  const { number } = await apiCall<{ number: number }>(oscar, "POST", "/projects", {
+    name: "Team offsite",
+    status: "active",
+    ownerId: me.id,
+  });
+  const book = await apiCall<{ number: number }>(oscar, "POST", `/projects/P-${number}/tasks`, {
+    title: "Book the venue",
+    assigneeId: me.id,
+  });
+  await apiCall(oscar, "POST", `/projects/P-${number}/tasks`, {
+    title: "Plan the agenda",
+    status: "in_progress",
+  });
+
+  await oscar.goto(`/projects/P-${number}`);
+  await oscar.getByRole("radio", { name: "Board" }).click();
+  await expect(oscar).toHaveURL(/view=board/);
+  const column = (name: string) => oscar.getByRole("region", { name });
+  const card = (title: string) => oscar.getByRole("listitem").filter({ hasText: title });
+  await expect(column("To do").getByRole("link", { name: /Book the venue/ })).toBeVisible();
+
+  // Drag a card to another column, and move one with its menu.
+  await card("Book the venue").dragTo(column("Done"));
+  await expect(column("Done").getByRole("link", { name: /Book the venue/ })).toBeVisible();
+  await expect(oscar.getByText(`T-${book.number} moved to Done`)).toBeVisible();
+  await card("Plan the agenda")
+    .getByRole("button", { name: /^Move T-/ })
+    .click();
+  await oscar.getByRole("menuitem", { name: "Blocked" }).click();
+  await expect(column("Blocked").getByRole("link", { name: /Plan the agenda/ })).toBeVisible();
+
+  // The board stays after a reload; the move is in the task's history and can be undone.
+  await oscar.reload();
+  await expect(column("Done").getByRole("link", { name: /Book the venue/ })).toBeVisible();
+  await column("Done")
+    .getByRole("link", { name: /Book the venue/ })
+    .click();
+  await expect(oscar.getByRole("combobox", { name: "Status" })).toHaveValue("done");
+  await undoOf(oscar, "Status: To do → Done").click();
+  await expect(oscar.getByRole("combobox", { name: "Status" })).toHaveValue("todo");
+
+  await oscar.context().close();
+});
+
 /** An MCP client's sign-in state, kept in memory (as an AI app keeps it). */
 class MemoryProvider implements OAuthClientProvider {
   information?: OAuthClientInformationMixed;
