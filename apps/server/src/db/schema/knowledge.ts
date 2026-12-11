@@ -46,6 +46,11 @@ export const knowledgeDocuments = pgTable(
     source: text("source").notNull(),
     /** The module's ID for it. */
     key: text("key").notNull(),
+    /**
+     * The named collection it belongs to, e.g. `itkb` for the pages of a
+     * Handbook space that bots ask for by that name (`sources`); null: none.
+     */
+    collection: text("collection"),
     type: text("type").notNull(),
     ref: text("ref"),
     title: text("title").notNull(),

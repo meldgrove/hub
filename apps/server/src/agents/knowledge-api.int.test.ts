@@ -7,6 +7,8 @@ import { getDb } from "../db/client";
 import { auditLog, credentials, teams } from "../db/schema";
 import { indexKnowledge } from "../knowledge/indexer";
 import type { KnowledgeSource, SourceDocument } from "../knowledge/source";
+import { handbookModule } from "../modules/handbook";
+import { createPage, createSpace } from "../test/handbook";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { issueCredential } from "./credentials";
 
@@ -334,6 +336,7 @@ describe("the knowledge API", () => {
       "logbook:decision",
       "pages:travel",
     ]);
+    // No module and no collection of that name: nothing.
     expect(ids(await search({ sources: ["itkb"] }))).toEqual([]);
     const invalid = await search({ sources: ["Not a source"] });
     expect(invalid.status).toBe(422);
@@ -385,5 +388,110 @@ describe("the knowledge API", () => {
     expect((await request("POST", SEARCH, { token: secret, headers: BOT, body })).status).toBe(200);
     await request("DELETE", `/api/v1/agents/service-tokens/${id}`, { userId: admin.id });
     expect((await request("POST", SEARCH, { token: secret, headers: BOT, body })).status).toBe(401);
+  });
+});
+
+describe("collections", () => {
+  /** The index with the Handbook's pages beside the stand-in sources. */
+  const index = () =>
+    indexKnowledge(
+      db,
+      new Map([
+        ["pages", pages],
+        ["logbook", logbook],
+        ["handbook", handbookModule.knowledge!],
+      ]),
+      new AbortController().signal,
+    );
+  const name = (slug: string, collection: string | null) =>
+    request("PUT", `/api/v1/handbook/spaces/${slug}/collection`, {
+      userId: admin.id,
+      body: { collection },
+    });
+  type Result = { id: string; title: string; url: string; source: string; section: string | null };
+  const results = async (secret: string, body: Record<string, unknown>) => {
+    const response = await request("POST", SEARCH, { token: secret, headers: BOT, body });
+    expect(response.status).toBe(200);
+    return (response.body.results as Result[]).map((result) => `${result.title} (${result.source})`).sort();
+  };
+
+  it("find the pages of the spaces named for bots, as before the IT knowledge base's pages", async () => {
+    const [itTeam] = await db.insert(teams).values({ directoryId: "/it", name: "IT" }).returning();
+    // The IT knowledge base for staff, and its pages only for IT, in two spaces from one name.
+    const staff = await createSpace({ slug: "it", name: "IT knowledge base" });
+    const operations = await createSpace({ slug: "it-ops", name: "IT operations", teams: [itTeam!.id] });
+    const office = await createSpace({ slug: "office", name: "Office" });
+    await createPage(staff, { title: "VPN", body: "Connect to the office network with the VPN client." });
+    await createPage(staff, {
+      title: "Old VPN",
+      markdown: "---\ntitle: Old VPN\nstatus: deprecated\n---\n\nThe old VPN client stops in March.\n",
+    });
+    await createPage(operations, { title: "VPN gateway", body: "Restart the VPN gateway after updates." });
+    await createPage(office, { title: "Visitors", body: "Visitors get a VPN guest pass at the front desk." });
+    expect((await name("it", "itkb")).status).toBe(200);
+    expect((await name("it-ops", "itkb")).status).toBe(200);
+    await index();
+
+    const crew = await newToken({ name: "Crew" });
+    const itBot = await newToken({ name: "IT bot", teamIds: [itTeam!.id] });
+    const itkb = { query: "vpn", sources: ["itkb"] };
+    // Only the named spaces' pages, and only those the token reads: everyone's, and its teams'.
+    expect(await results(crew.secret, itkb)).toEqual(["Old VPN (itkb)", "VPN (itkb)"]);
+    expect(await results(itBot.secret, itkb)).toEqual(["Old VPN (itkb)", "VPN (itkb)", "VPN gateway (itkb)"]);
+    const response = await request("POST", SEARCH, {
+      token: crew.secret,
+      headers: BOT,
+      body: { query: "old vpn client", sources: ["itkb"], limit: 1 },
+    });
+    expect(response.body.results).toEqual([
+      expect.objectContaining({
+        id: expect.stringMatching(/^handbook:/),
+        url: "http://localhost:3000/handbook/it/old-vpn",
+        section: "page · deprecated",
+        source: "itkb",
+        text: expect.stringContaining("The old VPN client stops in March."),
+      }),
+    ]);
+
+    // The module's ID still finds every page the token reads, each named by its collection if it has one.
+    expect(await results(crew.secret, { query: "vpn", sources: ["handbook"] })).toEqual([
+      "Old VPN (itkb)",
+      "VPN (itkb)",
+      "Visitors (handbook)",
+    ]);
+    expect(await results(crew.secret, { query: "vpn", sources: ["itkb", "pages"] })).toEqual([
+      "Old VPN (itkb)",
+      "VPN (itkb)",
+    ]);
+    expect(await results(crew.secret, { query: "vpn" })).toEqual([
+      "Old VPN (itkb)",
+      "VPN (itkb)",
+      "Visitors (handbook)",
+    ]);
+
+    // A new name moves the space's pages with the next run of the index.
+    expect((await name("it", "it-help")).status).toBe(200);
+    expect(await results(crew.secret, itkb)).toHaveLength(2);
+    await index();
+    expect(await results(crew.secret, itkb)).toEqual([]);
+    expect(await results(crew.secret, { query: "vpn", sources: ["it-help"] })).toEqual([
+      "Old VPN (it-help)",
+      "VPN (it-help)",
+    ]);
+    expect(await results(itBot.secret, itkb)).toEqual(["VPN gateway (itkb)"]);
+
+    // Without a name, they are the Handbook's again.
+    expect((await name("it", null)).status).toBe(200);
+    await index();
+    expect(await results(crew.secret, { query: "vpn", sources: ["it-help"] })).toEqual([]);
+    expect(await results(crew.secret, { query: "vpn", sources: ["handbook"] })).toEqual([
+      "Old VPN (handbook)",
+      "VPN (handbook)",
+      "Visitors (handbook)",
+    ]);
+
+    // The Handbook off: its collections go with it.
+    await enableModule(db, "handbook", false);
+    expect(await results(itBot.secret, itkb)).toEqual([]);
   });
 });

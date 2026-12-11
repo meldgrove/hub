@@ -3,6 +3,7 @@ import type {
   AdminSpace,
   AdminSpaceList,
   SpaceAccessInput,
+  SpaceCollectionInput,
   SpaceCreateInput,
   SpaceMember,
 } from "@hub/shared/api/handbook/spaces";
@@ -66,6 +67,18 @@ export function useSetAccess() {
   return useMutation({
     mutationFn: (input: { slug: string; access: SpaceAccessInput }) =>
       api.put<AdminSpace>(`/spaces/${encodeURIComponent(input.slug)}/access`, input.access),
+    onSettled: refresh,
+  });
+}
+
+/** A space's name for bots: the collection bots ask for its pages with. */
+export function useSetCollection() {
+  const refresh = useRefreshSpaces();
+  return useMutation({
+    mutationFn: (input: { slug: string; collection: SpaceCollectionInput["collection"] }) =>
+      api.put<AdminSpace>(`/spaces/${encodeURIComponent(input.slug)}/collection`, {
+        collection: input.collection,
+      } satisfies SpaceCollectionInput),
     onSettled: refresh,
   });
 }

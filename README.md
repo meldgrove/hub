@@ -27,16 +27,14 @@ decisions.
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
 - **Search** across the Hub by words, and by meaning with pgvector in its
-  PostgreSQL and an embedding model of your choice, including the pages of an IT knowledge
-  base that its site sends to the Hub.
+  PostgreSQL and an embedding model of your choice.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in), so the AI can search and read it, and work on
   project tasks, for them; they can disconnect it at any time. Bots such as Crew search with service tokens
   that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
-  (connected accounts, morning brief, Logbook, IT knowledge base, Projects,
-  Handbook);
-  the data stays.
+  (connected accounts, morning brief, Logbook, Projects, Handbook); the data
+  stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
 
@@ -76,11 +74,11 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   bots.
 - [Logbook](docs/logbook.md): entry types, the consent process, roles and
   deadlines.
-- [IT knowledge base](docs/it-knowledge-base.md): which pages the Hub
-  keeps, how the site sends them.
 - [Projects](docs/projects.md): projects and tasks, who may change what,
   history and undo, the tools for AI apps.
 - [Handbook](docs/handbook.md): spaces and pages, who reads and edits them,
-  change sets, uploads, the tools for AI apps.
+  change sets, uploads, the tools for AI apps, spaces from GitHub.
+- [IT knowledge base](docs/it-knowledge-base.md): moving it from the former
+  webhook to a space from GitHub that bots find as `itkb`.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.

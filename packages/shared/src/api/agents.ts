@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { idSchema, nullableText, pageQuerySchema } from "./common";
+import { KNOWLEDGE_SOURCE_PATTERN } from "./search";
 
 /*
  * AI apps (Claude, Le Chat, ChatGPT) that people connect to the Hub over
@@ -122,12 +123,12 @@ export const MAX_KNOWLEDGE_TEXT = 4000;
 export const knowledgeSearchSchema = z.object({
   query: z.string().trim().min(1).max(500),
   limit: z.coerce.number().int().min(1).max(20).default(6),
-  /** Only documents of these sources (module IDs, e.g. `itkb`); all when left out. */
-  sources: z
-    .array(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "Not a source"))
-    .min(1)
-    .max(20)
-    .optional(),
+  /**
+   * Only documents of these sources: module IDs (e.g. `handbook`) or
+   * collections (e.g. `itkb`, a Handbook space's name for bots); all when
+   * left out.
+   */
+  sources: z.array(z.string().regex(KNOWLEDGE_SOURCE_PATTERN, "Not a source")).min(1).max(20).optional(),
 });
 export type KnowledgeSearch = z.input<typeof knowledgeSearchSchema>;
 
@@ -141,6 +142,7 @@ export const knowledgeResultSchema = z.object({
   text: z.string(),
   /** Reference, kind and status, e.g. `LB-12 · decision · accepted`. */
   section: z.string().nullable(),
+  /** The document's collection (e.g. `itkb`) when it has one, else its module (e.g. `handbook`). */
   source: z.string(),
   date: z.string().nullable(),
 });

@@ -71,8 +71,9 @@ export function AppLayout() {
           pageCrumbs?.pathname === pathname ? pageCrumbs.crumbs : [],
         );
 
-  // Search finds documents of the index (Logbook entries, IT knowledge base
-  // pages; by words and by meaning), then people by name, email or team.
+  // Search finds documents of the index (Logbook entries, Handbook pages,
+  // projects and tasks; by words and by meaning), then people by name, email
+  // or team.
   const find = async (query: string, signal: AbortSignal): Promise<SearchResult[]> => {
     const [documents, people] = await Promise.all([
       api

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import {
   spaceAccessInputSchema,
+  spaceCollectionInputSchema,
   spaceCreateSchema,
   spaceListQuerySchema,
   spaceMemberPutSchema,
@@ -27,6 +28,7 @@ import {
   removeMember,
   setArchived,
   setSpaceAccess,
+  setSpaceCollection,
   spaceView,
   updateSpace,
 } from "../spaces/service";
@@ -100,6 +102,14 @@ router.put("/spaces/:space/access", async (c) => {
   const actor = adminPrincipalOf(c);
   const { space } = await adminContext(getDb(), actor, c.req.param("space"));
   await setSpaceAccess(getDb(), actor, space, await jsonBody(c, spaceAccessInputSchema));
+  return c.json(await adminSpace(space.id));
+});
+
+/** The space's name for bots: its pages' collection in the shared index (admins). */
+router.put("/spaces/:space/collection", async (c) => {
+  const actor = adminPrincipalOf(c);
+  const { space } = await adminContext(getDb(), actor, c.req.param("space"));
+  await setSpaceCollection(getDb(), actor, space, await jsonBody(c, spaceCollectionInputSchema));
   return c.json(await adminSpace(space.id));
 });
 

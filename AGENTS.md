@@ -37,7 +37,7 @@ apps/server/src/
   directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
   ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
   core/            crypto, settings, audit, time; modules.ts: ServerModule, which modules are active
-  knowledge/       the shared index for search: source.ts (what modules add, noteChanged), indexer.ts
+  knowledge/       the shared index for search: source.ts (what modules add, collections, noteChanged), indexer.ts
                    (the worker's index job), search.ts (by words and meaning), semantic/ (pgvector, embeddings),
                    excerpt.ts (what a bot reads of a long document)
   agents/          AI apps: oauth/ (authorization server: clients, flow, routes, rate limits), mcp/ (the
@@ -51,7 +51,6 @@ apps/server/src/
     connections/   each person's Google and Notion: OAuth, tokens (store.ts), reading their day (sources.ts)
     brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
     logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
-    itkb/          the IT knowledge base: its site's pages (hooks.ts: the signed webhook, pages.ts, knowledge.ts)
     projects/      projects and tasks: rules.ts (who, undo), commands.ts (every change, its event),
                    queries.ts, tools.ts (MCP tools), knowledge.ts
     handbook/      spaces and pages: pages/core.ts (every live change), changes/ (change sets, merge),

@@ -2,8 +2,8 @@ import { z } from "zod";
 
 /*
  * Search across the Hub: the documents modules put in the shared index
- * (Logbook entries, IT knowledge base pages), by words and, with pgvector, by
- * meaning.
+ * (Logbook entries, Handbook pages, projects and tasks), by words and, with
+ * pgvector, by meaning.
  */
 
 /** Around the words a result matched, in `snippet`. Shown highlighted; never in a document's own text. */
@@ -18,6 +18,12 @@ export const searchQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+/**
+ * The name of a source of the shared index (a module ID, e.g. `logbook`) or
+ * of a collection (e.g. `itkb`, a Handbook space's name for bots).
+ */
+export const KNOWLEDGE_SOURCE_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 
 /** A document's ID across the Hub: `<source>:<key>`, e.g. `logbook:<entry id>`. */
 export const documentIdSchema = z
@@ -39,7 +45,7 @@ const documentBase = z.object({
   title: z.string(),
   /**
    * Where to open it: a path in the Hub (`/logbook/LB-12`), or the address
-   * of its original outside the Hub (a page of the IT knowledge base).
+   * of its original for a document from outside the Hub.
    */
   path: z.string(),
   status: z.string().nullable(),

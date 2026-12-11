@@ -51,6 +51,14 @@ export const messages = defineMessages({
     ownersDescription:
       "Owners set up the space and choose its editors. People you remove here are no longer owners or editors of the space.",
     ownersSaved: "Owners saved",
+    botNameButton: "Name for bots",
+    botNameTitle: "Name of “{name}” for bots",
+    botNameDescription:
+      "Bots that search the Hub with a service token can ask for this space's pages by this name, e.g. itkb for the IT knowledge base. Several spaces can share a name. Bots see the change within a minute.",
+    botName: "Name for bots",
+    botNameHint: "Lowercase letters, digits and dashes, starting with a letter. Leave it empty for no name.",
+    botNameSaved: "Name for bots saved",
+    forBots: "For bots: {collection}",
     settings: "Settings",
     archive: "Archive",
     unarchive: "Restore",
@@ -112,6 +120,15 @@ export const messages = defineMessages({
     ownersDescription:
       "Verantwortliche richten den Bereich ein und wählen seine Redaktion. Wen du hier entfernst, ist nicht mehr verantwortlich und nicht mehr in der Redaktion.",
     ownersSaved: "Verantwortliche gespeichert",
+    botNameButton: "Name für Bots",
+    botNameTitle: "Name von „{name}“ für Bots",
+    botNameDescription:
+      "Bots, die den Hub mit einem Service-Token durchsuchen, können die Seiten dieses Bereichs mit diesem Namen abfragen, z. B. itkb für die IT-Wissensdatenbank. Mehrere Bereiche können denselben Namen haben. Bots sehen die Änderung innerhalb einer Minute.",
+    botName: "Name für Bots",
+    botNameHint:
+      "Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe. Leer lassen für keinen Namen.",
+    botNameSaved: "Name für Bots gespeichert",
+    forBots: "Für Bots: {collection}",
     settings: "Einstellungen",
     archive: "Archivieren",
     unarchive: "Wiederherstellen",

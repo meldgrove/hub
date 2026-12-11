@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { idSchema } from "../common";
+import { MODULES } from "../modules";
+import { KNOWLEDGE_SOURCE_PATTERN } from "../search";
 import { pageTypeDefinitionSchema, propertyDefinitionSchema } from "../../handbook/page";
 import { MAX_SPACE_SLUG_LENGTH, RESERVED_SPACE_SLUGS, SPACE_SLUG_PATTERN } from "../../handbook/paths";
 import { spaceAccessSchema, spaceRoleSchema, spaceSourceSchema } from "../../handbook/roles";
@@ -56,9 +58,33 @@ export const spaceListQuerySchema = z.object({
   archived: z.enum(["include", "only", "exclude"]).default("exclude"),
 });
 
+/**
+ * A space's name for bots: bots of the knowledge API find its pages with it
+ * in `sources`, like a module's ID, and see it as each result's source
+ * (`itkb` for the IT knowledge base). Never a module's ID. Several spaces
+ * may share one.
+ */
+export const spaceCollectionSchema = z
+  .string()
+  .trim()
+  .regex(
+    KNOWLEDGE_SOURCE_PATTERN,
+    "Use lowercase letters, digits and dashes, starting with a letter, e.g. itkb",
+  )
+  .refine(
+    (name) => !(MODULES as readonly string[]).includes(name),
+    "This is the name of a module; choose another",
+  );
+
+/** Sets or removes (null) a space's name for bots (admins). */
+export const spaceCollectionInputSchema = z.object({ collection: spaceCollectionSchema.nullable() });
+export type SpaceCollectionInput = z.infer<typeof spaceCollectionInputSchema>;
+
 /** Every space for admins, also those they may not read: no page counts. */
 export const adminSpaceSchema = spaceSummarySchema.omit({ pageCount: true, myRole: true }).extend({
   owners: z.array(z.object({ id: idSchema, name: z.string() })),
+  /** Its name for bots (`spaceCollectionSchema`); null: none. */
+  collection: z.string().nullable(),
   /** For spaces from GitHub: the repository and its sync. */
   git: gitSourceSchema.nullable(),
 });

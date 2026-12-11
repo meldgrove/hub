@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { knowledgeQueue } from "../../db/schema";
+import { auditLog, knowledgeQueue } from "../../db/schema";
 import { createPage, createSpace, createTeam, createUser, request, resetDatabase } from "../../test/handbook";
 import { handbookKnowledge } from "./knowledge";
 
@@ -109,5 +109,61 @@ describe("the Handbook in the shared index", () => {
         .status,
     ).toBe(200);
     expect(await queued()).toEqual(all);
+  });
+
+  it("names a space for bots: admins only, never a module's ID, and its pages follow", async () => {
+    const admin = await createUser({ isAdmin: true });
+    const owner = await createUser();
+    const space = await createSpace({ slug: "it", name: "IT", members: { [owner.id]: "owner" } });
+    const pages = [await createPage(space, { title: "Laptop" }), await createPage(space, { title: "VPN" })];
+    const all = new Set(pages.map((page) => page.id));
+    const name = (collection: unknown, userId = admin.id) =>
+      request("PUT", "/api/v1/handbook/spaces/it/collection", { userId, body: { collection } });
+
+    await getDb().delete(knowledgeQueue);
+    // Owners manage their space, but not its name for bots.
+    expect((await name("itkb", owner.id)).status).toBe(403);
+    for (const collection of ["handbook", "logbook", "IT KB", "1st", "-it", "x".repeat(41), ""]) {
+      const refused = await name(collection);
+      expect(refused.status, collection).toBe(422);
+      expect(Object.keys(refused.body.error.fields)).toEqual(["collection"]);
+    }
+    expect((await name("handbook")).body.error.fields.collection).toBe(
+      "This is the name of a module; choose another",
+    );
+    expect(await queued()).toEqual(new Set());
+
+    const named = await name(" itkb ");
+    expect(named.status).toBe(200);
+    expect(named.body).toMatchObject({ slug: "it", collection: "itkb" });
+    expect(await queued()).toEqual(all);
+    expect(await handbookKnowledge.document(getDb(), pages[0]!.id)).toMatchObject({ collection: "itkb" });
+    const listed = await request("GET", "/api/v1/handbook/admin/spaces", { userId: admin.id });
+    expect(listed.body.items).toMatchObject([{ slug: "it", collection: "itkb" }]);
+
+    // The same name again changes nothing.
+    await getDb().delete(knowledgeQueue);
+    expect((await name("itkb")).status).toBe(200);
+    expect(await queued()).toEqual(new Set());
+
+    const removed = await name(null);
+    expect(removed.body.collection).toBeNull();
+    expect(await queued()).toEqual(all);
+    expect((await handbookKnowledge.document(getDb(), pages[0]!.id))?.collection).toBeNull();
+    expect((await name("itkb", owner.id)).status).toBe(403);
+    expect(
+      (
+        await request("PUT", "/api/v1/handbook/spaces/none/collection", {
+          userId: admin.id,
+          body: { collection: "itkb" },
+        })
+      ).status,
+    ).toBe(404);
+
+    const entries = await getDb().select().from(auditLog).orderBy(asc(auditLog.createdAt));
+    expect(entries.map((entry) => [entry.action, entry.summary])).toEqual([
+      ["space.collection_changed", "Named the space IT “itkb” for bots"],
+      ["space.collection_changed", "Removed the name for bots of the space IT"],
+    ]);
   });
 });

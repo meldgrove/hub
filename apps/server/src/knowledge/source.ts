@@ -23,6 +23,13 @@ export type SourceDocument = {
    * address of its original for a document from outside the Hub.
    */
   path: string;
+  /**
+   * A named collection it belongs to as well, e.g. `itkb` for the pages of
+   * a Handbook space (`handbook_spaces.collection`): bots ask for it by
+   * that name, like a module ID (`sources`), and see it as the result's
+   * source. Left out: none.
+   */
+  collection?: string | null;
   summary: string;
   /** The rest of its text: searched, embedded, and what `fetch` returns. */
   body: string;

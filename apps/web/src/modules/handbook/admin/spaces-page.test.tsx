@@ -54,6 +54,7 @@ function space(overrides: Partial<AdminSpace>): AdminSpace {
     access: "everyone",
     teams: [],
     owners: [],
+    collection: null,
     git: null,
     updatedAt: "2026-11-17T10:00:00.000Z",
     ...overrides,
@@ -280,6 +281,67 @@ describe("AdminSpacesPage", () => {
     expect(sent(fetch, "PUT")).toEqual([
       { url: "/api/v1/handbook/spaces/it/access", body: { access: "teams", teamIds: [finance.id] } },
     ]);
+  });
+
+  it("names a space for bots, shows the name and removes it", async () => {
+    const fetch = routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": {
+        body: { items: [space({}), gitSpace({ collection: "itkb" })], teams: [] },
+      },
+      "PUT /api/v1/handbook/spaces/it/collection": { body: space({ collection: "office" }) },
+      "PUT /api/v1/handbook/spaces/it-docs/collection": { body: gitSpace() },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    expect(await screen.findByText("For bots: itkb")).toBeInTheDocument();
+    const [plain, fromGitHub] = screen.getAllByRole("button", { name: "Name for bots" });
+
+    await user.click(plain!);
+    let dialog = await screen.findByRole("dialog", { name: "Name of “IT” for bots" });
+    expect(within(dialog).getByLabelText("Name for bots")).toHaveValue("");
+    await user.type(within(dialog).getByLabelText("Name for bots"), "Office");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(fromGitHub!);
+    dialog = await screen.findByRole("dialog", { name: "Name of “IT docs” for bots" });
+    expect(within(dialog).getByLabelText("Name for bots")).toHaveValue("itkb");
+    await user.clear(within(dialog).getByLabelText("Name for bots"));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(sent(fetch, "PUT")).toEqual([
+      { url: "/api/v1/handbook/spaces/it/collection", body: { collection: "office" } },
+      { url: "/api/v1/handbook/spaces/it-docs/collection", body: { collection: null } },
+    ]);
+  });
+
+  it("shows why the server refused a name for bots at its field", async () => {
+    routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/handbook/admin/spaces": { body: { items: [space({})], teams: [] } },
+      "PUT /api/v1/handbook/spaces/it/collection": {
+        status: 422,
+        body: {
+          error: {
+            code: "validation_error",
+            message: "Check the fields",
+            fields: { collection: "This is the name of a module; choose another" },
+          },
+        },
+      },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Name for bots" }));
+    const dialog = await screen.findByRole("dialog", { name: "Name of “IT” for bots" });
+    await user.type(within(dialog).getByLabelText("Name for bots"), "handbook");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await within(dialog).findByText("This is the name of a module; choose another"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Name for bots")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("chooses owners through the members of the space", async () => {

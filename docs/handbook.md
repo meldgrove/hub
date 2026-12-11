@@ -187,7 +187,8 @@ properties and top-level pages for the main sections:
 The same key means the same thing in every space: `type: policy` or a
 `systems` property, for example. Everything a template brings belongs to
 the space afterwards; owners change it like anything else. The same page
-changes a space's access and owners later, and archives it.
+changes a space's access and owners later, gives it a name for bots
+([Search](#search)), and archives it.
 
 In the space's **Settings** (owners):
 
@@ -278,7 +279,9 @@ public pages and those for staff, without the pages not meant for answers:
 
 The rules decide which files are pages, never who reads one: everyone who
 reads the space reads all its pages. Pages only for some teams go into
-another space for those teams, with its own rules.
+another space for those teams, with its own rules. To move an IT knowledge
+base that sent its pages to the Hub's former webhook, see
+[IT knowledge base](it-knowledge-base.md).
 
 **Pages.** The title is the frontmatter's `title`, else the first `# `
 heading, else the file name. The built-in properties stay when their values
@@ -342,8 +345,22 @@ Pages are documents in the Hub's search (source `handbook`), for the
 people who read their space: pages of spaces for everyone for every member
 and the bots, pages of team spaces for those teams and the space's owners
 and editors, drafts (and the pages below them) only for owners and editors.
-Pages in the trash leave search. When a space's access, its people or a
-page's status changes, the worker updates the pages within a minute.
+Pages in the trash leave search. When a space's access, its people, its
+name for bots or a page's status changes, the worker updates the pages
+within a minute.
+
+**Name for bots.** Admins can give a space a name for bots
+(**Administration → Handbook spaces → Name for bots**, or
+`PUT /api/v1/handbook/spaces/<space>/collection` with
+`{ "collection": "itkb" }`, `null` to remove it): lowercase letters, digits
+and dashes, starting with a letter, and not the ID of a module. Bots that
+ask the knowledge API for this name (`"sources": ["itkb"]`,
+[Bots](agents.md#bots)) get the space's pages they may read, and each
+result's `source` is the name instead of `handbook`; `"sources":
+["handbook"]` still finds them too. Several spaces can share a name: the
+IT knowledge base for everyone and its pages only for IT, for example
+([IT knowledge base](it-knowledge-base.md)). Any space can have one, also
+one whose pages are written in the Hub. The audit log records each change.
 
 ## AI apps
 

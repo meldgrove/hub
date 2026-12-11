@@ -72,7 +72,13 @@ const source: KnowledgeSource = {
 };
 const run = () => indexKnowledge(db, new Map([["pages", source]]), never);
 
-type PageInput = { id: string; title: string; text: string; readers?: SourceDocument["readers"] };
+type PageInput = {
+  id: string;
+  title: string;
+  text: string;
+  readers?: SourceDocument["readers"];
+  collection?: string;
+};
 
 async function store(page: PageInput) {
   pages.set(page.id, {
@@ -86,6 +92,7 @@ async function store(page: PageInput) {
     date: null,
     metadata: {},
     readers: page.readers ?? "everyone",
+    collection: page.collection ?? null,
   });
   await noteChanged(db, "pages", page.id);
 }
@@ -247,6 +254,37 @@ describe("search by meaning", () => {
       body: { query: QUESTION, sources: ["itkb", "pages"] },
     });
     expect(here.body.results[0]?.id).toBe("pages:handbook");
+  });
+
+  it("finds by meaning only in the collections a bot asks for", async () => {
+    await store({ ...BOOKING, collection: "office" });
+    await store({ id: "rooms", title: "Rooms", text: "Book a meeting room in the calendar." });
+    await run();
+    const { secret } = await issueCredential(db, {
+      kind: "service",
+      name: "Crew",
+      userId: null,
+      expiresAt: null,
+    });
+    const ask = async (sources?: string[]) => {
+      const response = await request("POST", "/api/v1/knowledge/search", {
+        token: secret,
+        body: { query: QUESTION, ...(sources ? { sources } : {}) },
+      });
+      expect(response.status).toBe(200);
+      return (response.body.results as { id: string; source: string }[]).map(
+        (result) => `${result.id} (${result.source})`,
+      );
+    };
+    // The words of the question are in neither page: only search by meaning finds them.
+    expect(await ask()).toEqual(
+      expect.arrayContaining(["pages:book-meeting-room (office)", "pages:rooms (pages)"]),
+    );
+    expect(await ask(["office"])).toEqual(["pages:book-meeting-room (office)"]);
+    expect(await ask(["other"])).toEqual([]);
+    expect(await ask(["pages"])).toEqual(
+      expect.arrayContaining(["pages:book-meeting-room (office)", "pages:rooms (pages)"]),
+    );
   });
 
   it("keeps the vectors in step: changed, unchanged and removed documents", async () => {

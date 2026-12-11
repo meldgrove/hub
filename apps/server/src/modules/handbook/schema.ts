@@ -39,6 +39,11 @@ export const spaces = pgTable("handbook_spaces", {
   access: text("access").notNull().default("everyone"),
   /** pages, or git: read-only, its pages come from a GitHub repository (`handbook_git_sources`). */
   source: text("source").notNull().default("pages"),
+  /**
+   * Its name for bots (admins): its pages are in this collection of the
+   * shared index, e.g. `itkb`, which bots ask for in `sources`. Null: none.
+   */
+  collection: text("collection"),
   properties: jsonb("properties").$type<PropertyDefinition[]>().notNull().default([]),
   pageTypes: jsonb("page_types").$type<PageTypeDefinition[]>().notNull().default([]),
   /** Archived spaces are read-only and hidden from lists. */

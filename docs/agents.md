@@ -46,10 +46,9 @@ where the browser returns to. Connected apps are listed under **My settings
 
 These tools are read-only (`readOnlyHint`). They read what the app's person
 may read: what every member may read and what their teams read
-([Search](architecture.md#search)), without Logbook drafts, IT knowledge
-base pages only for some groups, and the documents of modules that are off.
-A result's `url` opens it in the Hub, or on its own site for an IT
-knowledge base page.
+([Search](architecture.md#search)), without Logbook drafts, Handbook
+drafts of spaces their person does not edit, and the documents of modules
+that are off. A result's `url` opens it in the Hub.
 
 Modules add their own tools while they are on: Projects adds
 `list_projects`, `get_project`, `list_tasks`, `get_task`, `create_task`,
@@ -118,9 +117,11 @@ Content-Type: application/json
 ```
 
 `query`: 1–500 characters; `limit`: 1–20, default 6 (a number, or a
-number as text); `sources` (optional): only documents of these modules,
-e.g. `["itkb"]` for the IT knowledge base, as a Connector service token
-chose its sources. The answer:
+number as text); `sources` (optional): only documents of these modules
+(`logbook`, `projects`, `handbook`) or of these collections, the names for
+bots of Handbook spaces ([Handbook](handbook.md#search)): `["itkb"]` for the
+IT knowledge base ([IT knowledge base](it-knowledge-base.md)), as a
+Connector service token chose its sources. The answer:
 
 ```json
 {
@@ -139,8 +140,8 @@ chose its sources. The answer:
 ```
 
 It searches like the Hub's search (by words and, when set up, by meaning).
-`url` opens the document in the Hub, or its original on the IT knowledge
-base's site.
+`url` opens the document in the Hub. `source` is the document's collection
+when it has one (`itkb`), else its module (`logbook`, `handbook`).
 `text` is what the bot answers from: the document's whole text (summary,
 then body) when it fits in 4,000 characters; otherwise its start and the
 parts the search matched, in the document's order, with "…" where text was

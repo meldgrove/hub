@@ -62,16 +62,6 @@ Without these, the overview says that the part is not set up.
 | `NOTION_CLIENT_ID`     | The OAuth client ID of the public Notion integration people connect Notion to. |
 | `NOTION_CLIENT_SECRET` | Its secret.                                                                    |
 
-## IT knowledge base
-
-The site of the IT knowledge base sends its pages to the Hub
-([IT knowledge base](it-knowledge-base.md)).
-
-| Variable              | Default | Description                                                                                                                    |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `ITKB_WEBHOOK_SECRET` |         | The secret the site signs its deliveries with, at least 32 characters. The webhook is off when unset.                          |
-| `ITKB_GROUPS`         |         | The site's groups whose pages every member may read (comma-separated), e.g. its group of all staff. Public pages always count. |
-
 ## Morning brief
 
 The AI model for the morning brief is set up in the app (**Administration →
@@ -94,6 +84,10 @@ their pages but no longer sync, and say why.
 | `GITHUB_APP_PRIVATE_KEY` |                          | The GitHub App's private key (PEM). On one line, write its line breaks as `\n`.                                     |
 | `GITHUB_WEBHOOK_SECRET`  |                          | The GitHub App's webhook secret, at least 32 characters. The webhook is off when unset; the daily check still runs. |
 | `GITHUB_API_URL`         | `https://api.github.com` | GitHub's API; for GitHub Enterprise Server `https://<host>/api/v3`.                                                 |
+
+The Hub no longer reads `ITKB_WEBHOOK_SECRET` and `ITKB_GROUPS`: the IT
+knowledge base is a space from GitHub now
+([IT knowledge base](it-knowledge-base.md)).
 
 ## Search by meaning
 

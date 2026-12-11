@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { MODULES } from "@hub/shared/api/modules";
 import {
   HIGHLIGHT_END,
@@ -28,8 +28,8 @@ import { fuse, semanticMatches } from "./semantic/search";
 
 /**
  * What a search reads: the sources it leaves out (`hidden`: modules that
- * are off), when set the only ones it reads, and the keys its viewer holds
- * (`readers.ts`).
+ * are off), when set the only sources or collections it reads, and the keys
+ * its viewer holds (`readers.ts`).
  */
 type Scope = { hidden: string[]; only: string[] | null; readers: readonly string[] };
 
@@ -52,12 +52,18 @@ const textArray = (values: readonly string[]) =>
     sql`, `,
   )}]::text[]`;
 
-/** The documents of a search: readable by its viewer, of active modules, and of `only` when set. */
+/**
+ * The documents of a search: readable by its viewer, of active modules, and
+ * with `only`, of these sources or collections (a module that is off hides
+ * its documents in a collection too).
+ */
 const visible = ({ hidden, only, readers }: Scope): SQL =>
   and(
     readableBy({ keys: readers }, knowledgeDocuments.readers),
     hidden.length > 0 ? notInArray(knowledgeDocuments.source, hidden) : undefined,
-    only ? inArray(knowledgeDocuments.source, only) : undefined,
+    only
+      ? or(inArray(knowledgeDocuments.source, only), inArray(knowledgeDocuments.collection, only))
+      : undefined,
   )!;
 
 function tsQuery(text: string): SQL {
@@ -238,14 +244,18 @@ function hitOf(row: Row, snippet: string | null): SearchHit {
   };
 }
 
-/** A hit, and for one found by meaning the whole passage that matched (its snippet is cut short). */
-export type FoundHit = { hit: SearchHit; passage: string | null };
+/**
+ * A hit, for one found by meaning the whole passage that matched (its
+ * snippet is cut short), and the collection its document belongs to.
+ */
+export type FoundHit = { hit: SearchHit; passage: string | null; collection: string | null };
 
 /**
  * Search by words and, with EMBEDDINGS_URL, by meaning, fused into one list
  * (`fuse`): an exact reference (`LB-12`) and documents with every word
  * first. A document found by meaning shows its passage. Only what `viewer`
- * may read; with `only`, just the documents of these sources (module IDs).
+ * may read; with `only`, just the documents of these sources (module IDs)
+ * or collections (`itkb`).
  */
 export async function findKnowledge(
   db: DbOrTx,
@@ -270,7 +280,7 @@ export async function findKnowledge(
     limit,
   ).map(({ row, snippet }) => {
     const passage = passages.get(row.id) ?? null;
-    return { hit: hitOf(row, passage ?? snippet), passage };
+    return { hit: hitOf(row, passage ?? snippet), passage, collection: row.collection };
   });
   return { items, semantic };
 }

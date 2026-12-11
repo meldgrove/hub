@@ -1,63 +1,60 @@
 # IT knowledge base
 
-The IT knowledge base is a site of Markdown pages (how-tos, tools,
-policies). Its pages show up in the Hub's search, for AI apps
-([AI apps and bots](agents.md)) and for bots such as Crew. A result opens
-the page on the site; the Hub has no pages of its own for them.
+An IT knowledge base kept as Markdown files in a GitHub repository (how-tos,
+tools, policies) is a [space from GitHub](handbook.md#spaces-from-github)
+in the Hub: a read-only Handbook space that follows the repository. Its
+pages are in search, for AI apps and for bots such as Crew. Its **name for
+bots**, `itkb`, lets bots that ask for `sources: ["itkb"]` find them
+([Search](handbook.md#search)).
 
-The site sends its pages to the Hub after each deploy: every page with its
-text, then the list of all its pages. The Hub keeps a copy of each page for
-search and removes the pages the site no longer lists. The site stays the
-record.
+Earlier, the knowledge base's site sent its pages to a webhook of the Hub
+(the module `itkb`, with `ITKB_WEBHOOK_SECRET` and `ITKB_GROUPS`). The
+webhook is gone: the update removes the pages it received from the
+database and from search. An installation that used it moves the IT
+knowledge base to a space from GitHub, right after the update: until the
+new space has synced, bots that ask for `itkb` find nothing.
 
-## Which pages
+## Moving from the webhook
 
-The IT knowledge base offers its pages in search to every member, so the
-Hub keeps only the pages every member may read:
+1. Set up the GitHub App and install it for the site's repository
+   ([Set up](handbook.md#set-up)).
+2. Create the space: **Administration → Handbook spaces → New space**, **A
+   GitHub repository**, with the site's repository (for example
+   `example-org/it-knowledge-base`) and the folder of its pages (`docs`),
+   for everyone. Filters that keep what the webhook kept, the pages every
+   member may read:
+   - include `visibility`: `public`
+   - include `allowed_groups`: `/staff` (the site's group of all staff,
+     what `ITKB_GROUPS` held)
+   - exclude `agent.can_answer`: `false`
+3. In the space's row, **Name for bots**: `itkb`.
+4. After the first sync (within a minute; the row shows it), check a
+   search: in the Hub, and as a bot with its service token:
 
-- public pages,
-- pages for one of the groups in `ITKB_GROUPS`, the site's group for all
-  staff.
+   ```sh
+   curl -s <APP_URL>/api/v1/knowledge/search \
+     -H "Authorization: Bearer hub_svc_…" -H "Content-Type: application/json" \
+     -d '{ "query": "VPN", "sources": ["itkb"] }'
+   ```
 
-It leaves out pages only for other groups (for example IT or HR
-operators), and pages the site marks as not meant for answers
-(`agent.can_answer: false`). A page that is no longer for everyone leaves
-the Hub with the next delivery. A change of `ITKB_GROUPS` counts from the
-site's next deploy.
+5. Remove the step of the site's deploy that sends its pages to
+   `<APP_URL>/api/v1/hooks/itkb` (it answers 404 now), and the settings
+   `ITKB_WEBHOOK_SECRET` and `ITKB_GROUPS` (the Hub ignores them).
 
-Pages marked deprecated or as draft guidance keep that status in search.
-Search finds a page by its title, description, text and search terms.
+Pages only for some groups (for example IT operators) can go into another
+space for that team, with its own filters (include `allowed_groups`:
+`/it`). Name it `itkb` too: bots whose service token has the team find
+these pages with the others.
 
-## Set up
+## What changes for bots
 
-1. Create a secret of at least 32 characters, for example
-   `openssl rand -hex 32`, and set it as `ITKB_WEBHOOK_SECRET`.
-2. Set `ITKB_GROUPS` to the site's group of all staff, for example
-   `/staff` (several groups separated by commas).
-3. On the site, send the memory export to
-   `<APP_URL>/api/v1/hooks/itkb` with the same secret (for Connector the
-   same script takes another address and secret).
-
-Without `ITKB_WEBHOOK_SECRET`, the webhook answers 503. While the module is
-off (**Administration → Modules**), it answers 404 and search leaves out
-its pages; the pages already received stay.
-
-## The webhook
-
-`POST <APP_URL>/api/v1/hooks/itkb`, JSON, at most 2 MB. The site signs
-each delivery: `itkb-timestamp` is the time in seconds, `itkb-signature` is
-`sha256=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>` with the
-secret. The Hub refuses a wrong signature and a timestamp more than five
-minutes off (401). Deliveries are the same as Connector's
-(`packages/shared/src/api/itkb.ts`):
-
-- `page.changed`: `page` (ID, title, description, search terms, type,
-  status, visibility, allowed groups, last change, file in the repository,
-  address on the site, `agent`) and `chunks`, the page's text in order.
-  The Hub stores the page or, when it is not for everyone, removes it.
-- `export.completed`: `page_ids`, every page of the export. The Hub removes
-  the others.
-
-The answer is `{ "ok": true, "message": "Stored" }` (or what was left out
-or removed); errors are `{ "error": { "code", "message" } }`. A delivery
-carries the whole page, so repeating it changes nothing.
+- A bot still asks for `sources: ["itkb"]`, and each result's `source` is
+  still `itkb`.
+- `id` is `handbook:<page ID>`, and `url` opens the page in the Hub
+  (`<APP_URL>/handbook/<space>/<path>`) instead of on the site.
+- Statuses are the Handbook's: `active`, `draft` and `deprecated`
+  (`section`: `page · deprecated`). A status the Handbook does not know
+  (`draft guidance`) counts as active; a `draft` page is only for the
+  space's owners and editors, so bots no longer find it.
+- `text` comes from the page: its description, its search terms
+  (`search_terms`) and its text.
