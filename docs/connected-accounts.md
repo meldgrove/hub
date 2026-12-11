@@ -32,13 +32,17 @@ An OAuth client in Google Cloud, for people of your Google Workspace:
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a
    project (or pick one), and enable the **Gmail API** and the **Google
    Calendar API**.
-2. **Google Auth Platform → Branding**: the app name (e.g. Hub), a support
-   address. **Audience**: **Internal**, so only your organisation's accounts
-   can connect and Google needs no review.
-3. **Data access**: add the scopes `gmail.readonly` and
-   `calendar.events.readonly`.
+2. **Google Auth Platform → Get started** (later under **Branding** and
+   **Audience**): the app name (e.g. Hub), a support address, **Audience**
+   **Internal**, so only your organisation's accounts can connect and Google
+   needs no review, and a contact address. Internal needs a project in your
+   organisation, not under "No organization".
+3. **Data access → Add or remove scopes → Manually add scopes**:
+   `https://www.googleapis.com/auth/gmail.readonly` and
+   `https://www.googleapis.com/auth/calendar.events.readonly`, then **Save**.
 4. **Clients → Create client**: type **Web application**, authorised redirect
-   URI `https://<your hub>/api/v1/connections/google/callback`.
+   URI `https://<your hub>/api/v1/connections/google/callback`. Google shows
+   the secret only now: copy it before you close the window.
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID and
    secret, and restart the Hub. With GitHub Actions deploys
    ([deployment.md](deployment.md)): the variable `GOOGLE_CLIENT_ID` and the
@@ -47,16 +51,18 @@ An OAuth client in Google Cloud, for people of your Google Workspace:
 
 ## Set up Notion (once, by an admin)
 
-A public connection with OAuth (it needs no review from Notion while it is
-not listed in Notion's marketplace):
+A connection with OAuth for your organisation's workspace (Notion reviews
+only connections listed in its marketplace):
 
 1. In Notion's developer portal,
    [app.notion.com/developers/connections](https://app.notion.com/developers/connections),
    **New connection**: a name (e.g. Hub), **Authentication method** **OAuth**,
    the redirect URI `https://<your hub>/api/v1/connections/notion/callback`,
-   **Installable in** **Any workspace** (Notion's setting for OAuth; it
-   cannot be changed later), then **Create connection**.
-2. **Configuration** tab, capabilities: **Read content** and **Read user
+   **Installable in** **Or select 1 or more workspaces** with only your
+   organisation's workspace (**Any workspace** would let every Notion
+   workspace connect; it cannot be changed later), then **Create
+   connection**.
+2. **Configuration** tab, capabilities: **Read content** and **User
    information without email addresses**. Nothing else.
 3. Set `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` to its OAuth client ID
    and secret, and restart the Hub. With GitHub Actions deploys: the variable
