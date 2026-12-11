@@ -622,21 +622,31 @@ describe("spaces from GitHub", () => {
     expect(await livePages(space.id)).toHaveLength(5);
   });
 
-  it("stores a plain error when GitHub is not set up or the app has no access", async () => {
+  it("stores why a sync failed as a code with what it names, and in plain words", async () => {
     const { space, owner, reader } = await createGitSpace();
     github.installed = false;
     expect(await syncGitSpaces()).toEqual({ failed: 1 });
     let source = await sourceOf(space.id);
-    expect(source).toMatchObject({ error: `The GitHub App has no access to ${REPOSITORY}`, commit: null });
+    expect(source).toMatchObject({
+      error: `The GitHub App has no access to ${REPOSITORY}`,
+      errorCode: "github_no_access",
+      errorDetails: { repository: REPOSITORY, status: 404 },
+      commit: null,
+    });
     expect(source.syncRequestedAt).toBeNull();
     expect(source.checkedAt).not.toBeNull();
-    // Owners see why; readers only that it comes from GitHub.
+    // Owners see why, as a code for their language; readers only that it comes from GitHub.
     const forOwner = await request("GET", "/api/v1/handbook/spaces/it", { userId: owner.id });
-    expect(forOwner.body.git.error).toBe(`The GitHub App has no access to ${REPOSITORY}`);
+    expect(forOwner.body.git).toMatchObject({
+      error: `The GitHub App has no access to ${REPOSITORY}`,
+      errorCode: "github_no_access",
+      errorDetails: { repository: REPOSITORY, status: 404 },
+    });
     const forReader = await request("GET", "/api/v1/handbook/spaces/it", { userId: reader.id });
     expect(forReader.body.git.repository).toBe(REPOSITORY);
-    expect(forReader.body.git).not.toHaveProperty("error");
-    expect(forReader.body.git).not.toHaveProperty("skipped");
+    for (const hidden of ["error", "errorCode", "errorDetails", "skipped"]) {
+      expect(forReader.body.git).not.toHaveProperty(hidden);
+    }
 
     delete process.env.GITHUB_APP_ID;
     delete process.env.GITHUB_APP_PRIVATE_KEY;
@@ -647,7 +657,11 @@ describe("spaces from GitHub", () => {
       ).toBe(202);
       expect(await syncGitSpaces()).toEqual({ failed: 1 });
       source = await sourceOf(space.id);
-      expect(source.error).toBe("The GitHub App is not set up");
+      expect(source).toMatchObject({
+        error: "The GitHub App is not set up",
+        errorCode: "github_not_set_up",
+        errorDetails: { repository: REPOSITORY },
+      });
     } finally {
       setUpGitHub();
     }
@@ -656,7 +670,7 @@ describe("spaces from GitHub", () => {
     github.installed = true;
     await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id });
     expect(await syncGitSpaces()).toEqual({ synced: 1 });
-    expect((await sourceOf(space.id)).error).toBeNull();
+    expect(await sourceOf(space.id)).toMatchObject({ error: null, errorCode: null, errorDetails: null });
   });
 
   it("lets only admins change where the pages come from", async () => {

@@ -480,6 +480,8 @@ describe("AdminSpacesPage", () => {
                 url: "https://github.example.org/example-org/secret",
                 directory: "",
                 error: "The GitHub App has no access to example-org/secret",
+                errorCode: "github_no_access",
+                errorDetails: { repository: "example-org/secret" },
               }),
             }),
             gitSpace({

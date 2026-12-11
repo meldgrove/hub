@@ -11,7 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { GitRule, GitSkipped } from "@hub/shared/api/handbook/git";
+import type { GitRule, GitSkipped, GitSyncErrorDetails } from "@hub/shared/api/handbook/git";
 import type { PageTypeDefinition, Properties, PropertyDefinition } from "@hub/shared/handbook/page";
 import { users } from "../../db/schema/auth";
 import { teams } from "../../db/schema/app";
@@ -92,8 +92,12 @@ export const gitSources = pgTable("handbook_git_sources", {
   checkedAt: timestamp("checked_at", { withTimezone: true }),
   /** Last successful sync. */
   syncedAt: timestamp("synced_at", { withTimezone: true }),
-  /** Why the last sync failed, in plain words; null after a successful one. */
+  /** Why the last sync failed, in plain English words; null after a successful one. */
   error: text("error"),
+  /** The same as a code (`GitHubError` codes, `sync_failed`), which the web app says in the person's language. */
+  errorCode: text("error_code"),
+  /** What the error names: the repository, GitHub's HTTP status. */
+  errorDetails: jsonb("error_details").$type<GitSyncErrorDetails>(),
   /** Files the last sync could not take as pages (at most `MAX_GIT_SKIPPED`). */
   skipped: jsonb("skipped").$type<GitSkipped[]>().notNull().default([]),
   ...timestamps,

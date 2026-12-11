@@ -220,6 +220,8 @@ async function applyPlan(
         syncedAt: sql`now()`,
         checkedAt: sql`now()`,
         error: null,
+        errorCode: null,
+        errorDetails: null,
         syncRequestedAt: answeredRequest(startedAt),
       })
       .where(eq(gitSources.spaceId, space.id));
@@ -262,6 +264,8 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
           branch: head.branch,
           checkedAt: sql`now()`,
           error: null,
+          errorCode: null,
+          errorDetails: null,
           syncRequestedAt: answeredRequest(startedAt),
         })
         .where(eq(gitSources.spaceId, spaceId));
@@ -309,9 +313,11 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
     if (isDatabaseUnavailable(error)) throw error;
     let code = "sync_failed";
     let message = FAILED;
+    let status: number | undefined;
     if (error instanceof GitHubError) {
       code = error.code;
       message = error.message;
+      status = error.status;
     } else if (error instanceof AppError) {
       code = error.code;
       message = `${FAILED}: ${error.message}`;
@@ -323,6 +329,8 @@ export async function syncSpace(spaceId: string, db: Db = getDb()): Promise<Sync
       .update(gitSources)
       .set({
         error: message,
+        errorCode: code,
+        errorDetails: { repository: source.repository, ...(status === undefined ? {} : { status }) },
         checkedAt: sql`now()`,
         syncRequestedAt: answeredRequest(startedAt),
       })

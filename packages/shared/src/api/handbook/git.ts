@@ -72,6 +72,43 @@ export const gitSkippedSchema = z.object({ file: z.string(), reason: z.string() 
 export type GitSkipped = z.infer<typeof gitSkippedSchema>;
 
 /** A space's repository and the state of its sync. */
+/**
+ * Why a sync failed, for the web app to say it in the person's language:
+ * the GitHub client's codes and the sync's own. Other codes (rare, from
+ * deeper down) read as `sync_failed`.
+ */
+export const GIT_SYNC_ERROR_CODES = [
+  "sync_failed",
+  "git_page_missing",
+  "github_not_set_up",
+  "github_key_invalid",
+  "github_unauthorized",
+  "github_no_access",
+  "github_no_branch",
+  "github_tree_truncated",
+  "github_rate_limited",
+  "github_timeout",
+  "github_unreachable",
+  "github_invalid_response",
+  "github_error",
+] as const;
+export type GitSyncErrorCode = (typeof GIT_SYNC_ERROR_CODES)[number];
+
+/** A stored code the web app has words for; others read as a failed sync. */
+export function knownSyncErrorCode(code: string | null | undefined): GitSyncErrorCode {
+  return (GIT_SYNC_ERROR_CODES as readonly string[]).includes(code ?? "")
+    ? (code as GitSyncErrorCode)
+    : "sync_failed";
+}
+
+/** What the text of a failed sync names, for the web app to say it in the person's language. */
+export const gitSyncErrorDetailsSchema = z.object({
+  repository: z.string().optional(),
+  /** GitHub's HTTP status. */
+  status: z.number().int().optional(),
+});
+export type GitSyncErrorDetails = z.infer<typeof gitSyncErrorDetailsSchema>;
+
 export const gitSourceSchema = z.object({
   repository: z.string(),
   /** Where people open the repository: on github.com, or on the GitHub Enterprise Server. */
@@ -86,8 +123,14 @@ export const gitSourceSchema = z.object({
   /** The last time the Hub looked at the repository, and the last time pages changed from it. */
   checkedAt: z.string().nullable(),
   syncedAt: z.string().nullable(),
-  /** Why the last sync failed; only for those who manage the space. */
+  /** Why the last sync failed, in English; only for those who manage the space. */
   error: z.string().nullable().optional(),
+  /**
+   * The same as a code, e.g. `github_no_access`, and what it names: the web
+   * app says it in the person's language. Only for those who manage the space.
+   */
+  errorCode: z.string().nullable().optional(),
+  errorDetails: gitSyncErrorDetailsSchema.nullable().optional(),
   /** Files left out because of a problem (not by the filters); only for those who manage the space. */
   skipped: z.array(gitSkippedSchema).optional(),
 });

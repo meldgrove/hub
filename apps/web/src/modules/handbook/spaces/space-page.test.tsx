@@ -144,6 +144,8 @@ describe("a space from GitHub", () => {
         git: {
           ...source,
           error: "The GitHub App has no access to example-org/it-docs",
+          errorCode: "github_no_access",
+          errorDetails: { repository: "example-org/it-docs" },
           skipped: [{ file: "docs/broken.md", reason: "The frontmatter is not YAML" }],
         },
       }),
