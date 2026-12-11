@@ -20,3 +20,6 @@ export const briefModule: ServerModule = {
     },
   ],
 };
+
+// For other modules.
+export { emailPicker, type EmailPicker } from "./emails";

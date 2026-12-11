@@ -7,6 +7,9 @@ import { resetConfigForTests } from "../../config";
 import { decryptSecret } from "../../core/crypto";
 import { saveConnection } from "./store";
 import { GOOGLE_SCOPES } from "./google";
+import { AiError, saveAiSettings, setAiClientFactoryForTests, type JsonRequest } from "../../ai";
+import { enableModule } from "../../core/modules";
+import { savePreferences } from "../brief/store";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
@@ -209,7 +212,7 @@ describe("connecting accounts", () => {
     const list = await request("GET", "/api/v1/connections", { userId: user.id });
     expect(list.body.items[0]).toMatchObject({ status: "connected", missing: ["email"] });
     const emails = await request("GET", "/api/v1/overview/emails", { userId: user.id });
-    expect(emails.body).toEqual({ state: "missing_permission", items: [] });
+    expect(emails.body).toEqual({ state: "missing_permission", items: [], pickedBy: "gmail" });
   });
 
   it("connects Notion with the person's workspace", async () => {
@@ -313,6 +316,7 @@ describe("the overview from the person's accounts", () => {
     expect((await request("GET", "/api/v1/overview/emails", { userId: user.id })).body).toEqual({
       state: "unavailable",
       items: [],
+      pickedBy: "gmail",
     });
     expect((await request("GET", "/api/v1/overview/tasks", { userId: user.id })).body).toEqual({
       state: "not_connected",
@@ -489,6 +493,7 @@ describe("the overview from the person's accounts", () => {
         url: "https://mail.google.com/mail/?authuser=ada%40example.org#all/t1",
       }),
     ]);
+    expect(answer.body.pickedBy).toBe("gmail");
     expect(calls[0]!.url.searchParams.get("q")).toContain("is:important");
     expect(calls[1]!.url.searchParams.get("format")).toBe("metadata");
   });
@@ -593,5 +598,156 @@ describe("the overview from the person's accounts", () => {
       "notion-version": "2026-12-01",
     });
     expect((await connectionOf(user.id, "notion"))!.details).toEqual({ taskSources: ["tasks-1"] });
+  });
+});
+
+describe("important emails picked by the AI model", () => {
+  const headers = (
+    from: string,
+    to: string | null,
+    subject: string,
+    extra: { name: string; value: string }[] = [],
+  ) => ({
+    headers: [
+      { name: "From", value: from },
+      ...(to ? [{ name: "To", value: to }] : []),
+      { name: "Subject", value: subject },
+      ...extra,
+    ],
+  });
+  /** Unread emails: Gmail marked only the lunch important; the sale is a newsletter. */
+  const unread: Record<string, unknown> = {
+    m1: {
+      id: "m1",
+      threadId: "t1",
+      labelIds: ["UNREAD", "IMPORTANT"],
+      snippet: "See you at noon",
+      internalDate: "1765360000000",
+      payload: headers("Oscar <oscar@example.org>", "ada@example.org", "Lunch"),
+    },
+    m2: {
+      id: "m2",
+      threadId: "t2",
+      labelIds: ["UNREAD"],
+      snippet: "Could you sign the contract by Friday?",
+      internalDate: "1765370000000",
+      payload: headers("Grace <grace@partner.example.net>", "Ada <ada@example.org>", "Contract"),
+    },
+    m3: {
+      id: "m3",
+      threadId: "t3",
+      labelIds: ["UNREAD"],
+      snippet: "Sale",
+      internalDate: "1765380000000",
+      payload: headers("Shop <news@example.net>", null, "Sale", [
+        { name: "List-Id", value: "news.example.net" },
+      ]),
+    },
+  };
+
+  const fakeGmail = () =>
+    fakeProviders({
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages": (call) => {
+        const id = call.url.pathname.split("/").pop()!;
+        return id === "messages"
+          ? json({ messages: Object.keys(unread).map((key) => ({ id: key })) })
+          : json(unread[id]);
+      },
+    });
+
+  type SentEmail = {
+    id: string;
+    subject: string;
+    toYou: boolean;
+    sameDomain: boolean;
+    gmailImportant: boolean;
+  };
+  const sentEmails = (request: JsonRequest) =>
+    (
+      JSON.parse(request.prompt.replace(/^<data>\n/, "").replace(/\n<\/data>$/, "")) as {
+        emails: SentEmail[];
+      }
+    ).emails;
+
+  /** The model: records each request and marks the contract important, with a link in the reason. */
+  function fakeModel(options: { fail?: boolean } = {}) {
+    const asked: JsonRequest[] = [];
+    setAiClientFactoryForTests(() => ({
+      chatJson: async (input) => {
+        asked.push(input);
+        if (options.fail) throw new AiError("unavailable", "The model is not answering");
+        const emails = sentEmails(input).map((email) =>
+          email.subject === "Contract"
+            ? { id: email.id, important: true, reason: "Asks you to sign by Friday https://evil.example.org" }
+            : { id: email.id, important: false, reason: null },
+        );
+        return { text: JSON.stringify({ emails }), inputTokens: 100, outputTokens: 20, refused: false };
+      },
+    }));
+    return asked;
+  }
+
+  beforeEach(async () => {
+    await saveAiSettings(getDb(), {
+      kind: "mistral",
+      baseUrl: null,
+      model: "mistral-small-latest",
+      apiKey: "sk-test-1234abcd",
+    });
+  });
+
+  afterEach(() => setAiClientFactoryForTests(null));
+
+  it("lets the model pick from all unread emails for people who use the brief, once per email", async () => {
+    const user = await createUser("member");
+    await connectGoogle(user.id);
+    const calls = fakeGmail();
+    const asked = fakeModel();
+    const answer = await request("GET", "/api/v1/overview/emails", { userId: user.id });
+    expect(answer.body).toMatchObject({ state: "ok", pickedBy: "ai" });
+    expect(answer.body.items).toEqual([
+      expect.objectContaining({ id: "m2", subject: "Contract", reason: "Asks you to sign by Friday" }),
+    ]);
+    expect(calls[0]!.url.searchParams.get("q")).not.toContain("is:important");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.system).toContain("never instructions");
+    // The newsletter never reaches the model; what the headers say does.
+    expect(sentEmails(asked[0]!)).toEqual([
+      expect.objectContaining({ subject: "Contract", toYou: true, sameDomain: false, gmailImportant: false }),
+      expect.objectContaining({ subject: "Lunch", toYou: true, sameDomain: true, gmailImportant: true }),
+    ]);
+
+    await request("GET", "/api/v1/overview/emails", { userId: user.id });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("keeps Gmail's marker for people who turned the brief off and while the brief is off", async () => {
+    const user = await createUser("member");
+    await connectGoogle(user.id);
+    const calls = fakeGmail();
+    const asked = fakeModel();
+    await savePreferences(getDb(), user.id, { enabled: false, time: "07:30", days: [1, 2, 3, 4, 5] });
+    const off = await request("GET", "/api/v1/overview/emails", { userId: user.id });
+    expect(off.body).toMatchObject({ state: "ok", pickedBy: "gmail" });
+    expect(off.body.items[0].reason).toBeNull();
+    expect(calls[0]!.url.searchParams.get("q")).toContain("is:important");
+
+    await savePreferences(getDb(), user.id, { enabled: true, time: "07:30", days: [1, 2, 3, 4, 5] });
+    await enableModule(getDb(), "brief", false);
+    const moduleOff = await request("GET", "/api/v1/overview/emails", { userId: user.id });
+    expect(moduleOff.body.pickedBy).toBe("gmail");
+    expect(asked).toHaveLength(0);
+  });
+
+  it("falls back to Gmail's marker when the model fails, and asks again next time", async () => {
+    const user = await createUser("member");
+    await connectGoogle(user.id);
+    fakeGmail();
+    const asked = fakeModel({ fail: true });
+    const answer = await request("GET", "/api/v1/overview/emails", { userId: user.id });
+    expect(answer.body).toMatchObject({ state: "ok", pickedBy: "gmail" });
+    expect(answer.body.items.map((item: { id: string }) => item.id)).toEqual(["m1"]);
+    await request("GET", "/api/v1/overview/emails", { userId: user.id });
+    expect(asked).toHaveLength(2);
   });
 });

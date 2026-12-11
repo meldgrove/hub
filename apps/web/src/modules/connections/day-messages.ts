@@ -6,6 +6,8 @@ export const messages = defineMessages({
     meetingsHint: "From your main Google calendar.",
     emails: "Important emails",
     emailsHint: "Unread, marked important in Gmail, from the last day; from people, not newsletters.",
+    emailsHintAi: "Picked by AI from your unread emails of the last day, with why each matters.",
+    reason: "Why it matters:",
     tasks: "Open tasks",
     tasksHint: "Assigned to you in Notion and not done.",
     unavailable: "{provider} is not set up",
@@ -46,6 +48,8 @@ export const messages = defineMessages({
     emails: "Wichtige E-Mails",
     emailsHint:
       "Ungelesen, in Gmail als wichtig markiert, vom letzten Tag; von Menschen, nicht von Newslettern.",
+    emailsHintAi: "Von der KI aus deinen ungelesenen E-Mails vom letzten Tag ausgewählt, mit dem Grund.",
+    reason: "Warum wichtig:",
     tasks: "Offene Aufgaben",
     tasksHint: "Dir in Notion zugewiesen und nicht erledigt.",
     unavailable: "{provider} ist nicht eingerichtet",

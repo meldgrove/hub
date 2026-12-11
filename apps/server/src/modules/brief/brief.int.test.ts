@@ -59,8 +59,10 @@ const emails: EmailList = {
       preview: "Could you look at section 3?",
       receivedAt: "2026-12-10T06:00:00Z",
       url: "https://mail.example.org/1",
+      reason: null,
     },
   ],
+  pickedBy: "gmail",
 };
 const noTasks: TaskList = { state: "reconnect", items: [], sources: 0 };
 
@@ -307,7 +309,7 @@ describe("the morning brief", () => {
     const user = await connectedMember();
     const calls = fakeModel();
     day.meetings = new Error("Google is not answering");
-    day.emails = { state: "ok", items: [] };
+    day.emails = { state: "ok", items: [], pickedBy: "gmail" };
     day.tasks = { state: "ok", items: [], sources: 1 };
     await request("POST", "/api/v1/brief", { userId: user.id });
     await settleBriefs();
@@ -371,7 +373,7 @@ describe("decisions in the brief", () => {
       });
     // Nothing else today: the decisions alone are worth a brief.
     day.meetings = { state: "ok", items: [] };
-    day.emails = { state: "ok", items: [] };
+    day.emails = { state: "ok", items: [], pickedBy: "gmail" };
     day.tasks = { state: "ok", items: [], sources: 1 };
     const calls = fakeModel(
       JSON.stringify({
@@ -419,7 +421,7 @@ describe("decisions in the brief", () => {
     await log("Travel policy", "large", "2026-12-09T10:00:00Z");
     await enableModule(getDb(), "logbook", false);
     day.meetings = meetings;
-    day.emails = { state: "ok", items: [] };
+    day.emails = { state: "ok", items: [], pickedBy: "gmail" };
     day.tasks = { state: "ok", items: [], sources: 1 };
     const calls = fakeModel(reply);
 
