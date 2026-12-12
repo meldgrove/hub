@@ -12,8 +12,10 @@ import type { AppEnv } from "../http/env";
 import { notFound } from "../http/errors";
 import { jsonBody, requireAdmin, requireUser } from "../http/middleware";
 import type { UserPrincipal } from "../auth/principal";
+import updates from "./updates";
 
 const router = new Hono<AppEnv>();
+router.route("/admin/updates", updates);
 
 router.get("/auth-config", (c) => {
   const body: AuthConfig = { appName: config().APP_NAME, providerName: config().OIDC_PROVIDER_NAME };

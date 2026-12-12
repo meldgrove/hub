@@ -5,6 +5,7 @@ import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@meldgrove/ui/app-frame";
+import { UpdateButton, UpdatesProvider } from "@meldgrove/ui/updates";
 import { Button } from "@meldgrove/ui/button";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
@@ -140,7 +141,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       </HeaderLink>
     ) : undefined;
 
-  return (
+  const frame = (
     <AppFrame
       app={
         area === "admin"
@@ -162,7 +163,16 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       settingsHref="/settings"
       onSignOut={() => void signOut()}
       breadcrumbs={breadcrumbs}
-      headerEnd={headerEnd}
+      headerEnd={
+        hasRole(me.role, "admin") ? (
+          <>
+            <UpdateButton />
+            {headerEnd}
+          </>
+        ) : (
+          headerEnd
+        )
+      }
       search={{
         find,
         allResultsHref: (q) => `/search?${new URLSearchParams({ q })}`,
@@ -172,6 +182,19 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
         <Outlet />
       </PageCrumbsContext.Provider>
     </AppFrame>
+  );
+  return hasRole(me.role, "admin") ? (
+    <UpdatesProvider
+      appName={appName}
+      project="hub"
+      url="/api/v1/admin/updates"
+      storageKey={"meldgrove.updates.hub." + me.id}
+      guideUrl="https://github.com/meldgrove/hub/blob/main/docs/deployment.md#automatic-updates"
+    >
+      {frame}
+    </UpdatesProvider>
+  ) : (
+    frame
   );
 }
 

@@ -1,5 +1,7 @@
 import { createRoute, redirect, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { UpdatesSettingsCard } from "@meldgrove/ui/updates";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { adminRoute } from "@/routes/admin";
 import { AccessPage } from "./access-page";
 import { AiPage } from "./ai-page";
@@ -65,4 +67,21 @@ const modulesRoute = createRoute({
   component: ModulesPage,
 });
 
-export const adminRoutes: AnyRoute[] = [indexRoute, accessRoute, aiRoute, modulesRoute, auditRoute];
+const updatesRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/admin/updates",
+  component: () => (
+    <Page className="max-w-3xl">
+      <PageHeader title="Updates" />
+      <UpdatesSettingsCard />
+    </Page>
+  ),
+});
+export const adminRoutes: AnyRoute[] = [
+  indexRoute,
+  updatesRoute,
+  accessRoute,
+  aiRoute,
+  modulesRoute,
+  auditRoute,
+];

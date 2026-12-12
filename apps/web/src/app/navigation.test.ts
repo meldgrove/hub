@@ -70,6 +70,7 @@ describe("adminNavigationFor", () => {
       "AI model",
       "Modules",
       "Service tokens",
+      "Updates",
       "Logbook settings",
       "Meetings settings",
       "Handbook spaces",
@@ -90,6 +91,7 @@ describe("adminNavigationFor", () => {
       "KI-Modell",
       "Module",
       "Service-Tokens",
+      "Updates",
       "KI-Aktivität",
       "Protokoll",
     ]);

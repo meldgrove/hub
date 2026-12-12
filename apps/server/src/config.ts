@@ -143,6 +143,8 @@ const schema = z
     WORKER_HEARTBEAT_FILE: optional(z.string()),
     /** Version of a release image, set by the image workflow; unset in images built from source. */
     APP_VERSION: optional(z.string().max(100)),
+    UPDATER_URL: optional(z.url({ protocol: /^https?$/ })),
+    UPDATER_TOKEN: optional(z.string().max(500)),
     /**
      * Search by meaning: an embedding service with an OpenAI-compatible API
      * (`POST /embeddings`, e.g. Text Embeddings Inference) makes the vectors
