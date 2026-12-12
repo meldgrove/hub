@@ -113,6 +113,8 @@ export const changeSetPermissionsSchema = z.object({
 export const changeSetSchema = changeSetSummarySchema.extend({
   description: z.string(),
   items: z.array(changeSetItemSchema),
+  /** Identifies the pages' changes as they are now; a merge sends it back (changeSetMergeSchema). */
+  itemsVersion: z.string(),
   checks: z.array(checkSchema),
   events: z.array(changeSetEventSchema),
   mergedBy: actorSchema.nullable(),
@@ -180,6 +182,13 @@ export const changeSetEditPageSchema = z.object({
 });
 
 export const changeSetMovePageSchema = z.object({ path: pathSchema });
+
+/**
+ * A merge names the changes the editor reviewed (the change set's
+ * itemsVersion); it fails when the pages changed since, so nobody publishes
+ * changes they have not seen.
+ */
+export const changeSetMergeSchema = z.object({ itemsVersion: z.string().min(1).max(100) });
 
 export const commentSchema = z.object({ body: z.string().trim().min(1, "Write a comment").max(10_000) });
 export const submitSchema = z.object({ note: z.string().trim().max(10_000).optional() });

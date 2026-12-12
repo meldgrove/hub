@@ -17,6 +17,14 @@ neither cannot sign in.
 Addresses in `ADMIN_EMAILS` are always admins, whatever their groups: use it
 for the first sign-in and as the way back in.
 
+The Hub keeps an entry for each of these addresses before anyone signs in.
+Such an entry goes only to a sign-in whose provider verified the address
+(the `email_verified` claim), so nobody can take it over by typing that
+address into their own profile. In Keycloak, turn on **Email verified** for
+the person (Users → the person → Details) unless the realm verifies
+addresses itself. Microsoft Entra ID sends no `email_verified`: there, give
+admins their role through `GROUP_ADMINS` and leave `ADMIN_EMAILS` empty.
+
 Admins open the **Administration** with the shield at the right of the
 header. It has its own sidebar (Access, AI model, Modules, the modules'
 settings, AI activity, the audit log); the cross at the right of its header
@@ -102,9 +110,10 @@ nobody leaves only `ADMIN_EMAILS` with access. A missing group fails the sync
 instead and changes nothing.
 
 The sync matches people by their Keycloak user ID first. An email address
-only claims a Hub account that no other Keycloak user is bound to: when an
-address moves to a new person, the sync skips them and the Access page shows
-how many it skipped.
+only claims a Hub account that no other Keycloak user is bound to, and one
+that nobody is bound to yet (such as an `ADMIN_EMAILS` entry) only when
+Keycloak marks the address as verified. Otherwise the sync skips the person
+and the Access page shows how many it skipped.
 
 ## Other providers (`DIRECTORY=oidc`)
 

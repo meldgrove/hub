@@ -74,6 +74,15 @@ describe("ConsentPage", () => {
     expect(JSON.parse(decision![1]!.body as string)).toEqual({ approve: true });
   });
 
+  it("keeps the request id inside the requests path", async () => {
+    const fetch = routeFetch({ "GET /api/v1/auth-config": authConfig });
+    renderWithProviders(<ConsentPage requestId="../../brief" onRedirect={vi.fn()} />);
+    await vi.waitFor(() =>
+      expect(fetch.mock.calls.map(([url]) => url)).toContain("/api/v1/agents/requests/..%2F..%2Fbrief"),
+    );
+    expect(fetch.mock.calls.map(([url]) => url)).not.toContain("/api/v1/brief");
+  });
+
   it("marks an app that registered itself as not verified, and cancels", async () => {
     const redirectUrl = "https://claude.example.org/cb?error=access_denied";
     const fetch = routeFetch({

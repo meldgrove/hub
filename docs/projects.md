@@ -120,7 +120,9 @@ same rights ([AI apps](agents.md#tools)):
   apps (tasks and comments). After that the tool says to make the rest in
   the Hub or try again later. People in the Hub have no limit.
 - The app should read a project's instructions before it works on it; the
-  server's instructions tell it so.
+  server's instructions tell it so, as context from the project's members
+  that never outranks what the person asks. The project's owner, members
+  and admins edit them, so they are no place for rules an AI must keep.
 
 Administration → AI activity lists every call with the project or task it
 named, never titles or texts.

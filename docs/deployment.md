@@ -33,9 +33,10 @@ version (`0.1.0`), its series (`0.1`; from 1.0.0 the major version, `1`) and
 | `compose.postgres.yaml` | Adds PostgreSQL 18 with pgvector, for servers without a database of their own. |
 | `compose.semantic.yaml` | Adds an embedding service, for [search by meaning](#search-by-meaning).        |
 
-The image runs as an unprivileged user (uid 1000). `web` listens on port
-3000, published on `127.0.0.1:3000` for a reverse proxy on the same machine;
-`HUB_PORT` changes the host port.
+The image runs as an unprivileged user (uid 1000), which writes only to
+`/data/files` (uploads) and `/tmp`; it cannot change the app's code. `web`
+listens on port 3000, published on `127.0.0.1:3000` for a reverse proxy on
+the same machine; `HUB_PORT` changes the host port.
 
 ### One container
 
@@ -230,7 +231,9 @@ rejected` (with the reason).
 
 - Serve the app over HTTPS only.
 - Use the organisation's own identity provider, where people cannot choose
-  their email address or groups themselves.
+  their email address or groups themselves. The Hub links an `ADMIN_EMAILS`
+  entry only to a sign-in with a verified address
+  ([Identity and access](identity-and-access.md)).
 - Keep `ADMIN_EMAILS` to one or two people: they are always admins,
   whatever their groups.
 - Set up back-channel logout, so that ending someone's sessions at the

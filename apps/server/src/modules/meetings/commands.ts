@@ -348,7 +348,7 @@ export async function deleteLog(db: DbOrTx, who: Writer, id: string) {
     const log = await lockLog(tx, id);
     if (!canDeleteLog(who, log)) throw forbidden("Only whoever started the log and admins delete it");
     await tx.delete(meetings).where(eq(meetings.id, id));
-    await noteChanged(tx, "meetings", id);
+    await noteChanged(tx, "meetings", id, { narrowsAccess: true });
   });
 }
 
@@ -372,7 +372,7 @@ export async function skipMeeting(db: DbOrTx, personId: string, calendarKey: str
         from ${meetings} m where m.id = ${log.id}`);
       if (written.rows[0]?.written) throw conflict("Someone already wrote in this meeting's log", "logged");
       await tx.delete(meetings).where(eq(meetings.id, log.id));
-      await noteChanged(tx, "meetings", log.id);
+      await noteChanged(tx, "meetings", log.id, { narrowsAccess: true });
     }
     await tx.insert(meetingSkips).values({ calendarKey, skippedBy: personId }).onConflictDoNothing();
   });
@@ -398,7 +398,7 @@ export async function deleteOldLogs(db: DbOrTx, months: number | null, now = new
       .delete(meetings)
       .where(lt(meetings.startsAt, limit))
       .returning({ id: meetings.id });
-    for (const { id } of deleted) await noteChanged(tx, "meetings", id);
+    for (const { id } of deleted) await noteChanged(tx, "meetings", id, { narrowsAccess: true });
     return deleted.length;
   });
 }

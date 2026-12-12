@@ -21,6 +21,7 @@ import {
   ACTIVE_STATUSES,
   addEvent,
   itemsOf,
+  itemsVersion,
   loadChangeSet,
   requireAccess,
   titleOf,
@@ -282,10 +283,19 @@ async function mergeInTransaction(tx: DbOrTx, principal: Principal, access: Chan
 }
 
 /** Merges a change set (editors, not agents). */
-export async function mergeChangeSet(db: Db, principal: Principal, number: number) {
+export async function mergeChangeSet(db: Db, principal: Principal, number: number, reviewed: string) {
   await db.transaction(async (tx) => {
     const access = await loadChangeSet(tx, principal, number, { forUpdate: true });
     requireAccess(access, "merge");
+    // Only what the editor saw: the author may still change pages while the
+    // set is in review. Edits lock the change set too, so none slips in after this.
+    if (itemsVersion(await itemsOf(tx, access.changeSet.id)) !== reviewed) {
+      throw new AppError(
+        409,
+        "changed_since_review",
+        "The pages changed since you opened this change set. Look at them again, then merge.",
+      );
+    }
     await mergeInTransaction(tx, principal, access);
   });
   logger.info({ changeSet: number }, "change set merged");

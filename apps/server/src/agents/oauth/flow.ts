@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { OauthRequest } from "@hub/shared/api/agents";
 import { config } from "../../config";
 import type { Db, DbOrTx } from "../../db/client";
@@ -25,6 +25,12 @@ export { SCOPE };
  */
 
 const REQUEST_MINUTES = 10;
+/**
+ * At most this many sign-in requests are open at once. Anyone can start
+ * one, and the rate limits count per address: without an overall cap, many
+ * addresses could fill the database.
+ */
+export const MAX_OPEN_REQUESTS = 1000;
 const CODE_SECONDS = 60;
 const VERIFIER = /^[A-Za-z0-9\-._~]{43,128}$/;
 const CHALLENGE = /^[A-Za-z0-9\-_]{43,128}$/;
@@ -108,6 +114,15 @@ export async function startAuthorization(db: Db, query: Record<string, string>):
   }
   if (query.resource && !isOurResource(query.resource)) {
     throw new AuthorizePageError("The app asked for access to another server (resource).");
+  }
+  const open = await db
+    .select({ one: sql`1` })
+    .from(oauthRequests)
+    .where(gt(oauthRequests.expiresAt, sql`now()`))
+    .limit(MAX_OPEN_REQUESTS);
+  if (open.length >= MAX_OPEN_REQUESTS) {
+    logger.warn({ code: "oauth_requests_full" }, "OAuth: too many open sign-in requests, refused one");
+    throw new AuthorizePageError("Too many sign-ins are in progress. Try again in a few minutes.", 503);
   }
   const [row] = await db
     .insert(oauthRequests)

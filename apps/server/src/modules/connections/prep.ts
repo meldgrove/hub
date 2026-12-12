@@ -84,10 +84,14 @@ async function whoIsComing(
   };
 }
 
-/** A description as plain text: Google keeps some as HTML. */
+/**
+ * A description as plain text: Google keeps some as HTML. The tag pattern
+ * excludes `<` so that it runs in linear time; `[^>]*` rescanned the rest
+ * of the text at every `<` of a long description.
+ */
 function plain(description: string): string {
   return description
-    .replace(/<[^>]*>/g, " ")
+    .replace(/<[^<>]*>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")

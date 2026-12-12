@@ -44,6 +44,7 @@ function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
         updatedBy: null,
       },
     ],
+    itemsVersion: "v-seen",
     checks: [],
     events: [],
     mergedBy: null,
@@ -172,7 +173,8 @@ describe("change set page", () => {
     expect(screen.getByText(/Changed in the same lines/)).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(
       "/api/v1/handbook/change-sets/12/merge",
-      expect.objectContaining({ method: "POST" }),
+      // The changes the editor saw: the server refuses the merge when they changed since.
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ itemsVersion: "v-seen" }) }),
     );
   });
 

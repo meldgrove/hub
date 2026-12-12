@@ -14,7 +14,9 @@ import { api } from "@/lib/api";
 export function useOauthRequest(id: string) {
   return useQuery({
     queryKey: ["oauth-request", id],
-    queryFn: ({ signal }) => api.get<OauthRequest>(`/agents/requests/${id}`, undefined, signal),
+    // Encoded: the id comes from the page address, and "../" would reach another API path.
+    queryFn: ({ signal }) =>
+      api.get<OauthRequest>(`/agents/requests/${encodeURIComponent(id)}`, undefined, signal),
     enabled: id !== "",
     retry: false,
     staleTime: Infinity,
@@ -24,7 +26,8 @@ export function useOauthRequest(id: string) {
 /** Approves or denies an app's sign-in; the answer says where the browser goes next. */
 export function useOauthDecision(id: string) {
   return useMutation({
-    mutationFn: (approve: boolean) => api.post<OauthDecisionResult>(`/agents/requests/${id}`, { approve }),
+    mutationFn: (approve: boolean) =>
+      api.post<OauthDecisionResult>(`/agents/requests/${encodeURIComponent(id)}`, { approve }),
   });
 }
 

@@ -39,4 +39,11 @@ describe("rateLimitKey", () => {
     expect(rateLimitKey("2001:db8:1:3::1")).not.toBe(rateLimitKey("2001:db8:1:2::1"));
     expect(rateLimitKey(null)).toBe("unknown");
   });
+
+  it("counts IPv6 by /48 network where asked, IPv4 still by address", () => {
+    expect(rateLimitKey("2001:db8:1:2::1", 48)).toBe("2001:db8:1::/48");
+    expect(rateLimitKey("2001:db8:1:ffff::1", 48)).toBe("2001:db8:1::/48");
+    expect(rateLimitKey("2001:db8:2::1", 48)).toBe("2001:db8:2::/48");
+    expect(rateLimitKey("203.0.113.7", 48)).toBe("203.0.113.7");
+  });
 });

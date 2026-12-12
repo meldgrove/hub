@@ -12,7 +12,7 @@ import { logbookKnowledge } from "../modules/logbook/knowledge";
 import { saveDraft } from "../modules/logbook/process";
 import { putProcessSettings } from "../modules/logbook/settings";
 import { createUser, request, resetDatabase } from "../test/helpers";
-import { indexKnowledge } from "./indexer";
+import { indexKnowledge, processQueue } from "./indexer";
 import { EVERYONE, personViewer, serviceViewer, type Viewer } from "./readers";
 import { findKnowledge, getDocument, searchKnowledge, strongMatches } from "./search";
 import { noteChanged, type KnowledgeSource, type SourceDocument } from "./source";
@@ -308,6 +308,56 @@ describe("access per document", () => {
     expect(await titles(await personViewer(db, ada.personId))).toEqual(["Engineering plan", "Shared plan"]);
     await db.update(teams).set({ isActive: false }).where(eq(teams.id, team));
     expect(await titles(await personViewer(db, ada.personId))).toEqual(["Shared plan"]);
+  });
+
+  it("hides a document at once when its readers may shrink, until the index stores them again", async () => {
+    const maxViewer = await personViewer(db, member);
+    const adaViewer = await personViewer(db, ada.personId);
+    // Only the team reads it now, and the index has not run yet.
+    docs.set("shared", doc("Shared plan", { teams: [team], people: [] }));
+    await db.transaction((tx) => noteChanged(tx, "pages", "shared", { narrowsAccess: true }));
+    expect(await titles(maxViewer)).toEqual(["Max plan"]);
+    expect(await getDocument(db, maxViewer, "pages:shared")).toBeNull();
+    expect(await titles(adaViewer)).toEqual(["Engineering plan"]);
+    await index({ pages });
+    expect(await titles(maxViewer)).toEqual(["Max plan"]);
+    expect(await titles(adaViewer)).toEqual(["Engineering plan", "Shared plan"]);
+
+    // Readers that stay the same come back, and the document is not embedded again.
+    const [before] = await db.select().from(knowledgeDocuments).where(eq(knowledgeDocuments.key, "max"));
+    await db.transaction((tx) => noteChanged(tx, "pages", "max", { narrowsAccess: true }));
+    expect(await titles(maxViewer)).toEqual([]);
+    await index({ pages });
+    expect(await titles(maxViewer)).toEqual(["Max plan"]);
+    const [after] = await db.select().from(knowledgeDocuments).where(eq(knowledgeDocuments.key, "max"));
+    expect(after!.updatedAt).toEqual(before!.updatedAt);
+  });
+
+  it("never stores readers it read before a change took them away", async () => {
+    const maxViewer = await personViewer(db, member);
+    await db.transaction((tx) => noteChanged(tx, "pages", "shared"));
+    // The index reads the document, then a change restricts it before the index stores it.
+    let raced = false;
+    let beforeNextRound: string[] = [];
+    const racing: KnowledgeSource = {
+      ...pages,
+      document: async (_db, key) => {
+        const read = docs.get(key) ?? null;
+        if (!raced) {
+          raced = true;
+          docs.set(key, doc("Shared plan", { teams: [team], people: [] }));
+          await db.transaction((tx) => noteChanged(tx, "pages", key, { narrowsAccess: true }));
+        } else beforeNextRound = await titles(maxViewer);
+        return read;
+      },
+    };
+    await processQueue(db, new Map([["pages", racing]]), never);
+    // What the first round read was out of date: Max never found it again.
+    expect(beforeNextRound).toEqual(["Max plan"]);
+    // The next round read the new state: still not for Max, now for the team.
+    expect(await titles(maxViewer)).toEqual(["Max plan"]);
+    expect(await titles(await personViewer(db, ada.personId))).toEqual(["Engineering plan", "Shared plan"]);
+    expect(await db.select().from(knowledgeQueue)).toEqual([]);
   });
 
   it("filters the search API by the signed-in person", async () => {

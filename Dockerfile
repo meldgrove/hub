@@ -40,15 +40,18 @@ ENV NODE_ENV=production \
     WORKER_HEARTBEAT_FILE=/tmp/worker-heartbeat \
     FILES_DIR=/data/files
 WORKDIR /app
-# The Handbook's uploads; mount a volume here (compose.yaml).
+# The Handbook's uploads; mount a volume here (compose.yaml). The only
+# place the app writes, besides /tmp.
 RUN mkdir -p /data/files && chown -R node:node /data
-COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/package.json ./package.json
-COPY --from=build --chown=node:node /app/apps/server/package.json ./apps/server/package.json
-COPY --from=build --chown=node:node /app/apps/server/dist ./apps/server/dist
-COPY --from=build --chown=node:node /app/apps/server/drizzle ./apps/server/drizzle
-COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
-COPY --chown=node:node docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# The code stays owned by root: the app runs as node and cannot change it,
+# so a flaw that lets it write files cannot plant code that runs next start.
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/apps/server/package.json ./apps/server/package.json
+COPY --from=build /app/apps/server/dist ./apps/server/dist
+COPY --from=build /app/apps/server/drizzle ./apps/server/drizzle
+COPY --from=build /app/apps/web/dist ./apps/web/dist
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # The release workflow sets the version; images built from source have none.
 ARG APP_VERSION=""
 ENV APP_VERSION=${APP_VERSION}

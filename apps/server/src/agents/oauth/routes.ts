@@ -17,7 +17,7 @@ import {
   SCOPE,
   startAuthorization,
 } from "./flow";
-import { OAUTH_RATE_LIMITS, RateLimiter, rateLimitKey } from "./rate-limit";
+import { OAUTH_RATE_LIMITS, RateLimiter, rateLimitKey, type RateLimit } from "./rate-limit";
 
 /**
  * The OAuth 2.1 authorization server for connected apps (MCP clients):
@@ -120,8 +120,9 @@ export function resetRateLimitsForTests() {
 /** Refuses a client address's requests beyond `name`'s limit with 429: a JSON error, or a page for browsers. */
 function rateLimited(name: keyof typeof OAUTH_RATE_LIMITS, page = false): MiddlewareHandler<AppEnv> {
   const limiter = limiters[name];
+  const limit: RateLimit = OAUTH_RATE_LIMITS[name];
   return async (c, next) => {
-    const wait = limiter.take(rateLimitKey(clientIp(c)));
+    const wait = limiter.take(rateLimitKey(clientIp(c), limit.ipv6Prefix));
     if (!wait) return next();
     const headers = { "retry-after": String(wait) };
     if (page)

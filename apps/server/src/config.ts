@@ -29,7 +29,22 @@ const group = (fallback: string) =>
       .transform((value) => (value.trim() === "-" ? null : value.trim())),
   );
 
-const EXAMPLE_SECRET = "change-me-to-a-long-random-value";
+/**
+ * The secrets of .env.example and older examples. They are public, so they
+ * are for local development only: with them, anyone holding a database
+ * backup could decrypt the stored tokens and keys, and anyone could sign
+ * sessions. config.test.ts checks that .env.example's values are listed.
+ */
+export const EXAMPLE_SECRETS = {
+  AUTH_SECRET: ["change-me-to-a-long-random-value", "development-secret-development-secret"],
+  ENCRYPTION_KEY: ["ZGV2ZWxvcG1lbnQta2V5LWRldmVsb3BtZW50LWtleSE="],
+} as const;
+
+/** An APP_URL on this computer: local development, where the example secrets are fine. */
+function isLocalAppUrl(appUrl: string): boolean {
+  const host = new URL(appUrl).hostname;
+  return host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]";
+}
 
 const schema = z
   .object({
@@ -153,8 +168,16 @@ const schema = z
     SENTRY_TRACES_SAMPLE_RATE: withDefault(z.coerce.number().min(0).max(1), 0),
   })
   .superRefine((value, ctx) => {
-    if (value.NODE_ENV === "production" && value.AUTH_SECRET === EXAMPLE_SECRET) {
-      ctx.addIssue({ code: "custom", path: ["AUTH_SECRET"], message: "Replace the example value" });
+    if (value.NODE_ENV === "production" || !isLocalAppUrl(value.APP_URL)) {
+      for (const name of ["AUTH_SECRET", "ENCRYPTION_KEY"] as const) {
+        if ((EXAMPLE_SECRETS[name] as readonly string[]).includes(value[name].trim())) {
+          ctx.addIssue({
+            code: "custom",
+            path: [name],
+            message: "Replace the example value (openssl rand -base64 32)",
+          });
+        }
+      }
     }
     const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
     if (key.length !== 32) {

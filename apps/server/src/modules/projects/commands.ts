@@ -67,13 +67,21 @@ async function recordEvent(
       undoes: event.undoes ?? null,
     })
     .returning({ id: projectEvents.id });
-  await noteChanged(tx, "projects", event.taskId ? taskKey(event.taskId) : projectKey(event.projectId!));
+  // An archived task leaves search; an inbox task's readers are its assignee and creator.
+  const narrowsAccess =
+    event.action === "task.archived" || (event.projectId === null && event.changes?.assigneeId !== undefined);
+  await noteChanged(tx, "projects", event.taskId ? taskKey(event.taskId) : projectKey(event.projectId!), {
+    narrowsAccess,
+  });
   return row!.id;
 }
 
 /** AI apps make at most AI_CHANGES_PER_HOUR changes per person per hour; people in the Hub have no limit. */
 async function checkAiLimit(tx: DbOrTx, who: Changer) {
   if (!who.app) return;
+  // One AI change per person at a time: without the lock, parallel calls each
+  // counted the changes committed before them and all went past the limit.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.projects.ai'), hashtext(${who.personId}))`);
   const [made] = await tx
     .select({ value: count() })
     .from(projectEvents)

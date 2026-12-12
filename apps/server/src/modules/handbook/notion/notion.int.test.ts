@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import { zipSync } from "fflate";
 import { getDb } from "../../../db/client";
 import { enableModule } from "../../../core/modules";
-import { createTeam, createUser, request, resetDatabase } from "../../../test/handbook";
+import { createTeam, createUser, mergeChangeSet, request, resetDatabase } from "../../../test/handbook";
 import { runCli } from "../../../cli";
 import { changeSetItems, changeSets, files, pages, spaceMembers, spaces, spaceTeams } from "../schema";
 
@@ -154,7 +154,7 @@ describe("moving a Notion export into a space with the commands", () => {
     // Nothing is live yet, and the space's readers do not see it before the merge.
     expect(await getDb().select().from(pages)).toEqual([]);
 
-    const merged = await request("POST", "/api/v1/handbook/change-sets/1/merge", { userId: owner.id });
+    const merged = await mergeChangeSet(1, { userId: owner.id });
     expect(merged.status).toBe(200);
     const live = await getDb().select().from(pages).orderBy(asc(pages.path));
     expect(live.map((page) => [page.path, page.title])).toEqual([
@@ -190,7 +190,7 @@ describe("moving a Notion export into a space with the commands", () => {
   it("refuses an import onto pages that exist, and people who cannot read the space", async () => {
     await setUp();
     await runCli(["handbook", "import-notion", zipFile, "--space", "money", "--as", "owner@example.org"]);
-    await request("POST", "/api/v1/handbook/change-sets/1/merge", {
+    await mergeChangeSet(1, {
       userId: (await getDb().select().from(changeSets))[0]!.authorId!,
     });
     errors = [];

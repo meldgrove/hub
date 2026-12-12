@@ -12,7 +12,8 @@ import { ServiceTokensPage } from "./service-tokens-page";
 export const consentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/oauth/consent",
-  validateSearch: z.object({ request: z.string().max(100).catch("") }),
+  // Only an id: the page sends its decision to /agents/requests/<request>.
+  validateSearch: z.object({ request: z.guid().catch("") }),
   beforeLoad: async ({ context, location }) => {
     try {
       await context.queryClient.ensureQueryData(meQuery);

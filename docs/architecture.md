@@ -293,7 +293,12 @@ core searches it.
   Logbook, Projects and Meetings offer their documents to everyone (tasks
   of the inbox only to their assignee and creator); the Handbook
   offers each page to the readers of its space, and
-  drafts to the space's owners and editors.
+  drafts to the space's owners and editors. A change that may take readers
+  away (a space's access, a removed member, a page under a draft, moved or
+  in the trash, an archived or reassigned inbox task, a deleted meeting log)
+  calls `noteChanged(..., { narrowsAccess: true })`: the document then has
+  no readers until the index job stores its new ones, so nobody who lost
+  access finds it meanwhile.
 - **Index job** (`knowledge/indexer.ts`, every minute): reads each queued
   document from its module and stores, updates or removes its copy in
   `knowledge_documents`. A queue row is removed only when it was not queued

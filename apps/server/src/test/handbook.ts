@@ -192,4 +192,16 @@ export async function request(
   };
 }
 
+/**
+ * Merges a change set as a person or their app, with the version of its
+ * pages they see now (the merge refuses changes nobody reviewed).
+ */
+export async function mergeChangeSet(number: number, as: { userId?: string; token?: string }) {
+  const seen = await request("GET", `/api/v1/handbook/change-sets/${number}`, as);
+  return request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    ...as,
+    body: { itemsVersion: seen.body.itemsVersion ?? "unknown" },
+  });
+}
+
 export { resetDatabase, testApp } from "./helpers";

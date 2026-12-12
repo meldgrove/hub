@@ -5,7 +5,7 @@ import { getDb } from "../db/client";
 import { createClaimGroups } from "./claims";
 import { roleGroups } from "./groups";
 import { createKeycloakClient, type KeycloakClient } from "./keycloak";
-import { admit, ownsSubject, type SignInGroups, type SignInTokens } from "./sign-in";
+import { admit, subjectBinding, type SignInGroups, type SignInTokens, type SubjectBinding } from "./sign-in";
 import { directoryStatus, syncDirectory } from "./sync";
 
 export { ensureEnvironmentAdmins, isEnvironmentAdmin } from "./admins";
@@ -27,8 +27,8 @@ export type Directory = {
    * verified gives null.
    */
   admit(userId: string, tokens: SignInTokens): Promise<Role | null>;
-  /** False when the person is already bound to another provider subject. */
-  ownsSubject(userId: string, subject: string): Promise<boolean>;
+  /** Whether the person is bound to this provider subject, to another one, or to none yet. */
+  subjectBinding(userId: string, subject: string): Promise<SubjectBinding>;
   /**
    * How long a session may rely on the role of its sign-in, in seconds; null
    * when the sync keeps roles current, so sessions may be renewed.
@@ -73,7 +73,7 @@ export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Di
     return {
       mode: "keycloak",
       admit: (userId, tokens) => admit(groups, userId, tokens),
-      ownsSubject,
+      subjectBinding,
       roleMaxAgeSeconds: null,
       sync: {
         everyMinutes,
@@ -98,7 +98,7 @@ export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Di
   return {
     mode: "oidc",
     admit: (userId, tokens) => admit(groups, userId, tokens),
-    ownsSubject,
+    subjectBinding,
     roleMaxAgeSeconds: CLAIM_ROLE_MAX_AGE_SECONDS,
     sync: null,
     status: () => status(null),

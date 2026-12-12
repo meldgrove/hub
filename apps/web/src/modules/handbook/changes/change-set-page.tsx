@@ -206,7 +206,7 @@ function Actions(props: { changeSet: ChangeSet; onConflicts: (conflicts: MergeCo
   const submit = useChangeSetAction(() => changeSetApi.submit(number));
   const reopen = useChangeSetAction(() => changeSetApi.reopen(number));
   const close = useChangeSetAction(() => changeSetApi.close(number));
-  const merge = useChangeSetAction(() => mergeChangeSet(number));
+  const merge = useChangeSetAction(() => mergeChangeSet(number, changeSet.itemsVersion));
   const revert = useChangeSetAction(() => changeSetApi.revert(number));
 
   const fail = (error: unknown) => {

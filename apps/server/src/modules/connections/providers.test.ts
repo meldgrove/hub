@@ -12,6 +12,20 @@ describe("Gmail helpers", () => {
     expect(parseAddress("<ada@example.org>")).toEqual({ name: null, email: "ada@example.org" });
     expect(parseAddress("ada@example.org")).toEqual({ name: null, email: "ada@example.org" });
     expect(parseAddress("")).toEqual({ name: null, email: null });
+    expect(parseAddress('Ada "the" Lovelace <ada@example.org>')).toEqual({
+      name: 'Ada "the" Lovelace',
+      email: "ada@example.org",
+    });
+    expect(parseAddress("<>")).toEqual({ name: null, email: null });
+  });
+
+  it("parses headers a sender padded with whitespace in linear time", () => {
+    // A backtracking regex needed seconds for a few thousand spaces (cubic time).
+    const padded = `a@example.org,${"\u3000".repeat(200_000)}x`;
+    const started = performance.now();
+    expect(padded.split(",").map((part) => parseAddress(part).email)).toEqual(["a@example.org", null]);
+    expect(parseAddress(`${" ".repeat(200_000)}<ada@example.org>`).email).toBe("ada@example.org");
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("decodes the entities of previews", () => {

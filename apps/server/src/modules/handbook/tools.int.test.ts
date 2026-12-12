@@ -13,6 +13,7 @@ import {
   createTeam,
   createToken,
   createUser,
+  mergeChangeSet,
   request,
   resetDatabase,
 } from "../../test/handbook";
@@ -177,9 +178,7 @@ describe("MCP server", () => {
     expect(submitted.status).toBe("in_review");
     // The app of an editor cannot merge either.
     const editorsApp = await createToken(editor.id);
-    expect(
-      (await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { token: editorsApp })).status,
-    ).toBe(403);
+    expect((await mergeChangeSet(number, { token: editorsApp })).status).toBe(403);
     const changeSet = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId: reader.id });
     expect(changeSet.body).toMatchObject({ author: { name: "Rea Reader" }, clientName: "Claude" });
 
@@ -187,9 +186,7 @@ describe("MCP server", () => {
     expect((await getDb().select().from(pages).where(eq(pages.id, laptop.id)))[0]?.markdown).not.toContain(
       "WPA3",
     );
-    expect(
-      (await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id })).status,
-    ).toBe(200);
+    expect((await mergeChangeSet(number, { userId: editor.id })).status).toBe(200);
     const live = await data(token, "read_page", { page: "it/laptop" });
     expect(live.markdown).toContain("WPA3");
     expect(live.revision).toBe(2);

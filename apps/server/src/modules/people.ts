@@ -123,7 +123,9 @@ router.post("/directory/sync", async (c) => {
     const { people, skipped } = await sync.run();
     const message =
       `Synced ${people} people` +
-      (skipped > 0 ? `; skipped ${skipped} whose account belongs to another Keycloak user` : "");
+      (skipped > 0
+        ? `; skipped ${skipped} whose account belongs to another Keycloak user or whose email is not verified`
+        : "");
     result = { ok: true, message, latencyMs: Date.now() - started };
   } catch (error) {
     result = {

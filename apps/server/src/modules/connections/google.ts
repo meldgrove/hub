@@ -330,10 +330,18 @@ const domainOf = (address: string | null) => address?.split("@").pop()?.toLowerC
 
 /** Splits `"Ada Lovelace" <ada@example.org>` into name and address. */
 export function parseAddress(value: string): { name: string | null; email: string | null } {
-  const match = /^\s*(?:"?([^"<]*?)"?\s*)?<([^>]+)>\s*$/.exec(value);
-  if (match) return { name: match[1]?.trim() || null, email: match[2]!.trim() };
-  const email = value.trim();
-  return { name: null, email: email.includes("@") ? email : null };
+  // Senders choose these headers. Parse them in linear time: a backtracking
+  // regex took seconds on a header of a few thousand spaces and blocked the server.
+  const text = value.trim();
+  const open = text.lastIndexOf("<");
+  if (open !== -1 && text.endsWith(">")) {
+    const email = text.slice(open + 1, -1).trim();
+    if (email && !email.includes(">")) {
+      const name = text.slice(0, open).trim().replace(/^"|"$/g, "").trim();
+      return { name: name || null, email };
+    }
+  }
+  return { name: null, email: text.includes("@") ? text : null };
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };

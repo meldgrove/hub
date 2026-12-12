@@ -5,10 +5,11 @@ import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
-import { oauthClients } from "../../db/schema";
+import { oauthClients, oauthRequests } from "../../db/schema";
 import { createUser, request, resetDatabase, testApp } from "../../test/helpers";
 import { pruneAgents } from "../prune";
-import { DOCUMENT_MAX_CONCURRENT } from "./clients";
+import { DOCUMENT_MAX_CONCURRENT, MAX_NEW_UNUSED_CLIENTS } from "./clients";
+import { MAX_OPEN_REQUESTS } from "./flow";
 import { OAUTH_RATE_LIMITS } from "./rate-limit";
 import { resetRateLimitsForTests } from "./routes";
 
@@ -489,6 +490,57 @@ describe("OAuth for connected apps", () => {
     expect(left.map((row) => row.clientId).sort()).toEqual([connected, pending, recent].sort());
   });
 
+  it("caps new clients nobody connected and open sign-ins overall, whatever the addresses", async () => {
+    const metadata = { redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" };
+    const clientId = await registerPublic();
+    const [client] = await getDb().select().from(oauthClients);
+    await getDb()
+      .insert(oauthClients)
+      .values(
+        Array.from({ length: MAX_NEW_UNUSED_CLIENTS - 1 }, (_, index) => ({
+          clientId: `hub_client_flood_${index}`,
+          registration: "dynamic",
+          name: "Flood",
+          redirectUris: [REDIRECT],
+        })),
+      );
+    const full = await register(metadata);
+    expect(full.status).toBe(503);
+    expect(full.body).toMatchObject({ error: "temporarily_unavailable" });
+    // A day later they no longer count.
+    await getDb()
+      .update(oauthClients)
+      .set({ createdAt: new Date(Date.now() - 2 * 86_400_000) });
+    expect((await register(metadata)).status).toBe(201);
+
+    const signIn = {
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: REDIRECT,
+      code_challenge: pkce().challenge,
+      code_challenge_method: "S256",
+    };
+    await getDb()
+      .insert(oauthRequests)
+      .values(
+        Array.from({ length: MAX_OPEN_REQUESTS }, () => ({
+          clientId: client!.id,
+          redirectUri: REDIRECT,
+          codeChallenge: pkce().challenge,
+          expiresAt: new Date(Date.now() + 600_000),
+        })),
+      );
+    const busy = await authorize(signIn);
+    expect(busy.status).toBe(503);
+    expect(busy.location).toBeNull();
+    expect(busy.text).toContain("Too many sign-ins");
+    // Expired requests no longer count.
+    await getDb()
+      .update(oauthRequests)
+      .set({ expiresAt: new Date(Date.now() - 1000) });
+    expect((await authorize(signIn)).status).toBe(302);
+  });
+
   it("limits requests per address", async () => {
     process.env.TRUST_PROXY = "1";
     resetConfigForTests();
@@ -502,18 +554,19 @@ describe("OAuth for connected apps", () => {
     expect(refused.status).toBe(429);
     expect(refused.body).toMatchObject({ error: "temporarily_unavailable" });
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
-    // Other addresses have their own limit; IPv6 addresses count by their /64 network.
+    // Other addresses have their own limit.
     expect((await register(metadata, from("203.0.113.8"))).status).toBe(201);
 
     const params = { response_type: "code", client_id: "hub_client_unknown", redirect_uri: REDIRECT };
     for (let index = 0; index < OAUTH_RATE_LIMITS.authorize.burst; index += 1) {
       expect((await authorize(params, from("2001:db8:1:2::1"))).status).toBe(400);
     }
-    const tooMany = await authorize(params, from("2001:db8:1:2::ffff"));
+    // Sign-ins count IPv6 addresses by their /48 network.
+    const tooMany = await authorize(params, from("2001:db8:1:ffff::1"));
     expect(tooMany.status).toBe(429);
     expect(tooMany.location).toBeNull();
     expect(tooMany.text).toContain("Too many");
-    expect((await authorize(params, from("2001:db8:1:3::1"))).status).toBe(400);
+    expect((await authorize(params, from("2001:db8:2::1"))).status).toBe(400);
 
     const token = {
       grant_type: "refresh_token",
