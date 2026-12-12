@@ -1,5 +1,11 @@
 import { Hono } from "hono";
-import { crmConfirmSchema, crmLookupSchema, crmPolicyInput } from "@hub/shared/api/crm";
+import {
+  readCrmFollowUps,
+  updateCrmFollowUp,
+  crmConfirmSchema,
+  crmLookupSchema,
+  crmPolicyInput,
+} from "@hub/shared/api/crm";
 import { resolvePrincipal } from "../../auth/resolve";
 import { getDb } from "../../db/client";
 import type { AppEnv } from "../../http/env";
@@ -7,7 +13,8 @@ import { AppError, unauthorized } from "../../http/errors";
 import { jsonBody, requireAdmin, requireUser } from "../../http/middleware";
 import { begin, callback, confirm, disconnect } from "./crm-account";
 import { publicPolicy, saveCrmPolicy } from "./crm-policy";
-import { searchCrm } from "./crm-search";
+import { listFollowUps, changeFollowUp } from "./crm-provider";
+import { searchCrm, withFollowUps } from "./crm-search";
 
 const crm = new Hono<AppEnv>();
 
@@ -28,6 +35,25 @@ crm.put("/policy", async (c) => {
 });
 
 crm.post("/start", async (c) => c.json({ url: await begin(requireUser(c)) }));
+
+crm.post("/follow-ups/start", async (c) => c.json({ url: await begin(requireUser(c), true) }));
+
+crm.post("/follow-ups", async (c) => {
+  const actor = requireUser(c);
+  const { binding } = await jsonBody(c, readCrmFollowUps);
+  const result = await withFollowUps(actor.id, binding, c.req.raw.signal, listFollowUps);
+  const current = await resolvePrincipal(getDb(), c.req.raw.headers);
+  if (!current || current.id !== actor.id || current.sessionId !== actor.sessionId) throw unauthorized();
+  return c.json(result);
+});
+crm.post("/follow-ups/change", async (c) => {
+  const actor = requireUser(c);
+  const { binding, change } = await jsonBody(c, updateCrmFollowUp);
+  await withFollowUps(actor.id, binding, c.req.raw.signal, (origin, token, signal) =>
+    changeFollowUp(origin, token, signal, change),
+  );
+  return c.body(null, 204);
+});
 
 crm.get("/callback", async (c) => {
   const user = c.get("principal");

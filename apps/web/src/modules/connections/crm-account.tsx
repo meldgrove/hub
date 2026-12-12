@@ -12,7 +12,7 @@ import { crmMessages } from "./crm-messages";
 import { messages } from "./messages";
 
 export function refreshCrm(client: QueryClient) {
-  for (const key of ["connections", "agent-apps", "oauth-request"]) {
+  for (const key of ["connections", "agent-apps", "oauth-request", "crm-follow-ups"]) {
     void client.invalidateQueries({ queryKey: [key] });
   }
 }
@@ -55,6 +55,10 @@ export function CrmRow({ crm }: { crm: CrmAccount }) {
         <h3 className="font-medium">{t("title")}</h3>
         {origin ? <p className="text-muted-foreground text-sm">{t("hint", { origin })}</p> : null}
         <p className="mt-1 text-sm">{state}</p>
+        {(pending?.followUps || (!pending && crm.followUps)) && <p className="text-sm">{t("permission")}</p>}
+        {origin && !pending && !crm.followUps && (
+          <p className="text-muted-foreground mt-1 text-sm">{t("optIn")}</p>
+        )}
         {pending && origin ? (
           <p className="mt-2 font-medium">{t("confirm", { name: pending.name, origin })}</p>
         ) : null}
@@ -89,6 +93,17 @@ export function CrmRow({ crm }: { crm: CrmAccount }) {
                 {common(account ? "reconnect" : "connect")}
               </Button>
             ) : null}
+            {origin && !crm.followUps && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  connect.mutate("crm/follow-ups", { onError: (error) => toast.error(errorMessage(error)) })
+                }
+              >
+                {t("connectBoth")}
+              </Button>
+            )}
             {account ? (
               <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
                 {common("disconnect")}
