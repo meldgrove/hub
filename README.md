@@ -93,3 +93,8 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   webhook to a space from GitHub that bots find as `itkb`.
 - [Architecture](docs/architecture.md): how it works inside.
 - [Contributing](CONTRIBUTING.md): development setup, checks, releases.
+
+## License
+
+Licensed under the [GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`).
