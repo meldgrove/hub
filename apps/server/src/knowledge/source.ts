@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
-import { knowledgeDocuments, knowledgeQueue } from "../db/schema";
+import { knowledgeDocuments, knowledgeQueue, type SearchFacts } from "../db/schema";
 import type { Readers } from "./readers";
 
 /*
@@ -38,6 +38,8 @@ export type SourceDocument = {
   date: Date | null;
   /** Short facts, e.g. the team. */
   metadata: DocumentFacts;
+  /** For search only. The owning team and the key of a replacement in this source. */
+  search?: SearchFacts;
   /**
    * Who may read it: every member, or only some teams and people. Search,
    * AI apps and bots find and open it only for them.

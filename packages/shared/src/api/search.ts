@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { timeZoneSchema } from "../locale";
+import { idSchema } from "./common";
 
 /*
  * Search across the Hub: the documents modules put in the shared index
@@ -65,6 +67,41 @@ export const searchResultsSchema = z.object({
   semantic: z.boolean(),
 });
 export type SearchResults = z.infer<typeof searchResultsSchema>;
+
+/** The member search page extends the query and hits used by quick search. */
+const day = z.iso.date().refine((value) => !value.startsWith("0000-"));
+export const searchFiltersSchema = z.object({
+  source: z.string().regex(KNOWLEDGE_SOURCE_PATTERN).optional(),
+  type: z.string().regex(KNOWLEDGE_SOURCE_PATTERN).optional(),
+  team: idSchema.optional(),
+  from: day.optional(),
+  to: day.optional(),
+});
+export type SearchFilters = z.infer<typeof searchFiltersSchema>;
+export const memberSearchSchema = searchQuerySchema
+  .extend({ ...searchFiltersSchema.shape, timeZone: timeZoneSchema.optional() })
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ["to"],
+    message: "Choose an end date on or after the start date",
+  });
+
+export type MemberSearch = z.infer<typeof memberSearchSchema>;
+
+export const memberHitSchema = searchHitSchema.extend({
+  match: z.enum(["reference", "words", "meaning", "both"]),
+  /** Missing for a current decision. A replacement can itself be replaced or unavailable. */
+  replaced: z.object({ current: z.object({ ref: z.string(), path: z.string() }).nullable() }).optional(),
+});
+export type MemberHit = z.infer<typeof memberHitSchema>;
+export const memberResultsSchema = searchResultsSchema.extend({ items: z.array(memberHitSchema) });
+export type MemberResults = z.infer<typeof memberResultsSchema>;
+
+export const searchOptionsSchema = z.object({
+  sources: z.array(z.string()),
+  types: z.array(z.string()),
+  teams: z.array(z.object({ id: idSchema, name: z.string() })),
+});
+export type SearchOptions = z.infer<typeof searchOptionsSchema>;
 
 export const documentMetadataValueSchema = z.union([
   z.string(),

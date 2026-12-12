@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * queues an entry at each change.
  */
 export const logbookKnowledge: KnowledgeSource = {
-  version: 1,
+  version: 2,
 
   async document(db: DbOrTx, key: string) {
     if (!UUID.test(key)) return null;
@@ -26,6 +26,8 @@ export const logbookKnowledge: KnowledgeSource = {
         searchText: logbookEntries.searchText,
         impact: logbookEntries.impact,
         team: teams.name,
+        teamId: logbookEntries.teamId,
+        supersededBy: logbookEntries.supersededById,
         effectiveDate: logbookDecisions.effectiveDate,
         date: sql<Date>`coalesce(${logbookEntries.editedAt}, ${logbookEntries.publishedAt}, ${logbookEntries.submittedAt}, ${logbookEntries.createdAt})`.mapWith(
           logbookEntries.createdAt,
@@ -47,6 +49,7 @@ export const logbookKnowledge: KnowledgeSource = {
       body: row.searchText,
       status: row.status,
       date: row.date,
+      search: { teamId: row.teamId, supersededBy: row.supersededBy },
       metadata: {
         team: row.team,
         impact: row.impact,

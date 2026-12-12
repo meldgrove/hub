@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { DEFAULT_PERIODS, noteInputSchema, type NoteInput } from "@hub/shared/api/logbook";
+import {
+  DEFAULT_PERIODS,
+  decisionInputSchema,
+  noteInputSchema,
+  type NoteInput,
+} from "@hub/shared/api/logbook";
 import { HIGHLIGHT_END, HIGHLIGHT_START } from "@hub/shared/api/search";
 import { proposalDraftSchema } from "@hub/shared/api/proposals";
 import { enableModule } from "../core/modules";
 import { getSetting } from "../core/settings";
 import { getDb } from "../db/client";
 import { knowledgeDocuments, knowledgeQueue, teams, userTeams } from "../db/schema";
-import { createNote, editNote } from "../modules/logbook/entries";
+import { createNote, editNote, logDecision } from "../modules/logbook/entries";
 import { logbookKnowledge } from "../modules/logbook/knowledge";
 import { saveDraft } from "../modules/logbook/process";
 import { putProcessSettings } from "../modules/logbook/settings";
@@ -143,7 +148,9 @@ describe("the index", () => {
     };
     // The Logbook was never indexed: its first run reads every entry.
     expect(await index({ pages })).toEqual({ read: 3 });
-    expect(await getSetting(db, "knowledge")).toEqual({ versions: { logbook: 1, pages: 1 } });
+    expect(await getSetting(db, "knowledge")).toEqual({
+      versions: { logbook: logbookKnowledge.version, pages: 1 },
+    });
     expect((await search("travel")).map((hit) => hit.id)).toEqual(["pages:a"]);
     expect(await getDocument(db, anyone, "pages:a")).toMatchObject({
       title: "Travel",
@@ -168,7 +175,7 @@ describe("the index", () => {
     expect(await search("holidays")).toHaveLength(1);
     await index();
     expect(await search("holidays")).toEqual([]);
-    expect(await getSetting(db, "knowledge")).toEqual({ versions: { logbook: 1 } });
+    expect(await getSetting(db, "knowledge")).toEqual({ versions: { logbook: logbookKnowledge.version } });
   });
 
   it("leaves out the documents of a module that is off", async () => {
@@ -183,6 +190,91 @@ describe("the index", () => {
 });
 
 describe("the search API", () => {
+  const get = (query: string) => request("GET", `/api/v1/search?${query}`, { userId: member });
+  const options = () => request("GET", "/api/v1/search/filters", { userId: member });
+
+  it("combines filters before ranking, with inclusive local dates even on a short day", async () => {
+    const when = (iso: string) => createNote(db, ada, note(), new Date(iso));
+    await when("2026-03-28T22:59:59Z");
+    await when("2026-03-28T23:00:00Z");
+    await when("2026-03-29T21:59:59Z");
+    await when("2026-03-29T22:00:00Z");
+    await createNote(db, ada, note({ type: "learning" }), new Date("2026-03-29T21:59:59.500Z"));
+    await index();
+    const query = "q=checklist&timeZone=Europe/Berlin&from=2026-03-29&to=2026-03-29";
+    const filtered = `${query}&source=logbook&team=${team}&type=update`;
+    expect((await get(filtered)).body.items).toMatchObject([
+      { ref: "LB-3", match: "words" },
+      { ref: "LB-2", match: "words" },
+    ]);
+    expect((await get(`${filtered}&limit=1`)).body.items).toMatchObject([{ ref: "LB-3" }]);
+    // A native date input sends the year one digit at a time.
+    expect((await get("q=checklist&from=0002-03-29")).body.items).toHaveLength(5);
+    expect((await get(`${query}&team=${crypto.randomUUID()}`)).body.items).toEqual([]);
+    expect((await get("q=LB-2&source=handbook")).body.items).toEqual([]);
+    expect((await get("q=lb-2&limit=1")).body.items).toMatchObject([{ ref: "LB-2", match: "reference" }]);
+    expect((await options()).body).toEqual({
+      sources: ["logbook"],
+      types: ["learning", "update"],
+      teams: [{ id: team, name: "Engineering" }],
+    });
+    await enableModule(db, "logbook", false);
+    expect((await get(filtered)).body.items).toEqual([]);
+    expect((await options()).body).toEqual({ sources: [], types: [], teams: [] });
+  });
+
+  it("marks replaced decisions and links to the current readable decision outside the filters", async () => {
+    const record = (title: string, supersedesId?: string) =>
+      logDecision(
+        db,
+        ada,
+        decisionInputSchema.parse({
+          ...note(),
+          type: "decision",
+          title,
+          supersedesId,
+          reversibility: "two_way",
+          decisionText: title,
+          rationale: "We need a clear budget.",
+          deciderId: ada.personId,
+          howDecided: "role_decision",
+          decidedOn: "2025-01-01",
+        }),
+      );
+    const first = await record("Original budget");
+    const next = await record("Interim budget", first.id);
+    await index();
+    const last = await record("Current budget", next.id);
+    await index();
+    const original = async () => (await get("q=Original&limit=1")).body.items[0];
+    expect(await original()).toMatchObject({
+      ref: "LB-1",
+      status: "published",
+      replaced: { current: { ref: "LB-3", path: "/logbook/LB-3" } },
+    });
+    expect((await get("q=LB-3")).body.items[0]).not.toHaveProperty("replaced");
+    expect((await getDocument(db, anyone, `logbook:${first.id}`))?.metadata).toEqual({
+      team: "Engineering",
+      impact: "small",
+    });
+    await noteChanged(db, "logbook", last.id, { narrowsAccess: true });
+    expect((await original()).replaced).toEqual({ current: null });
+  });
+
+  it("requires membership and validates filters", async () => {
+    expect((await request("GET", "/api/v1/search/filters")).status).toBe(401);
+    for (const bad of [
+      "team=x",
+      "type=*",
+      "source=*",
+      "from=2026-02-29",
+      "from=2026-04-02&to=2026-04-01",
+      "timeZone=nope",
+    ]) {
+      expect((await get(`q=x&${bad}`)).status).toBe(422);
+    }
+  });
+
   it("finds documents for members and fetches one", async () => {
     const created = await createNote(db, ada, note());
     await index();

@@ -30,8 +30,9 @@ day at a glance and everyone shares decisions, meeting notes and pages.
 - **Sign-in** through OpenID Connect for members and admins. Signing out at
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
-- **Search** across the Hub by words, and by meaning with pgvector in its
-  PostgreSQL and an embedding model of your choice.
+- **[Search](docs/search.md)** by words or meaning. Filter by source,
+  owning team, date and document type. Each result explains the match
+  and flags decisions that have been replaced.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in) and can disconnect it at any time. Apps read what
   the person can read. Bots such as Crew search with service tokens
