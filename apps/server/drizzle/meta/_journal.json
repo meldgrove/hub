@@ -183,6 +183,13 @@
       "when": 1797071580975,
       "tag": "0025_retire_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797074335945,
+      "tag": "0026_hub_app_switch",
+      "breakpoints": true
     }
   ]
 }

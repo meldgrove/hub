@@ -11,6 +11,7 @@ import { meetingsModule } from "./meetings";
 import meta from "./meta";
 import people from "./people";
 import search from "./search";
+import { switcherModule } from "./switcher";
 
 /**
  * Every module of the Hub. Only `http/app.ts` and the worker read this list;
@@ -23,6 +24,7 @@ export const MODULES: ServerModule[] = [
   { id: "search", core: true, api: search },
   { id: "agents", core: true, api: agents },
   { id: "agenda", core: true, api: agenda },
+  switcherModule,
   connectionsModule,
   briefModule,
   logbookModule,

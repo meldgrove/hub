@@ -1,3 +1,4 @@
+import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LayoutDashboard, ShieldCheck, X } from "lucide-react";
@@ -62,6 +63,7 @@ export function AdminLayout() {
 /** The frame of both areas; they share the search, the user menu and the breadcrumbs. */
 function HubFrame({ area }: { area: "hub" | "admin" }) {
   const me = useMe();
+  const applications = useApplications();
   const t = useT(navMessages);
   const locale = useLocale();
   const modules = useModules();
@@ -143,6 +145,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
 
   const frame = (
     <AppFrame
+      applications={applications}
       app={
         area === "admin"
           ? { name: t("admin"), description: appName, icon: <ShieldCheck />, href: "/admin" }
