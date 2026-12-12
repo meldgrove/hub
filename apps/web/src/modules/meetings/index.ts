@@ -7,8 +7,8 @@ export const meetingsModule: WebModule = {
   id: "meetings",
   name: { en: "Meetings", de: "Meetings" },
   description: {
-    en: "A shared log for each meeting: notes, decisions and tasks. After a meeting in someone's calendar, the overview asks what came out of it.",
-    de: "Ein gemeinsames Protokoll für jedes Meeting: Notizen, Entscheidungen und Aufgaben. Nach einem Meeting im Kalender fragt die Übersicht, was herauskam.",
+    en: "A shared log for each meeting: notes and decisions. After a meeting in someone's calendar, the overview asks what came out of it.",
+    de: "Ein gemeinsames Protokoll für jedes Meeting: Notizen und Entscheidungen. Nach einem Meeting im Kalender fragt die Übersicht, was herauskam.",
   },
   routes,
   adminRoutes,

@@ -23,7 +23,7 @@ const me: Me = {
   locale: "en",
   timeZone: "UTC",
   teams: [],
-  modules: ["projects", "logbook", "meetings"],
+  modules: ["logbook", "meetings"],
 };
 
 function renderWithRouter(ui: ReactNode) {
@@ -83,16 +83,7 @@ const log = (overrides: Partial<MeetingLog> = {}): MeetingLog => ({
     { name: "Anna Partner", email: "anna@partner.example.net", personId: null, internal: false },
   ],
   decisions: [{ id: "1b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e", text: "We take the smaller venue." }],
-  tasks: [
-    {
-      id: "2b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
-      title: "Book the venue",
-      assignee: { id: LEA, name: "Lea" },
-      dueDate: "2026-12-15",
-      taskNumber: null,
-      done: false,
-    },
-  ],
+  tasks: [],
   drafts: [],
   writtenBy: { id: LEA, name: "Lea" },
   createdAt: "2026-12-10T10:05:00.000Z",
@@ -121,15 +112,7 @@ describe("the overview's card", () => {
           draft: true,
         },
       ],
-      today: [
-        {
-          eventId: "kim-weekly",
-          title: "Weekly sync",
-          start: "2026-12-10T13:00:00Z",
-          previous: { id: LOG, startsAt: "2026-12-03T13:00:00.000Z" },
-          openTasks: 2,
-        },
-      ],
+      today: [],
     };
     const calls = fakeApi({ "GET /api/v1/meetings/overview": overview });
     renderWithRouter(<MeetingsCard />);
@@ -137,10 +120,6 @@ describe("the overview's card", () => {
     expect(await within(card).findByText("Budget review")).toBeInTheDocument();
     expect(within(card).getByText(/with 2 others/)).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Open log" })).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: /2 open tasks from last time/ })).toHaveAttribute(
-      "href",
-      `/meetings/${LOG}`,
-    );
     await userEvent.click(within(card).getByRole("button", { name: "Don't log" }));
     await waitFor(() =>
       expect(calls).toContainEqual({
@@ -153,7 +132,7 @@ describe("the overview's card", () => {
 });
 
 describe("a meeting log", () => {
-  it("shows every member the notes, decisions and tasks, and writing only to the meeting's people", async () => {
+  it("shows every member the notes and decisions, and writing only to the meeting's people", async () => {
     fakeApi({ [`GET /api/v1/meetings/logs/${LOG}`]: log() });
     renderWithRouter(<LogPage id={LOG} />);
     expect(await screen.findByRole("heading", { name: "Budget review", level: 1 })).toBeInTheDocument();
@@ -163,10 +142,7 @@ describe("a meeting log", () => {
     expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
     expect(screen.getByText(/external/)).toBeInTheDocument();
 
-    const tasks = screen.getByRole("list", { name: "Tasks" });
-    expect(within(tasks).getByText("Book the venue")).toBeInTheDocument();
-    expect(within(tasks).getByText(/Lea · due 15 Dec 2026/)).toBeInTheDocument();
-    expect(within(tasks).getByText("Open")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Tasks" })).not.toBeInTheDocument();
 
     // A decision goes to the Logbook's form, filled in, with a link back.
     const toLogbook = screen.getByRole("link", { name: "Add to Logbook" });
@@ -180,35 +156,27 @@ describe("a meeting log", () => {
   it("adds a suggestion of the AI model only when the person confirms it", async () => {
     const suggestions: Suggestions = {
       decisions: ["Anna sends the quote by Friday."],
-      tasks: [{ title: "Send the invitation", assigneeId: LEA, dueDate: "2026-12-18" }],
+      tasks: [],
     };
     const calls = fakeApi({
       [`GET /api/v1/meetings/logs/${LOG}`]: log({ canEdit: true, canSuggest: true }),
       "GET /api/v1/people": { items: [], teams: [] },
       [`POST /api/v1/meetings/logs/${LOG}/suggestions`]: suggestions,
-      [`POST /api/v1/meetings/logs/${LOG}/tasks`]: {
-        id: "3b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
-        taskNumber: 4,
-      },
+      [`POST /api/v1/meetings/logs/${LOG}/decisions`]: { id: LOG },
     });
     renderWithRouter(<LogPage id={LOG} />);
     await userEvent.click(await screen.findByRole("button", { name: "Suggest" }));
-    const task = (await screen.findByText("Send the invitation")).closest("li")!;
-    expect(within(task).getByText(/Lea · 2026-12-18/)).toBeInTheDocument();
-    expect(calls.filter((call) => call.method === "POST" && call.path.endsWith("/tasks"))).toEqual([]);
-
-    await userEvent.click(within(task).getByRole("button", { name: "Add" }));
+    const decision = (await screen.findByText("Anna sends the quote by Friday.")).closest("li")!;
+    expect(calls.filter((call) => call.path.endsWith("/decisions"))).toEqual([]);
+    await userEvent.click(within(decision).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(calls).toContainEqual({
         method: "POST",
-        path: `/api/v1/meetings/logs/${LOG}/tasks`,
-        body: { title: "Send the invitation", assigneeId: LEA, dueDate: "2026-12-18" },
+        path: `/api/v1/meetings/logs/${LOG}/decisions`,
+        body: { text: "Anna sends the quote by Friday." },
       }),
     );
-    await waitFor(() => expect(screen.queryByText("Send the invitation")).not.toBeInTheDocument());
-    // The decision waits for its own confirmation.
-    expect(screen.getByText("Anna sends the quote by Friday.")).toBeInTheDocument();
-    expect(calls.filter((call) => call.path.endsWith("/decisions"))).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
   });
 
   it("takes a pasted transcript from the meeting's people and shows it to readers on request", async () => {

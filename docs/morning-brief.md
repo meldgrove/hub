@@ -21,12 +21,12 @@ decisions), each with a link to the item.
 
 Only what the person sees in the Hub, and only for the person the brief is for:
 
-| Source    | What the model gets                                                                                                                                                                                                                                                                          |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Meetings  | Title, time, number of people, whether the person answered. No attendee names or addresses, no locations or links.                                                                                                                                                                           |
-| Emails    | The [important emails](#important-emails): sender, subject and Gmail's preview. Never the text.                                                                                                                                                                                              |
-| Waiting   | What **Needs you today** on the overview shows, without emails: Logbook steps waiting for the person, Handbook change sets to review, and Projects and Notion tasks due today or overdue, at most 20. What it is, title, project, space or Notion database, due date, whether it is overdue. |
-| Decisions | From the [Logbook](logbook.md): decisions decided or logged since the person's last brief (the last three days before the first one), still in force, large ones first, at most 10. Title, summary, impact and owning team.                                                                  |
+| Source    | What the model gets                                                                                                                                                                                                                                                    |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Meetings  | Title, time, number of people, whether the person answered. No attendee names or addresses, no locations or links.                                                                                                                                                     |
+| Emails    | The [important emails](#important-emails): sender, subject and Gmail's preview. Never the text.                                                                                                                                                                        |
+| Waiting   | What **Needs you today** on the overview shows, without emails: Logbook steps waiting for the person, Handbook change sets to review, and Notion tasks due today or overdue, at most 20. What it is, title, space or Notion database, due date, whether it is overdue. |
+| Decisions | From the [Logbook](logbook.md): decisions decided or logged since the person's last brief (the last three days before the first one), still in force, large ones first, at most 10. Title, summary, impact and owning team.                                            |
 
 It also gets today's date. It does not get the person's name or email
 address. The Hub stores what the model wrote (the summary and the points),

@@ -1,13 +1,12 @@
-import { and, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
-import type { MeetingsOverview, OpenMeeting, SeriesToday, UnloggedList } from "@hub/shared/api/meetings";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import type { MeetingsOverview, OpenMeeting, UnloggedList } from "@hub/shared/api/meetings";
 import type { SourceState } from "@hub/shared/api/overview";
 import { moduleActive } from "../../core/modules";
-import { dateIn, dayBounds, startOfDate, zoneOrUtc } from "../../core/time";
+import { dayBounds, startOfDate, zoneOrUtc } from "../../core/time";
 import type { DbOrTx } from "../../db/client";
 import { users } from "../../db/schema";
 import { AppError, notFound } from "../../http/errors";
 import { calendarEventOf, calendarOf, type CalendarEvent, type Person } from "../connections";
-import { taskStates } from "../projects";
 import { skipMeeting, startLog, type Writer } from "./commands";
 import {
   askSince,
@@ -19,7 +18,7 @@ import {
   UNLOGGED_DAYS,
 } from "./rules";
 import { internalDomains } from "./settings";
-import { meetingDecisions, meetingDrafts, meetings, meetingSkips, meetingTasks } from "./schema";
+import { meetingDecisions, meetingDrafts, meetings, meetingSkips } from "./schema";
 
 /*
  * Meetings from the person's calendar (Connections): which ones wait for
@@ -35,7 +34,7 @@ async function knownMeetings(db: DbOrTx, keys: string[]) {
       skipped: new Set<string>(),
     };
   // `"meetings"."id"`: a bare "id" would be the inner table's.
-  const count = (table: typeof meetingDecisions | typeof meetingTasks | typeof meetingDrafts) =>
+  const count = (table: typeof meetingDecisions | typeof meetingDrafts) =>
     sql<number>`(select count(*)::int from ${table} where ${table.meetingId} = ${meetings}."id")`;
   const [logs, skips] = await Promise.all([
     db
@@ -45,7 +44,6 @@ async function knownMeetings(db: DbOrTx, keys: string[]) {
         notes: meetings.notes,
         transcript: sql<boolean>`${meetings.transcript} <> ''`,
         decisions: count(meetingDecisions),
-        tasks: count(meetingTasks),
         drafts: count(meetingDrafts),
       })
       .from(meetings)
@@ -93,33 +91,7 @@ async function calendar(db: DbOrTx, person: Person, start: Date, end: Date) {
   return calendarOf(person, { start, end });
 }
 
-/** The last log of a series before `start`, and how many of its tasks are open (as its log shows them). */
-async function lastOfSeries(db: DbOrTx, seriesKey: string, start: Date, viewerId: string) {
-  const [log] = await db
-    .select({ id: meetings.id, startsAt: meetings.startsAt })
-    .from(meetings)
-    .where(and(eq(meetings.seriesKey, seriesKey), lt(meetings.startsAt, start)))
-    .orderBy(desc(meetings.startsAt))
-    .limit(1);
-  if (!log) return null;
-  const tasks = await db
-    .select({ projectTaskId: meetingTasks.projectTaskId })
-    .from(meetingTasks)
-    .where(eq(meetingTasks.meetingId, log.id));
-  const linked = tasks.flatMap((task) => (task.projectTaskId ? [task.projectTaskId] : []));
-  const states = (await moduleActive(db, "projects")) ? await taskStates(db, linked, viewerId) : null;
-  // Closed only when Projects says so; tasks without a task there stay open.
-  const open = tasks.filter(
-    (task) => !(task.projectTaskId && states?.get(task.projectTaskId)?.open === false),
-  ).length;
-  return { log, open };
-}
-
-/**
- * The overview's card: meetings of the last `ASK_WORKING_DAYS` working days
- * that wait for their log, and today's meetings of a series whose last log
- * has open tasks.
- */
+/** Recent calendar meetings waiting for a log. */
 export async function meetingsOverview(
   db: DbOrTx,
   person: Person,
@@ -129,22 +101,7 @@ export async function meetingsOverview(
   const day = dayBounds(now, zone);
   const read = await calendar(db, person, startOfDate(askSince(day.date), zone), day.end);
   if (read.state !== "ok") return { state: read.state, toLog: [], today: [] };
-  const today: SeriesToday[] = [];
-  for (const entry of read.items) {
-    const series = seriesKeyOf(entry);
-    if (!series || !isLoggable(entry) || Date.parse(entry.end) <= now.getTime()) continue;
-    if (dateIn(new Date(entry.start), zone) !== day.date) continue;
-    const last = await lastOfSeries(db, series, new Date(entry.start), person.id);
-    if (!last || last.open === 0) continue;
-    today.push({
-      eventId: entry.id,
-      title: entry.title,
-      start: entry.start,
-      previous: { id: last.log.id, startsAt: last.log.startsAt.toISOString() },
-      openTasks: last.open,
-    });
-  }
-  return { state: "ok", toLog: await waiting(db, read.items, now), today };
+  return { state: "ok", toLog: await waiting(db, read.items, now), today: [] };
 }
 
 /** The person's meetings of the last `UNLOGGED_DAYS` days without a log (the meetings page). */

@@ -6,30 +6,19 @@ import type { MeetingPrep as Prep } from "@hub/shared/api/overview";
 import { Button } from "@/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/components/collapsible";
 import { Skeleton } from "@/ui/components/skeleton";
-import { cn } from "@/ui/lib/utils";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { useFormatter } from "@/lib/format";
-import { useTimeZone } from "@/hooks/use-me";
 import { useMeetingPrep } from "./day-api";
 import { messages } from "./day-messages";
 
-/** Today's date (YYYY-MM-DD) in the person's time zone. */
-const todayIn = (timeZone: string | undefined) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    new Date(),
-  );
-
 const isEmpty = (prep: Prep) =>
-  prep.people.length + prep.guests.length + prep.tasks.length + prep.decisions.length + prep.pages.length ===
-  0;
+  prep.people.length + prep.guests.length + prep.decisions.length + prep.pages.length === 0;
 
-/** "2 open tasks, 1 decision", or "who is coming" when there is nothing else. */
+/** "2 pages, 1 decision", or "who is coming" when there is nothing else. */
 function useSummary() {
   const t = useT(messages);
   return (prep: Prep) => {
     const parts = [
-      prep.tasks.length > 0 ? t("prepTasks", { count: prep.tasks.length }) : null,
       prep.decisions.length > 0 ? t("prepDecisions", { count: prep.decisions.length }) : null,
       prep.pages.length > 0 ? t("prepPages", { count: prep.pages.length }) : null,
     ].filter((part): part is string => part !== null);
@@ -56,8 +45,6 @@ function HubLink({ url, children }: { url: string; children: ReactNode }) {
 
 function PrepDetails({ prep }: { prep: Prep }) {
   const t = useT(messages);
-  const format = useFormatter();
-  const today = todayIn(useTimeZone());
   if (isEmpty(prep)) return <p className="text-muted-foreground">{t("prepNothing")}</p>;
   const coming = [
     ...prep.people.map((person) =>
@@ -70,28 +57,6 @@ function PrepDetails({ prep }: { prep: Prep }) {
       {coming.length > 0 ? (
         <Section title={t("prepWhoTitle")}>
           <p>{coming.join(" · ")}</p>
-        </Section>
-      ) : null}
-      {prep.tasks.length > 0 ? (
-        <Section title={t("prepTasksTitle")}>
-          <ul className="grid gap-1">
-            {prep.tasks.map((task) => (
-              <li key={task.url}>
-                <HubLink url={task.url}>
-                  <span className="text-muted-foreground tabular-nums">{task.ref}</span> {task.title}
-                </HubLink>
-                <span className="text-muted-foreground">
-                  {task.yours ? ` · ${t("prepYou")}` : task.assignee ? ` · ${task.assignee}` : null}
-                  {task.due ? (
-                    <span className={cn(task.due < today && "text-destructive")}>
-                      {" · "}
-                      {t("due", { date: format.date(task.due) })}
-                    </span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
         </Section>
       ) : null}
       {prep.decisions.length > 0 ? (
@@ -125,8 +90,7 @@ function PrepDetails({ prep }: { prep: Prep }) {
 }
 
 /**
- * "Prepared for you": who is coming, the open tasks between the person and
- * them, and decisions and Handbook pages that belong to the meeting. One
+ * "Prepared for you": who is coming, decisions and Handbook pages that belong to the meeting. One
  * line that opens; with `eager` it is read at once, so the line can say
  * what is there (today's meetings), else when it opens (Coming up).
  */

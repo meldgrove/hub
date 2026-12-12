@@ -38,13 +38,12 @@ describe("meetings to log", () => {
     expect(askSince("2026-12-16") <= "2026-12-12").toBe(false);
   });
 
-  it("count as written once they have notes, a decision or a task", () => {
-    const empty = { notes: "", transcript: false, decisions: 0, tasks: 0 };
+  it("count as written once they have notes, a transcript or a decision", () => {
+    const empty = { notes: "", transcript: false, decisions: 0 };
     expect(isWritten({ ...empty, notes: " \n" })).toBe(false);
     expect(isWritten({ ...empty, notes: "x" })).toBe(true);
     expect(isWritten({ ...empty, transcript: true })).toBe(true);
     expect(isWritten({ ...empty, decisions: 1 })).toBe(true);
-    expect(isWritten({ ...empty, tasks: 1 })).toBe(true);
   });
 });
 

@@ -3,7 +3,7 @@ import { orderAgenda, plusDays, standingOf, type AgendaItem } from "./agenda";
 
 const item = (id: string, fields: Partial<AgendaItem> = {}): AgendaItem => ({
   id,
-  source: "projects",
+  source: "notion",
   kind: "task",
   action: null,
   count: null,
@@ -13,7 +13,7 @@ const item = (id: string, fields: Partial<AgendaItem> = {}): AgendaItem => ({
   due: null,
   at: null,
   waitingFor: null,
-  url: `/projects/tasks/${id}`,
+  url: `https://notion.example.org/${id}`,
   note: null,
   ...fields,
 });

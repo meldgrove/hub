@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { idList, idSchema, optionalDate, optionalId, requiredText } from "./common";
+import { idList, idSchema, requiredText } from "./common";
 import { sourceStateSchema } from "./overview";
 
 /*
  * Meetings (docs/meetings.md): one shared meeting log per meeting, with
- * notes, decisions and tasks. After a meeting in a person's calendar, the
+ * notes and decisions. After a meeting in a person's calendar, the
  * overview asks what came out of it. Every member reads every log; the
  * meeting's people from the Hub (and whoever started the log) write in it.
- * Tasks go to the inbox of Projects; a decision can go to the Logbook.
+ * A decision can go to the Logbook.
  */
 
 export const TITLE_MAX = 200;
@@ -15,7 +15,6 @@ export const NOTES_MAX = 50_000;
 /** About three hours of talk; the API takes at most 512 KiB a request. */
 export const TRANSCRIPT_MAX = 200_000;
 export const DECISION_MAX = 1_000;
-export const TASK_TITLE_MAX = 200;
 export const ATTENDEES_MAX = 100;
 export const DOMAINS_MAX = 20;
 export const RETENTION_MONTHS_MAX = 120;
@@ -44,21 +43,11 @@ export const openMeetingSchema = z.object({
 });
 export type OpenMeeting = z.infer<typeof openMeetingSchema>;
 
-/** A meeting of a series today whose last log has open tasks. */
-export const seriesTodaySchema = z.object({
-  eventId: z.string(),
-  title: z.string().nullable(),
-  start: z.string(),
-  previous: z.object({ id: idSchema, startsAt: z.string() }),
-  openTasks: z.number().int(),
-});
-export type SeriesToday = z.infer<typeof seriesTodaySchema>;
-
-/** The overview's card: meetings to log, and today's series with open tasks. */
+/** Meetings waiting for a log. The retired fields stay empty for older clients. */
 export const meetingsOverviewSchema = z.object({
   state: sourceStateSchema,
   toLog: z.array(openMeetingSchema),
-  today: z.array(seriesTodaySchema),
+  today: z.tuple([]),
 });
 export type MeetingsOverview = z.infer<typeof meetingsOverviewSchema>;
 
@@ -81,7 +70,7 @@ export const logSummarySchema = z.object({
   endsAt: z.string(),
   attendees: z.number().int(),
   decisions: z.number().int(),
-  tasks: z.number().int(),
+  tasks: z.literal(0),
   writtenBy: personRefSchema.nullable(),
 });
 export type LogSummary = z.infer<typeof logSummarySchema>;
@@ -105,18 +94,6 @@ export type Attendee = z.infer<typeof attendeeSchema>;
 export const meetingDecisionSchema = z.object({ id: idSchema, text: z.string() });
 export type MeetingDecision = z.infer<typeof meetingDecisionSchema>;
 
-export const meetingTaskSchema = z.object({
-  id: idSchema,
-  title: z.string(),
-  assignee: personRefSchema.nullable(),
-  dueDate: z.string().nullable(),
-  /** The task in Projects (T-<number>), for the people who may open it there. */
-  taskNumber: z.number().int().nullable(),
-  /** From Projects; null while Projects is off or when the task is gone. */
-  done: z.boolean().nullable(),
-});
-export type MeetingTask = z.infer<typeof meetingTaskSchema>;
-
 export const meetingDraftSchema = z.object({
   id: idSchema,
   /** The AI app that wrote it. */
@@ -134,15 +111,13 @@ export const LOG_ACTIONS = [
   "transcript.changed",
   "decision.added",
   "decision.removed",
-  "task.added",
-  "task.removed",
   "draft.added",
   "draft.used",
   "draft.dismissed",
 ] as const;
 export type LogAction = (typeof LOG_ACTIONS)[number];
 
-/** A change of a log. `before` and `after` keep the texts (notes, the transcript, a decision, a task). */
+/** A change of a log. `before` and `after` keep the texts (notes, the transcript, a decision). */
 export const logEventSchema = z.object({
   at: z.string(),
   actor: personRefSchema.nullable(),
@@ -166,7 +141,7 @@ export const meetingLogSchema = z.object({
   fromCalendar: z.boolean(),
   attendees: z.array(attendeeSchema),
   decisions: z.array(meetingDecisionSchema),
-  tasks: z.array(meetingTaskSchema),
+  tasks: z.tuple([]),
   /** AI apps' drafts, for the people who write in the log. */
   drafts: z.array(meetingDraftSchema),
   writtenBy: personRefSchema.nullable(),
@@ -177,9 +152,9 @@ export const meetingLogSchema = z.object({
   canDelete: z.boolean(),
   /** An AI model is set up and the person writes in the log. */
   canSuggest: z.boolean(),
-  /** The last log of the same series, with its open tasks. */
+  /** The last log of the same series. */
   previous: z
-    .object({ id: idSchema, title: z.string(), startsAt: z.string(), tasks: z.array(meetingTaskSchema) })
+    .object({ id: idSchema, title: z.string(), startsAt: z.string(), tasks: z.tuple([]) })
     .nullable(),
   history: z.array(logEventSchema),
 });
@@ -226,19 +201,10 @@ export type TranscriptChange = z.infer<typeof transcriptChangeSchema>;
 export const decisionInputSchema = z.object({ text: requiredText(DECISION_MAX) });
 export type DecisionInput = z.infer<typeof decisionInputSchema>;
 
-export const meetingTaskInputSchema = z.object({
-  title: requiredText(TASK_TITLE_MAX),
-  assigneeId: optionalId,
-  dueDate: optionalDate,
-});
-export type MeetingTaskInput = z.infer<typeof meetingTaskInputSchema>;
-
 /** What the AI model found in the notes. Nothing is added until a person confirms each. */
 export const suggestionsSchema = z.object({
   decisions: z.array(z.string()),
-  tasks: z.array(
-    z.object({ title: z.string(), assigneeId: idSchema.nullable(), dueDate: z.string().nullable() }),
-  ),
+  tasks: z.tuple([]),
 });
 export type Suggestions = z.infer<typeof suggestionsSchema>;
 

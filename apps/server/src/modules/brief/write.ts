@@ -67,9 +67,8 @@ async function agendaToday(person: BriefPerson, now: Date, unread: Set<BriefSour
   }
   for (const part of parts)
     if (part.source === "notion" && UNREAD_STATES.has(part.state)) unread.add("notion");
-  // What the person waits for from others is not theirs to do.
   return orderAgenda(
-    parts.flatMap((part) => part.items.filter((item) => item.kind !== "waiting")),
+    parts.flatMap((part) => part.items),
     window.today,
   );
 }

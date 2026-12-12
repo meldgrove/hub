@@ -1,16 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Check, ChevronDown, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, ChevronDown, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   DECISION_MAX,
   NOTES_MAX,
-  TASK_TITLE_MAX,
   TITLE_MAX,
   TRANSCRIPT_MAX,
   type LogEvent,
   type MeetingLog,
-  type MeetingTask,
   type Suggestions,
 } from "@hub/shared/api/meetings";
 import { Alert, AlertDescription } from "@/ui/components/alert";
@@ -21,7 +19,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/compon
 import { ConfirmDialog } from "@/ui/components/confirm-dialog";
 import { Input } from "@/ui/components/input";
 import { Label } from "@/ui/components/label";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/ui/components/native-select";
 import { Page, PageHeader } from "@/ui/components/page";
 import { Spinner } from "@/ui/components/spinner";
 import { ErrorState, LoadingState } from "@/ui/components/states";
@@ -30,7 +27,7 @@ import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
-import { useLog, useMeetingAction, usePeople } from "./api";
+import { useLog, useMeetingAction } from "./api";
 import { messages } from "./messages";
 import { useWhen } from "./parts";
 
@@ -269,7 +266,7 @@ function Drafts({ log, act }: { log: MeetingLog; act: Act }) {
 }
 
 // ---------------------------------------------------------------------------
-// Decisions and tasks
+// Decisions
 // ---------------------------------------------------------------------------
 
 /** The Logbook's form for a decision, filled in from the meeting. */
@@ -367,178 +364,9 @@ function Decisions({ log, act }: { log: MeetingLog; act: Act }) {
   );
 }
 
-function TaskLine({ task, onRemove }: { task: MeetingTask; onRemove?: () => void }) {
-  const t = useT(messages);
-  const format = useFormatter();
-  const details = [
-    task.assignee?.name ?? t("nobody"),
-    task.dueDate ? t("dueOn", { date: format.date(task.dueDate) }) : null,
-  ];
-  return (
-    <li className="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm break-words">
-          {task.taskNumber ? (
-            <Link
-              to="/projects/tasks/$ref"
-              params={{ ref: `T-${task.taskNumber}` }}
-              className="font-medium hover:underline"
-            >
-              {task.title}
-            </Link>
-          ) : (
-            <span className="font-medium">{task.title}</span>
-          )}
-        </p>
-        <p className="text-muted-foreground text-sm">{details.filter(Boolean).join(" · ")}</p>
-      </div>
-      {task.done === null ? null : (
-        <Badge variant={task.done ? "secondary" : "outline"}>
-          {task.done ? <Check aria-hidden /> : null}
-          {task.done ? t("done") : t("open")}
-        </Badge>
-      )}
-      {onRemove ? (
-        <Button variant="ghost" size="icon" aria-label={t("remove")} onClick={onRemove}>
-          <X />
-        </Button>
-      ) : null}
-    </li>
-  );
-}
-
-/** People to choose as a task's owner: the meeting's people first. */
-function OwnerSelect(props: {
-  log: MeetingLog;
-  value: string;
-  onChange: (value: string) => void;
-  id?: string;
-}) {
-  const t = useT(messages);
-  const people = usePeople().data?.items ?? [];
-  const inMeeting = new Set(
-    props.log.attendees.flatMap((attendee) => (attendee.personId ? [attendee.personId] : [])),
-  );
-  return (
-    <NativeSelect
-      id={props.id}
-      aria-label={t("owner")}
-      value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-    >
-      <NativeSelectOption value="">{t("nobody")}</NativeSelectOption>
-      <NativeSelectOptGroup label={props.log.title}>
-        {props.log.attendees.flatMap((attendee) =>
-          attendee.personId
-            ? [
-                <NativeSelectOption key={attendee.personId} value={attendee.personId}>
-                  {attendee.name}
-                </NativeSelectOption>,
-              ]
-            : [],
-        )}
-      </NativeSelectOptGroup>
-      <NativeSelectOptGroup label="—">
-        {people
-          .filter((person) => !inMeeting.has(person.id))
-          .map((person) => (
-            <NativeSelectOption key={person.id} value={person.id}>
-              {person.name}
-            </NativeSelectOption>
-          ))}
-      </NativeSelectOptGroup>
-    </NativeSelect>
-  );
-}
-
-function AddTask({ log, act }: { log: MeetingLog; act: Act }) {
-  const t = useT(messages);
-  const [title, setTitle] = useState("");
-  const [assigneeId, setAssigneeId] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [pending, setPending] = useState(false);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setPending(true);
-    const added = await attempt(() => act("post", `/logs/${log.id}/tasks`, { title, assigneeId, dueDate }));
-    if (added) {
-      setTitle("");
-      setAssigneeId("");
-      setDueDate("");
-    }
-    setPending(false);
-  };
-  return (
-    <form
-      className="grid gap-3 sm:grid-cols-[1fr_12rem_10rem_auto] sm:items-end"
-      onSubmit={(event) => void submit(event)}
-    >
-      <div className="grid gap-2">
-        <Label htmlFor="meeting-task-title">{t("taskTitle")}</Label>
-        <Input
-          id="meeting-task-title"
-          value={title}
-          required
-          maxLength={TASK_TITLE_MAX}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="meeting-task-owner">{t("owner")}</Label>
-        <OwnerSelect id="meeting-task-owner" log={log} value={assigneeId} onChange={setAssigneeId} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="meeting-task-due">{t("due")}</Label>
-        <Input
-          id="meeting-task-due"
-          type="date"
-          value={dueDate}
-          onChange={(event) => setDueDate(event.target.value)}
-        />
-      </div>
-      <Button type="submit" variant="outline" disabled={pending || !title.trim()}>
-        {pending ? <Spinner /> : <Plus />}
-        {t("addTask")}
-      </Button>
-    </form>
-  );
-}
-
-function Tasks({ log, act }: { log: MeetingLog; act: Act }) {
-  const t = useT(messages);
-  const projects = useMe().modules.includes("projects");
-  return (
-    <Section title={t("tasks")} hint={projects ? t("tasksHint") : t("tasksHintOff")}>
-      <div className="grid gap-4">
-        {log.tasks.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("noTasks")}</p>
-        ) : (
-          <ul className="divide-y" aria-label={t("tasks")}>
-            {log.tasks.map((task) => (
-              <TaskLine
-                key={task.id}
-                task={task}
-                onRemove={
-                  log.canEdit
-                    ? () => void attempt(() => act("delete", `/logs/${log.id}/tasks/${task.id}`))
-                    : undefined
-                }
-              />
-            ))}
-          </ul>
-        )}
-        {log.canEdit ? <AddTask log={log} act={act} /> : null}
-      </div>
-    </Section>
-  );
-}
-
 /** The AI model's suggestions: each one is added only when the person confirms it. */
 function Suggest({ log, act }: { log: MeetingLog; act: Act }) {
   const t = useT(messages);
-  const people = new Map(
-    log.attendees.flatMap((attendee) => (attendee.personId ? [[attendee.personId, attendee.name]] : [])),
-  );
   const [pending, setPending] = useState(false);
   const [found, setFound] = useState<Suggestions | null>(null);
   const run = async () => {
@@ -546,11 +374,11 @@ function Suggest({ log, act }: { log: MeetingLog; act: Act }) {
     await attempt(async () => setFound(await act<Suggestions>("post", `/logs/${log.id}/suggestions`)));
     setPending(false);
   };
-  const drop = (kind: "decisions" | "tasks", index: number) =>
+  const drop = (index: number) =>
     setFound((current) =>
-      current ? { ...current, [kind]: current[kind].filter((_, i) => i !== index) } : current,
+      current ? { ...current, decisions: current.decisions.filter((_, i) => i !== index) } : current,
     );
-  const empty = found !== null && found.decisions.length === 0 && found.tasks.length === 0;
+  const empty = found !== null && found.decisions.length === 0;
   return (
     <Section
       title={t("suggestions")}
@@ -573,39 +401,13 @@ function Suggest({ log, act }: { log: MeetingLog; act: Act }) {
                 size="sm"
                 onClick={() =>
                   void attempt(() => act("post", `/logs/${log.id}/decisions`, { text }), t("added")).then(
-                    (added) => added && drop("decisions", index),
+                    (added) => added && drop(index),
                   )
                 }
               >
                 {t("add")}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => drop("decisions", index)}>
-                {t("skip")}
-              </Button>
-            </li>
-          ))}
-          {found.tasks.map((task, index) => (
-            <li key={`t${index}`} className="flex flex-wrap items-center gap-2 py-2">
-              <Badge variant="outline">{t("taskTitle")}</Badge>
-              <p className="min-w-0 flex-1 text-sm">
-                {task.title}
-                <span className="text-muted-foreground">
-                  {" · "}
-                  {(task.assigneeId && people.get(task.assigneeId)) || t("nobody")}
-                  {task.dueDate ? ` · ${task.dueDate}` : ""}
-                </span>
-              </p>
-              <Button
-                size="sm"
-                onClick={() =>
-                  void attempt(() => act("post", `/logs/${log.id}/tasks`, task), t("added")).then(
-                    (added) => added && drop("tasks", index),
-                  )
-                }
-              >
-                {t("add")}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => drop("tasks", index)}>
+              <Button size="sm" variant="ghost" onClick={() => drop(index)}>
                 {t("skip")}
               </Button>
             </li>
@@ -631,15 +433,6 @@ function Previous({ log }: { log: MeetingLog }) {
         <Link to="/meetings/$id" params={{ id: previous.id }} className="font-medium hover:underline">
           {t("previous", { title: previous.title, date: format.day(previous.startsAt) })}
         </Link>
-        {previous.tasks.length === 0 ? (
-          <p>{t("previousNone")}</p>
-        ) : (
-          <ul className="divide-y" aria-label={t("previousOpen")}>
-            {previous.tasks.map((task) => (
-              <TaskLine key={task.id} task={task} />
-            ))}
-          </ul>
-        )}
       </AlertDescription>
     </Alert>
   );
@@ -768,7 +561,6 @@ export function LogPage({ id }: { id: string }) {
       <Notes log={log} act={act} />
       {log.canSuggest ? <Suggest log={log} act={act} /> : null}
       <Decisions log={log} act={act} />
-      <Tasks log={log} act={act} />
       <Transcript log={log} act={act} />
       <History log={log} />
     </Page>

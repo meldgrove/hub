@@ -5,7 +5,6 @@ import type { CalendarEvent } from "./connections";
 import { enableModule } from "../core/modules";
 import { dateIn, startOfDate } from "../core/time";
 import { getDb } from "../db/client";
-import { teams } from "../db/schema";
 import { createPage, createSpace } from "../test/handbook";
 import { createUser, request, resetDatabase } from "../test/helpers";
 
@@ -51,87 +50,16 @@ const agenda = (userId: string, source: string, days?: number) =>
 const titles = (items: AgendaItem[]) => items.map((item) => item.title);
 
 describe("the agenda", () => {
-  it("lists a person's project tasks due until the last day asked for, overdue ones too", async () => {
-    const [team] = await db.insert(teams).values({ directoryId: "/ops", name: "Operations" }).returning();
-    const project = await request("POST", "/api/v1/projects", {
-      userId: ada,
-      body: {
-        name: "New office",
-        goal: "Move.",
-        status: "active",
-        ownerId: ada,
-        teamId: team!.id,
-        memberIds: [dan],
-      },
-    });
-    expect(project.status, JSON.stringify(project.body)).toBe(201);
-    const task = async (title: string, dueDate: string | null, assigneeId = dan) => {
-      const created = await request("POST", "/api/v1/projects/P-1/tasks", {
-        userId: ada,
-        body: { title, assigneeId, dueDate },
-      });
-      expect(created.status, JSON.stringify(created.body)).toBe(201);
-    };
-    await task("Order desks", plusDays(today(), -2));
-    await task("Book movers", today());
-    await task("Plan the party", plusDays(today(), 3));
-    await task("Paint the walls", null);
-    await task("Ada's own task", today(), ada);
-    const inbox = await request("POST", "/api/v1/projects/inbox", {
-      userId: ada,
-      body: { title: "Send the budget", assigneeId: dan, dueDate: today() },
-    });
-    expect(inbox.status, JSON.stringify(inbox.body)).toBe(201);
-
-    const now = await agenda(dan, "projects");
-    expect(now.status).toBe(200);
-    expect(now.body).toMatchObject({ source: "projects", state: "ok", today: today(), rest: 2 });
-    expect(titles(now.body.items).sort()).toEqual(["Book movers", "Order desks", "Send the budget"]);
-    // A task of the inbox belongs to no project.
-    expect(now.body.items.find((item: AgendaItem) => item.title === "Send the budget")).toMatchObject({
-      ref: "T-6",
-      context: null,
-    });
-    expect(now.body.items.find((item: AgendaItem) => item.title === "Order desks")).toMatchObject({
-      kind: "task",
-      ref: "T-1",
-      context: "New office",
-      due: plusDays(today(), -2),
-      url: "/projects/tasks/T-1",
-    });
-
-    const week = await agenda(dan, "projects", 7);
-    expect(titles(week.body.items).sort()).toEqual([
-      "Book movers",
-      "Order desks",
-      "Plan the party",
-      "Send the budget",
-    ]);
-    expect(week.body.rest).toBe(1);
-
-    // Ada gave Dan these tasks: she waits for them; her own task is hers to do.
-    const given = (items: AgendaItem[]) => items.filter((item) => item.kind === "waiting");
-    const adaToday = await agenda(ada, "projects");
-    expect(titles(given(adaToday.body.items)).sort()).toEqual([
-      "Book movers",
-      "Order desks",
-      "Send the budget",
-    ]);
-    expect(adaToday.body.items.find((item: AgendaItem) => item.title === "Ada's own task")).toMatchObject({
-      kind: "task",
-      waitingFor: null,
-    });
-    expect(adaToday.body.rest).toBe(0);
-    const adaWeek = await agenda(ada, "projects", 7);
-    expect(given(adaWeek.body.items).find((item) => item.title === "Plan the party")).toMatchObject({
-      kind: "waiting",
-      waitingFor: "Dan",
-      ref: "T-3",
-      context: "New office",
-      due: plusDays(today(), 3),
-    });
+  it("no longer publishes the retired agenda or its API", async () => {
+    expect((await agenda(ada, "projects")).status).toBe(404);
+    for (const endpoint of ["/projects", "/projects/inbox", "/projects/tasks/T-1", "/projects/my-tasks"]) {
+      expect((await request("GET", "/api/v1" + endpoint, { userId: ada })).status).toBe(404);
+      expect((await request("POST", "/api/v1" + endpoint, { userId: ada, body: {} })).status).toBe(404);
+    }
+    expect((await request("GET", "/projects/tasks/T-1", { userId: ada })).headers.get("location")).toBe(
+      "/tasks",
+    );
   });
-
   it("lists Logbook steps on their deadline day and steps without one at once", async () => {
     const draft = await request("POST", "/api/v1/logbook/proposals", {
       userId: ada,
@@ -270,27 +198,7 @@ describe("the agenda", () => {
     ]);
   });
 
-  it("lists the meetings that need the person from tomorrow on: unanswered invitations, open tasks between them", async () => {
-    // Ada gave Dan a task: their meetings need Dan's look.
-    const [team] = await db.insert(teams).values({ directoryId: "/ops", name: "Operations" }).returning();
-    const project = await request("POST", "/api/v1/projects", {
-      userId: ada,
-      body: {
-        name: "New office",
-        goal: "Move.",
-        status: "active",
-        ownerId: ada,
-        teamId: team!.id,
-        memberIds: [dan],
-      },
-    });
-    expect(project.status, JSON.stringify(project.body)).toBe(201);
-    const task = await request("POST", "/api/v1/projects/P-1/tasks", {
-      userId: ada,
-      body: { title: "Order desks", assigneeId: dan, dueDate: null },
-    });
-    expect(task.status, JSON.stringify(task.body)).toBe(201);
-
+  it("lists the meetings that need the person from tomorrow on: unanswered invitations", async () => {
     const lena = { email: "lena@partner.example.org", name: "Lena", self: false };
     const me = { email: "dan@example.org", name: "Dan", self: true };
     const event = (
@@ -337,7 +245,7 @@ describe("the agenda", () => {
           [me, { email: "ada@example.org", name: null, self: false }, lena],
         ),
         event("e3", "Team day", plusDays(today(), 4), plusDays(today(), 5), "needsAction", [me]),
-        // Accepted, nothing open between them: nothing to do.
+        // Accepted: nothing to do.
         event(
           "e5",
           "Coffee",
@@ -383,14 +291,6 @@ describe("the agenda", () => {
         at: `${plusDays(today(), 2)}T09:00:00.000Z`,
         url: "https://calendar.example.org/e1",
       },
-      {
-        id: "e2",
-        kind: "meeting",
-        title: "Board meeting",
-        action: null,
-        count: 1,
-        due: plusDays(today(), 3),
-      },
       { id: "e3", kind: "meeting", title: "Team day", action: "answer", due: plusDays(today(), 4), at: null },
     ]);
   });
@@ -402,8 +302,8 @@ describe("the agenda", () => {
   });
 
   it("has no source while its module is off, and refuses a range too long", async () => {
-    await enableModule(db, "projects", false);
-    expect((await agenda(dan, "projects")).status).toBe(404);
+    await enableModule(db, "connections", false);
+    expect((await agenda(dan, "calendar")).status).toBe(404);
     expect((await agenda(dan, "slack")).status).toBe(404);
     expect((await agenda(dan, "logbook", 99)).status).toBe(422);
     expect((await request("GET", "/api/v1/agenda/logbook", {})).status).toBe(401);

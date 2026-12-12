@@ -1,30 +1,15 @@
 import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
-import {
-  LOGS_PER_PAGE,
-  type LogList,
-  type LogListQuery,
-  type MeetingLog,
-  type MeetingTask,
-} from "@hub/shared/api/meetings";
+import { LOGS_PER_PAGE, type LogList, type LogListQuery, type MeetingLog } from "@hub/shared/api/meetings";
 import { aiConfigured } from "../../ai";
-import { moduleActive } from "../../core/modules";
 import type { DbOrTx } from "../../db/client";
 import { users } from "../../db/schema";
-import { taskStates } from "../projects";
 import { canDeleteLog, canEditLog } from "./rules";
-import {
-  meetingAttendees,
-  meetingDecisions,
-  meetingDrafts,
-  meetingEvents,
-  meetings,
-  meetingTasks,
-} from "./schema";
+import { meetingAttendees, meetingDecisions, meetingDrafts, meetingEvents, meetings } from "./schema";
 
 /** Every member reads every log (docs/meetings.md); these read them. */
 
 // `"meetings"."id"`: a bare "id" would be the inner table's.
-const count = (table: typeof meetingDecisions | typeof meetingTasks | typeof meetingAttendees) =>
+const count = (table: typeof meetingDecisions | typeof meetingAttendees) =>
   sql<number>`(select count(*)::int from ${table} where ${table.meetingId} = ${meetings}."id")`;
 
 /** The logs, the latest meeting first. */
@@ -38,7 +23,6 @@ export async function listLogs(db: DbOrTx, query: LogListQuery): Promise<LogList
       endsAt: meetings.endsAt,
       attendees: count(meetingAttendees),
       decisions: count(meetingDecisions),
-      tasks: count(meetingTasks),
       writerId: users.id,
       writerName: users.name,
     })
@@ -55,7 +39,7 @@ export async function listLogs(db: DbOrTx, query: LogListQuery): Promise<LogList
       endsAt: row.endsAt.toISOString(),
       attendees: row.attendees,
       decisions: row.decisions,
-      tasks: row.tasks,
+      tasks: 0,
       writtenBy: row.writerId ? { id: row.writerId, name: row.writerName! } : null,
     })),
     more: rows.length > LOGS_PER_PAGE,
@@ -71,39 +55,6 @@ const names = async (db: DbOrTx, ids: (string | null)[]) => {
     .where(inArray(users.id, wanted));
   return new Map(rows.map((row) => [row.id, row.name.trim() || "?"]));
 };
-
-/** The tasks of logs as `viewerId` sees them: done and the current assignee come from Projects. */
-async function tasksOf(db: DbOrTx, meetingIds: string[], viewerId: string) {
-  if (meetingIds.length === 0) return new Map<string, MeetingTask[]>();
-  const rows = await db
-    .select()
-    .from(meetingTasks)
-    .where(inArray(meetingTasks.meetingId, meetingIds))
-    .orderBy(asc(meetingTasks.createdAt), asc(meetingTasks.id));
-  const linked = rows.flatMap((row) => (row.projectTaskId ? [row.projectTaskId] : []));
-  const states = (await moduleActive(db, "projects")) ? await taskStates(db, linked, viewerId) : null;
-  const assigneeOf = (row: (typeof rows)[number]) => {
-    const state = row.projectTaskId ? states?.get(row.projectTaskId) : undefined;
-    return state ? state.assigneeId : row.assigneeId;
-  };
-  const people = await names(db, rows.map(assigneeOf));
-  const byMeeting = new Map<string, MeetingTask[]>();
-  for (const row of rows) {
-    const state = row.projectTaskId ? states?.get(row.projectTaskId) : undefined;
-    const assigneeId = assigneeOf(row);
-    const list = byMeeting.get(row.meetingId) ?? [];
-    list.push({
-      id: row.id,
-      title: row.title,
-      assignee: assigneeId ? { id: assigneeId, name: people.get(assigneeId) ?? "?" } : null,
-      dueDate: row.dueDate,
-      taskNumber: state?.number ?? null,
-      done: state ? !state.open : null,
-    });
-    byMeeting.set(row.meetingId, list);
-  }
-  return byMeeting;
-}
 
 /** A log as `viewer` sees it; null when there is none. */
 export async function logDetail(
@@ -151,7 +102,6 @@ export async function logDetail(
         .where(eq(meetingDrafts.meetingId, id))
         .orderBy(asc(meetingDrafts.createdAt))
     : [];
-  const tasks = await tasksOf(db, previous ? [id, previous.id] : [id], viewer.personId);
   const people = await names(db, [
     log.createdBy,
     ...events.map((event) => event.actorId),
@@ -175,7 +125,7 @@ export async function logDetail(
       internal: attendee.internal,
     })),
     decisions,
-    tasks: tasks.get(id) ?? [],
+    tasks: [],
     drafts: drafts.map((draft) => ({
       id: draft.id,
       app: draft.app,
@@ -194,7 +144,7 @@ export async function logDetail(
           id: previous.id,
           title: previous.title,
           startsAt: previous.startsAt.toISOString(),
-          tasks: (tasks.get(previous.id) ?? []).filter((task) => task.done !== true),
+          tasks: [],
         }
       : null,
     history: events.map((event) => ({

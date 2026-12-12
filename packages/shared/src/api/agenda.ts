@@ -10,7 +10,7 @@ import { sourceStateSchema } from "./overview";
  */
 
 /** The agenda's sources, each from one module. */
-export const AGENDA_SOURCES = ["logbook", "handbook", "projects", "notion", "gmail", "calendar"] as const;
+export const AGENDA_SOURCES = ["logbook", "handbook", "notion", "gmail", "calendar"] as const;
 export const agendaSourceSchema = z.enum(AGENDA_SOURCES);
 export type AgendaSourceId = z.infer<typeof agendaSourceSchema>;
 
@@ -18,7 +18,6 @@ export type AgendaSourceId = z.infer<typeof agendaSourceSchema>;
 export const AGENDA_SOURCE_MODULES: Record<AgendaSourceId, ModuleId> = {
   logbook: "logbook",
   handbook: "handbook",
-  projects: "projects",
   notion: "connections",
   gmail: "connections",
   calendar: "connections",
@@ -29,12 +28,9 @@ export const AGENDA_SOURCE_MODULES: Record<AgendaSourceId, ModuleId> = {
  * - review: something others submitted for the person to review (a Handbook change set)
  * - task: a task assigned to the person
  * - email: an important unread email
- * - waiting: a task the person gave someone else ("Waiting for …")
- * - meeting: a meeting with others that needs the person: an invitation they have
- *   not answered (`action` "answer"), or open Projects tasks between them and
- *   someone invited (`count`)
+ * - meeting: an unanswered invitation
  */
-export const agendaKindSchema = z.enum(["step", "review", "task", "email", "waiting", "meeting"]);
+export const agendaKindSchema = z.enum(["step", "review", "task", "email", "meeting"]);
 export type AgendaKind = z.infer<typeof agendaKindSchema>;
 
 export const agendaItemSchema = z.object({
@@ -44,19 +40,19 @@ export const agendaItemSchema = z.object({
   kind: agendaKindSchema,
   /** The source's own kind of step, e.g. `feedback` in the Logbook; its web module names it. */
   action: z.string().nullable(),
-  /** A number the action needs, e.g. how many questions are open, or a meeting's open tasks between you. */
+  /** A number the action needs, e.g. how many questions are open, when the step has a count. */
   count: z.number().int().nullable(),
   title: z.string(),
-  /** A short reference people use, e.g. `LB-12` or `T-4`. */
+  /** A short reference people use, e.g. `LB-12`. */
   ref: z.string().nullable(),
-  /** Where it belongs: the project, the space, the Notion database, the sender. */
+  /** Where it belongs: the space, the Notion database, the sender. */
   context: z.string().nullable(),
   /** The day it is due (YYYY-MM-DD) in the person's time zone; null when it waits without a date. */
   due: z.iso.date().nullable(),
   /** When it arrived (emails, change sets) or starts (meetings; null all day), an ISO instant. */
   at: z.string().nullable(),
-  /** Whom it waits for (kind `waiting`): the assignee's name. */
-  waitingFor: z.string().nullable(),
+  /** Always null, retained for older clients. */
+  waitingFor: z.null(),
   /** A path in the Hub (`/logbook/LB-12`) or the https address of the original. */
   url: z.string(),
   /** A short note, e.g. why the AI model picked an email. */

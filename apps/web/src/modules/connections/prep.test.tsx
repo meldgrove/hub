@@ -12,24 +12,7 @@ import { MeetingDetails } from "./prep";
 const prep: MeetingPrep = {
   people: [{ id: "u1", name: "Ada", teams: ["Finance"] }],
   guests: [{ domain: "partner.example.org", count: 2 }],
-  tasks: [
-    {
-      ref: "T-1",
-      title: "Collect the numbers",
-      url: "/projects/tasks/T-1",
-      assignee: "Dan",
-      yours: true,
-      due: "2020-01-02",
-    },
-    {
-      ref: "T-2",
-      title: "Check the travel costs",
-      url: "/projects/tasks/T-2",
-      assignee: "Ada",
-      yours: false,
-      due: null,
-    },
-  ],
+  tasks: [],
   decisions: [{ ref: "LB-3", title: "Budget review for 2027", url: "/logbook/LB-3" }],
   pages: [],
 };
@@ -113,25 +96,16 @@ describe("meeting prep", () => {
     );
 
     const past = within(row("past")).getByRole("button", {
-      name: "Prepared for you: 2 open tasks, 1 decision",
+      name: "Prepared for you: 1 decision",
     });
     expect(past).toHaveAttribute("aria-expanded", "false");
     const next = within(row("next"));
-    expect(next.getByRole("button", { name: "Prepared for you: 2 open tasks, 1 decision" })).toHaveAttribute(
+    expect(next.getByRole("button", { name: "Prepared for you: 1 decision" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     expect(next.getByText("Ada (Finance) · 2 people from partner.example.org")).toBeInTheDocument();
-    expect(next.getByRole("link", { name: "T-1 Collect the numbers" })).toHaveAttribute(
-      "href",
-      "/projects/tasks/T-1",
-    );
-    const tasks = next.getByRole("heading", { name: "Open between you" }).parentElement!;
-    expect(
-      within(tasks)
-        .getAllByRole("listitem")
-        .map((task) => task.textContent),
-    ).toEqual(["T-1 Collect the numbers · You · Due 2 Jan 2020", "T-2 Check the travel costs · Ada"]);
+    expect(next.queryByRole("heading", { name: "Open between you" })).not.toBeInTheDocument();
     expect(next.getByRole("link", { name: "LB-3 Budget review for 2027" })).toHaveAttribute(
       "href",
       "/logbook/LB-3",

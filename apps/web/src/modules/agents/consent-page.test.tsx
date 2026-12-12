@@ -62,7 +62,7 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/claude.ai published this app's details/)).toBeInTheDocument();
     expect(screen.queryByText("Not verified")).not.toBeInTheDocument();
     expect(screen.getByText(/never delete anything/)).toBeInTheDocument();
-    expect(screen.getByText(/change tasks and comments in projects/)).toBeInTheDocument();
+    expect(screen.getByText(/suggest Handbook changes and draft meeting notes/)).toBeInTheDocument();
     expect(
       screen.getByText("Admins can see what the app searches for, opens and changes in the Hub."),
     ).toBeInTheDocument();

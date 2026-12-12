@@ -4,16 +4,12 @@ import type {
   LogAction,
   LogChange,
   ManualLog,
-  MeetingTaskInput,
   TranscriptChange,
 } from "@hub/shared/api/meetings";
-import { moduleActive } from "../../core/modules";
 import type { DbOrTx } from "../../db/client";
 import { users } from "../../db/schema";
 import { conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { noteChanged } from "../../knowledge/source";
-import { documentUrl } from "../../knowledge/search";
-import { createInboxTask } from "../projects";
 import { canDeleteLog, canEditLog, domainOf, monthsBefore } from "./rules";
 import {
   meetingAttendees,
@@ -22,7 +18,6 @@ import {
   meetingEvents,
   meetings,
   meetingSkips,
-  meetingTasks,
 } from "./schema";
 
 /*
@@ -247,58 +242,6 @@ export async function removeDecision(db: DbOrTx, who: Writer, id: string, decisi
   });
 }
 
-/**
- * A task of the meeting. While Projects is on, it goes to the inbox of
- * Projects, where its assignee and the person who added it see it.
- */
-export async function addTask(db: DbOrTx, who: Writer, id: string, input: MeetingTaskInput) {
-  const projects = await moduleActive(db, "projects");
-  return db.transaction(async (tx) => {
-    const log = await editableLog(tx, who, id);
-    if (input.assigneeId) {
-      const [person] = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.id, input.assigneeId), isNotNull(users.role)));
-      if (!person) throw validationError({ assigneeId: "Choose someone with access to the Hub" });
-    }
-    const projectTask = projects
-      ? await createInboxTask(tx, who, {
-          title: input.title,
-          description: `From the meeting log "${log.title}": ${documentUrl(logPath(id))}`,
-          assigneeId: input.assigneeId,
-          dueDate: input.dueDate,
-        })
-      : null;
-    const [task] = await tx
-      .insert(meetingTasks)
-      .values({
-        meetingId: id,
-        title: input.title,
-        assigneeId: input.assigneeId,
-        dueDate: input.dueDate,
-        projectTaskId: projectTask?.id ?? null,
-        createdBy: who.personId,
-      })
-      .returning({ id: meetingTasks.id });
-    await record(tx, who, id, "task.added", { after: input.title });
-    return { id: task!.id, taskNumber: projectTask?.number ?? null };
-  });
-}
-
-/** Takes a task off the log; the task in Projects stays. */
-export async function removeTask(db: DbOrTx, who: Writer, id: string, taskId: string) {
-  await db.transaction(async (tx) => {
-    await editableLog(tx, who, id);
-    const [removed] = await tx
-      .delete(meetingTasks)
-      .where(and(eq(meetingTasks.id, taskId), eq(meetingTasks.meetingId, id)))
-      .returning({ title: meetingTasks.title });
-    if (!removed) throw notFound("This task does not exist");
-    await record(tx, who, id, "task.removed", { before: removed.title });
-  });
-}
-
 /** Notes an AI app drafted; they show to the log's people until one of them uses or dismisses them. */
 export async function addDraft(db: DbOrTx, who: Writer & { app: string }, id: string, text: string) {
   return db.transaction(async (tx) => {
@@ -342,7 +285,7 @@ export async function dismissDraft(db: DbOrTx, who: Writer, id: string, draftId:
   });
 }
 
-/** Deletes a log with its history. Its tasks stay in Projects. */
+/** Deletes a log with its history. */
 export async function deleteLog(db: DbOrTx, who: Writer, id: string) {
   await db.transaction(async (tx) => {
     const log = await lockLog(tx, id);
@@ -367,8 +310,7 @@ export async function skipMeeting(db: DbOrTx, personId: string, calendarKey: str
     if (log) {
       const written = await tx.execute<{ written: boolean }>(sql`
         select (m.notes <> '' or m.transcript <> ''
-          or exists (select 1 from ${meetingDecisions} d where d.meeting_id = m.id)
-          or exists (select 1 from ${meetingTasks} t where t.meeting_id = m.id)) as written
+          or exists (select 1 from ${meetingDecisions} d where d.meeting_id = m.id)) as written
         from ${meetings} m where m.id = ${log.id}`);
       if (written.rows[0]?.written) throw conflict("Someone already wrote in this meeting's log", "logged");
       await tx.delete(meetings).where(eq(meetings.id, log.id));

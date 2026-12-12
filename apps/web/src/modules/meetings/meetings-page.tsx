@@ -35,7 +35,6 @@ function LogRow({ log }: { log: LogSummary }) {
     when(log.startsAt, log.endsAt),
     t("people", { count: log.attendees }),
     log.decisions > 0 ? t("decisionCount", { count: log.decisions }) : null,
-    log.tasks > 0 ? t("taskCount", { count: log.tasks }) : null,
   ].filter(Boolean);
   return (
     <li>

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /*
  * Search across the Hub: the documents modules put in the shared index
- * (Logbook entries, Handbook pages, projects and tasks), by words and, with
+ * (Logbook entries, Handbook pages and meeting logs), by words and, with
  * pgvector, by meaning.
  */
 

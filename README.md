@@ -1,30 +1,24 @@
 # Meldgrove Hub
 
 A self-hosted start page for a small organisation. Each person sees their
-day at a glance, and everyone shares one place for decisions, projects and
-pages.
+day at a glance and everyone shares decisions, meeting notes and pages.
 
-- **Overview**: the day ordered by time: today's meetings from Google, each
-  meeting with others prepared (who is coming, open tasks between you,
-  decisions and Handbook pages that belong to it), one list of what needs
-  the person today (Logbook steps, Handbook reviews, tasks due in Projects
-  and Notion, important emails), and what is coming up in the next 7 days
-  (deadlines, meetings that need them, tasks others owe them). Each person connects their own accounts; the Hub only
-  reads, and stores nothing it reads.
+- **Overview** shows today's Google meetings, who is coming and relevant
+  decisions and Handbook pages. It lists Logbook steps, Handbook reviews,
+  Notion tasks due and important emails, then deadlines and unanswered
+  invitations for the next seven days. People connect their own accounts.
 - **Morning brief** at the top of the overview: a short summary of the
   day, written by the AI model the installation chose (Mistral, Anthropic,
   OpenAI or any OpenAI-compatible API), at each person's time.
 - **Logbook**: updates, decisions and learnings in one timeline with
   full-text search, and proposals decided in a consent process (feedback,
   Go or objection, then the decider publishes).
-- **Projects**: projects with tasks, comments and the history of every
-  change; My tasks gathers what waits for each person. AI apps read
-  projects and change tasks for their person, and people undo any change.
-- **Meetings**: one shared log of what came out of each meeting: notes,
-  small decisions and tasks. After a meeting the overview asks its people;
-  the AI model suggests decisions and tasks from the notes, a person
-  confirms each, and tasks go to the owner's inbox in Projects. A meeting
-  of a series shows last time's open tasks.
+- **My tasks** gathers Logbook requests and Handbook reviews. Connecting
+  Notion adds assigned tasks. No external task provider is required.
+- **Meetings** keeps notes, transcripts and decisions in a shared log.
+  After a meeting the overview asks participants to log it. The AI model
+  can suggest decisions from the notes for a person to confirm.
+  A recurring meeting links to the previous log.
 - **Handbook**: the organisation's pages in spaces for everyone or for
   chosen teams, written in rich text or Markdown. Owners and editors change
   pages; readers and AI apps suggest changes for them to review and merge.
@@ -38,11 +32,11 @@ pages.
 - **Search** across the Hub by words, and by meaning with pgvector in its
   PostgreSQL and an embedding model of your choice.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
-  (MCP, with sign-in), so the AI can search and read it, and work on
-  project tasks, for them; they can disconnect it at any time. Bots such as Crew search with service tokens
+  (MCP, with sign-in) and can disconnect it at any time. Apps read what
+  the person can read. Bots such as Crew search with service tokens
   that admins create. Admins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
-  (connected accounts, morning brief, Logbook, Projects, Meetings, Handbook); the data
+  (connected accounts, morning brief, Logbook, Meetings, Handbook). The data
   stays.
 - English and German, per person, with their own time zone. Light and dark,
   works on phones.
@@ -83,8 +77,8 @@ password `hub-dev`. `compose.dev.yaml` lists every test user.
   bots.
 - [Logbook](docs/logbook.md): entry types, the consent process, roles and
   deadlines.
-- [Projects](docs/projects.md): projects and tasks, who may change what,
-  history and undo, the tools for AI apps.
+- [Upgrading from Projects](docs/retired-work.md) covers the removal of
+  meeting actions and the local migration of independent work.
 - [Meetings](docs/meetings.md): meeting logs, who is asked and who writes,
   what the AI model sees, the tools for AI apps.
 - [Handbook](docs/handbook.md): spaces and pages, who reads and edits them,

@@ -6,7 +6,6 @@ import {
   logListQuerySchema,
   manualLogSchema,
   meetingSettingsInputSchema,
-  meetingTaskInputSchema,
   transcriptChangeSchema,
 } from "@hub/shared/api/meetings";
 import type { UserPrincipal } from "../../auth/principal";
@@ -19,14 +18,12 @@ import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../../htt
 import { logFromCalendar, meetingsOverview, skipFromCalendar, unloggedMeetings } from "./calendar";
 import {
   addDecision,
-  addTask,
   changeLog,
   changeTranscript,
   createManualLog,
   deleteLog,
   dismissDraft,
   removeDecision,
-  removeTask,
   useDraft,
   type Writer,
 } from "./commands";
@@ -53,7 +50,7 @@ const personOf = (principal: UserPrincipal) => ({
   locale: principal.locale,
 });
 
-/** The overview's card: meetings to log, and today's series with open tasks. */
+/** The overview's card: meetings waiting for a log. */
 router.get("/meetings/overview", async (c) => {
   const principal = requireUser(c);
   return c.json(await meetingsOverview(getDb(), personOf(principal)));
@@ -140,18 +137,6 @@ router.delete("/meetings/logs/:id/decisions/:item", async (c) => {
   return c.body(null, 204);
 });
 
-router.post("/meetings/logs/:id/tasks", async (c) => {
-  const principal = requireUser(c);
-  const input = await jsonBody(c, meetingTaskInputSchema);
-  return c.json(await addTask(getDb(), writerOf(principal), idParam(c), input), 201);
-});
-
-router.delete("/meetings/logs/:id/tasks/:item", async (c) => {
-  const principal = requireUser(c);
-  await removeTask(getDb(), writerOf(principal), idParam(c), idParam(c, "item"));
-  return c.body(null, 204);
-});
-
 router.post("/meetings/logs/:id/drafts/:item/use", async (c) => {
   const principal = requireUser(c);
   await useDraft(getDb(), writerOf(principal), idParam(c), idParam(c, "item"));
@@ -164,7 +149,7 @@ router.delete("/meetings/logs/:id/drafts/:item", async (c) => {
   return c.body(null, 204);
 });
 
-/** Decisions and tasks the AI model finds in the notes; nothing is added until a person confirms each. */
+/** Decisions the AI model finds in the notes; nothing is added until a person confirms each. */
 router.post("/meetings/logs/:id/suggestions", async (c) => {
   const principal = requireUser(c);
   const log = await logOf(c, principal);
@@ -180,7 +165,6 @@ router.post("/meetings/logs/:id/suggestions", async (c) => {
       people,
       others: log.attendees.length - people.length,
       decisions: log.decisions.map((decision) => decision.text),
-      tasks: log.tasks.map((task) => task.title),
     }),
   );
 });

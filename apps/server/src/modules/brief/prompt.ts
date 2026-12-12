@@ -45,7 +45,7 @@ const STEPS: Record<string, string> = {
 function whatOf(item: AgendaItem): string {
   if (item.kind === "step") return `Logbook: ${STEPS[item.action ?? ""] ?? "a step of the consent process"}`;
   if (item.kind === "review") return "Handbook: review a change set";
-  return item.source === "notion" ? "Notion: task" : "Projects: task";
+  return "Notion: task";
 }
 const MAX_POINTS = 5;
 

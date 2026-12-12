@@ -94,7 +94,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
         );
 
   // Search finds documents of the index (Logbook entries, Handbook pages,
-  // projects and tasks; by words and by meaning), then people by name, email
+  // meeting logs; by words and by meaning), then people by name, email
   // or team; a person opens an email to them.
   const find = async (query: string, signal: AbortSignal): Promise<SearchResult[]> => {
     const [documents, people] = await Promise.all([

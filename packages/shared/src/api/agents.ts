@@ -171,7 +171,7 @@ export const activityEntrySchema = z.object({
   channel: z.enum(["app", "bot"]),
   /** The app's name, e.g. "Claude"; null for bots. */
   client: z.string().nullable(),
-  /** The MCP tool (search, fetch, find_people, or a module's, e.g. create_task) or search. */
+  /** The MCP tool (search, fetch, find_people, or a module's, e.g. get_meeting_log) or search. */
   action: z.string(),
   /** The search words, the document ID or the name looked up. */
   query: z.string().nullable(),

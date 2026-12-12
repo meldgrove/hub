@@ -793,33 +793,8 @@ describe("meeting prep", () => {
     const [board] = await db.insert(teams).values({ directoryId: "/board", name: "Board" }).returning();
     const ada = await createUser("member", { name: "Ada", email: "ada@example.org" });
     const dan = await createUser("member", { name: "Dan", email: "dan@example.org" });
-    const eve = await createUser("member", { name: "Eve", email: "eve@example.org" });
     await db.insert(userTeams).values({ userId: ada.id, teamId: finance!.id });
     await connectGoogle(dan.id);
-
-    const project = await request("POST", "/api/v1/projects", {
-      userId: ada.id,
-      body: {
-        name: "Budget",
-        goal: "Plan 2027.",
-        status: "active",
-        ownerId: ada.id,
-        teamId: finance!.id,
-        memberIds: [dan.id, eve.id],
-      },
-    });
-    expect(project.status, JSON.stringify(project.body)).toBe(201);
-    const task = async (userId: string, title: string, assigneeId: string, dueDate: string | null) => {
-      const created = await request("POST", "/api/v1/projects/P-1/tasks", {
-        userId,
-        body: { title, assigneeId, dueDate },
-      });
-      expect(created.status, JSON.stringify(created.body)).toBe(201);
-    };
-    await task(ada.id, "Collect the numbers", dan.id, "2026-12-14");
-    await task(dan.id, "Check the travel costs", ada.id, null);
-    // Between Dan and Eve, who is not invited.
-    await task(eve.id, "Order a cake", dan.id, null);
 
     await logDecision(
       db,
@@ -879,7 +854,7 @@ describe("meeting prep", () => {
     ...overrides,
   });
 
-  it("brings who is coming, the open tasks between them, and the decisions and pages that match", async () => {
+  it("brings who is coming and the decisions and pages that match", async () => {
     const { ada, dan } = await setUp();
     const calls = fakeProviders({ [EVENT]: () => json(meeting()) });
     const answer = await request("GET", "/api/v1/overview/meetings/m1/prep", { userId: dan.id });
@@ -892,39 +867,12 @@ describe("meeting prep", () => {
         { domain: "partner.example.org", count: 2 },
         { domain: "other.example.org", count: 1 },
       ],
-      tasks: [
-        {
-          ref: "T-1",
-          title: "Collect the numbers",
-          url: "/projects/tasks/T-1",
-          assignee: "Dan",
-          yours: true,
-          due: "2026-12-14",
-        },
-        {
-          ref: "T-2",
-          title: "Check the travel costs",
-          url: "/projects/tasks/T-2",
-          assignee: "Ada",
-          yours: false,
-          due: null,
-        },
-      ],
+      tasks: [],
       decisions: [expect.objectContaining({ title: "Budget review for 2027" })],
       // Not the page of a space Dan does not read.
       pages: [expect.objectContaining({ title: "Budget review checklist", ref: null })],
     });
     expect(answer.body.decisions[0].url).toMatch(/^\/logbook\//);
-  });
-
-  it("leaves out tasks while Projects is off", async () => {
-    const { dan } = await setUp();
-    await enableModule(getDb(), "projects", false);
-    fakeProviders({ [EVENT]: () => json(meeting()) });
-    const answer = await request("GET", "/api/v1/overview/meetings/m1/prep", { userId: dan.id });
-    expect(answer.status).toBe(200);
-    expect(answer.body.tasks).toEqual([]);
-    expect(answer.body.people).toHaveLength(1);
   });
 
   it("finds nothing for a one-word title, and no meeting that is gone, declined or not the person's", async () => {

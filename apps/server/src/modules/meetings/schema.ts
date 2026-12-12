@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { LOG_ACTIONS, type LogAction } from "@hub/shared/api/meetings";
 import { users } from "../../db/schema/auth";
 
@@ -7,8 +7,7 @@ import { users } from "../../db/schema/auth";
  * Meeting logs (docs/meetings.md). One log per meeting: a meeting of the
  * calendar is known by its `calendar_key` (the event's iCalendar UID and its
  * start in the series), the same in every invited person's calendar, so the
- * first person who writes takes it for everyone. Tasks are kept in the inbox
- * of Projects; `meeting_tasks` remembers them for the log.
+ * first person who writes takes it for everyone.
  */
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -79,26 +78,6 @@ export const meetingDecisions = pgTable(
     createdAt: createdAt(),
   },
   (table) => [index("meeting_decisions_meeting_idx").on(table.meetingId)],
-);
-
-export const meetingTasks = pgTable(
-  "meeting_tasks",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    meetingId: uuid("meeting_id")
-      .notNull()
-      .references(() => meetings.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    assigneeId: uuid("assignee_id").references(() => users.id),
-    dueDate: date("due_date", { mode: "string" }),
-    /** The task in the inbox of Projects; null when Projects was off. */
-    projectTaskId: uuid("project_task_id"),
-    createdBy: uuid("created_by")
-      .notNull()
-      .references(() => users.id),
-    createdAt: createdAt(),
-  },
-  (table) => [index("meeting_tasks_meeting_idx").on(table.meetingId)],
 );
 
 /** Notes an AI app drafted, until a person uses or dismisses them. */

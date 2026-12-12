@@ -150,10 +150,29 @@ describe("the MCP endpoint", () => {
     expect((await request("DELETE", "/mcp", { headers: MCP_HEADERS })).status).toBe(405);
   });
 
+  it("neither advertises nor accepts the removed project tools", async () => {
+    const { token } = await connectApp(ada.id);
+    const tools = await rpc(token, "tools/list");
+    const advertised = tools.body.result.tools.map((tool: { name: string }) => tool.name);
+    for (const name of [
+      "list_projects",
+      "get_project",
+      "list_tasks",
+      "get_task",
+      "create_task",
+      "update_task",
+      "add_comment",
+    ]) {
+      expect(advertised).not.toContain(name);
+      const attempt = await rpc(token, "tools/call", { name, arguments: {} });
+      expect(attempt.body.result?.isError ?? Boolean(attempt.body.error)).toBe(true);
+    }
+    expect((await call(token, "fetch", { id: "projects:task-1" })).isError).toBe(true);
+  });
+
   it("lists read-only tools and answers search, fetch and find_people", async () => {
-    // The core tools only: modules add their own (projects.int.test.ts, handbook/tools.int.test.ts,
+    // The core tools only: modules add their own (handbook/tools.int.test.ts,
     // meetings.int.test.ts).
-    await enableModule(db, "projects", false);
     await enableModule(db, "meetings", false);
     await enableModule(db, "handbook", false);
     const { token, credentialId } = await connectApp(ada.id);
