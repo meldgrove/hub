@@ -124,6 +124,16 @@ const schema = z
         }, "Use an HTTPS origin without a path")
         .transform((value) => new URL(value).origin),
     ),
+    /** Navigation only. Event never receives a contact grant. */
+    EVENT_ORIGIN: optional(
+      z
+        .url()
+        .refine((value) => {
+          const url = URL.parse(value);
+          return url?.protocol === "https:" && (value === url.origin || value === url.origin + "/");
+        }, "Use an HTTPS origin without a path")
+        .transform((value) => new URL(value).origin),
+    ),
     /** Public Notion integration through which each person connects their own Notion; off when unset. */
     NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
     NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),

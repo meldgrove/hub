@@ -24,6 +24,6 @@ export const switchStatus = z.object({
   configured: z.boolean(),
   connected: z.boolean(),
   sharing: z.boolean(),
-  target: z.object({ id: z.enum(["crm", "hub"]), label: z.string(), href: z.string() }).nullable(),
+  target: z.object({ id: z.enum(["crm", "hub", "event"]), label: z.string(), href: z.string() }).nullable(),
 });
 export type SwitchStatus = z.infer<typeof switchStatus>;
