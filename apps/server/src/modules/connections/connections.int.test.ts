@@ -417,7 +417,7 @@ describe("the overview from the person's accounts", () => {
         return json({ access_token: accepted, expires_in: 3600 });
       },
       "https://www.googleapis.com/calendar/v3/": (call) =>
-        (call.init?.headers as Record<string, string>).authorization === `Bearer ${accepted}`
+        (call.init?.headers as Record<string, string> | undefined)?.authorization === `Bearer ${accepted}`
           ? json({ items: [] })
           : json({ error: { code: 401 } }, 401),
     });

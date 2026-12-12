@@ -32,7 +32,7 @@ test for it passes in CI.
 ## Checks
 
 ```sh
-npm run lint
+npm run lint              # Oxlint (.oxlintrc.json) and the module rules
 npm run format:check      # npm run format fixes it
 npm run typecheck
 npm test                  # unit tests
