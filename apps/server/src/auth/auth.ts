@@ -74,8 +74,14 @@ function createAuth() {
         const subject = source.oauth?.profile?.sub;
         if (typeof subject !== "string" || !subject) return { error: "oidc_subject_required" };
         // Better Auth calls this before writing the account link or profile.
-        if (!(await directory().ownsSubject(user.id, subject))) {
-          return { error: "oidc_subject_mismatch" };
+        const binding = await directory().subjectBinding(user.id, subject);
+        if (binding === "other") return { error: "oidc_subject_mismatch" };
+        // An entry nobody has signed in to yet (ADMIN_EMAILS, or one whose
+        // subject moved on) is linked by its email address. Only when the
+        // provider verified that address: otherwise whoever may set their own
+        // email at the provider would take the entry over, with its role.
+        if (binding === "none" && source.action === "link-account" && user.emailVerified !== true) {
+          return { error: "oidc_email_unverified" };
         }
       },
     },

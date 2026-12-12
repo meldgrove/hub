@@ -46,7 +46,8 @@ type FoundTeam = { id: string; name: string; members: Set<string> };
  * group lose their role; teams that are gone become inactive. Runs in one
  * transaction under a lock, so two processes never sync at once. `skipped`
  * counts people whose Hub account belongs to another Keycloak user (a reused
- * email address); they keep no role until an admin resolves it.
+ * email address), or who would claim an unbound account (ADMIN_EMAILS) with
+ * an unverified address; they keep no role until an admin resolves it.
  */
 export async function syncDirectory(client: KeycloakClient): Promise<{ people: number; skipped: number }> {
   const db = getDb();
@@ -81,8 +82,8 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
       const admins = config().adminEmails;
       const userIds = new Map<string, string>();
       let skipped = 0;
-      const skip = (userId: string) => {
-        logger.warn({ userId }, "directory sync: the account belongs to another Keycloak user");
+      const skip = (userId: string, reason: "bound_to_other" | "email_unverified") => {
+        logger.warn({ userId, reason }, "directory sync: skipped an account");
         skipped += 1;
       };
       for (const { user, roles } of people) {
@@ -121,7 +122,13 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
         // The email address claims an entry only when no other subject is bound to it:
         // a reused address must not take over the account (and sessions) of the person before.
         if (existing.directoryId && existing.directoryId !== user.id) {
-          skip(existing.id);
+          skip(existing.id, "bound_to_other");
+          continue;
+        }
+        // An entry nobody is bound to yet (ADMIN_EMAILS) only by a verified address,
+        // as at sign-in: anyone may type any email into their own Keycloak profile.
+        if (!existing.directoryId && user.emailVerified !== true) {
+          skip(existing.id, "email_unverified");
           continue;
         }
         // A new email address only when no one else has it.
@@ -138,7 +145,7 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
           )
           .returning({ id: users.id });
         if (!updated) {
-          skip(existing.id);
+          skip(existing.id, "bound_to_other");
           continue;
         }
         userIds.set(user.id, existing.id);
@@ -193,7 +200,9 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
         ok: true,
         message:
           `Synced ${synced} people and ${foundTeams.length} teams` +
-          (skipped > 0 ? `; skipped ${skipped} whose account belongs to another Keycloak user` : ""),
+          (skipped > 0
+            ? `; skipped ${skipped} whose account belongs to another Keycloak user or whose email is not verified`
+            : ""),
         people: synced,
         skipped,
       });

@@ -230,7 +230,9 @@ rejected` (with the reason).
 
 - Serve the app over HTTPS only.
 - Use the organisation's own identity provider, where people cannot choose
-  their email address or groups themselves.
+  their email address or groups themselves. The Hub links an `ADMIN_EMAILS`
+  entry only to a sign-in with a verified address
+  ([Identity and access](identity-and-access.md)).
 - Keep `ADMIN_EMAILS` to one or two people: they are always admins,
   whatever their groups.
 - Set up back-channel logout, so that ending someone's sessions at the

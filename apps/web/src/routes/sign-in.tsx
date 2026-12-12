@@ -19,6 +19,8 @@ const messages = defineMessages({
     signInWith: "Sign in with {name}",
     signInSso: "Sign in",
     noAccess: "This account has no access. Ask your IT team to add you to the Hub's group.",
+    emailUnverified:
+      "Your email address is not verified at the sign-in provider. Verify it there, or ask your IT team to mark it as verified.",
     failed: "Sign-in failed. Try again.",
   },
   de: {
@@ -26,6 +28,8 @@ const messages = defineMessages({
     signInWith: "Anmelden mit {name}",
     signInSso: "Anmelden",
     noAccess: "Dieses Konto hat keinen Zugriff. Bitte dein IT-Team, dich zur Gruppe des Hubs hinzuzufügen.",
+    emailUnverified:
+      "Deine E-Mail-Adresse ist beim Anmeldedienst nicht bestätigt. Bestätige sie dort oder bitte dein IT-Team, sie als bestätigt zu markieren.",
     failed: "Die Anmeldung ist fehlgeschlagen. Versuche es noch einmal.",
   },
 });
@@ -74,7 +78,9 @@ function SignInPage() {
     >
       {search.error ? (
         <Alert variant="destructive">
-          <AlertDescription>{t("noAccess")}</AlertDescription>
+          <AlertDescription>
+            {search.error === "oidc_email_unverified" ? t("emailUnverified") : t("noAccess")}
+          </AlertDescription>
         </Alert>
       ) : null}
       {failed ? (

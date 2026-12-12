@@ -21,6 +21,7 @@ const userSchema = z.object({
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   email: z.string().optional(),
+  emailVerified: z.boolean().optional(),
   enabled: z.boolean().optional(),
 });
 export type KeycloakUser = z.infer<typeof userSchema>;

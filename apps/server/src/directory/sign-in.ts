@@ -23,12 +23,17 @@ export type SignInGroups = {
 const boundToOther = (directoryId: string | null, subject: string) =>
   Boolean(directoryId) && directoryId !== subject;
 
-export async function ownsSubject(userId: string, subject: string): Promise<boolean> {
+/** Whether a person is bound to this provider subject, to another one, or to none yet. */
+export type SubjectBinding = "this" | "other" | "none";
+
+export async function subjectBinding(userId: string, subject: string): Promise<SubjectBinding> {
   const [existing] = await getDb()
     .select({ directoryId: users.directoryId })
     .from(users)
     .where(eq(users.id, userId));
-  return !boundToOther(existing?.directoryId ?? null, subject);
+  const bound = existing?.directoryId ?? null;
+  if (!bound) return "none";
+  return boundToOther(bound, subject) ? "other" : "this";
 }
 
 /**

@@ -227,7 +227,13 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     const leaver = await createUser("member", { email: "leaver@example.org" });
     await getDb().update(users).set({ directoryId: "kc-old" }).where(eq(users.id, leaver.id));
     const known = await createUser(null, { email: "erin@example.org" });
-    const erin = { id: "kc-erin", email: "Erin@example.org", firstName: "Erin", lastName: "Example" };
+    const erin = {
+      id: "kc-erin",
+      email: "Erin@example.org",
+      emailVerified: true,
+      firstName: "Erin",
+      lastName: "Example",
+    };
     const oscar = { id: "kc-oscar", email: "oscar@example.org", firstName: "Oscar" };
     const result = await createDirectory({
       keycloak: fakeKeycloak(
@@ -277,7 +283,7 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
   });
 
   it("updates a person whom a first sign-in creates while the sync runs", async () => {
-    const ada = { id: "kc-ada", email: "ada@example.org", firstName: "Ada" };
+    const ada = { id: "kc-ada", email: "ada@example.org", emailVerified: true, firstName: "Ada" };
     const directory = createDirectory({ keycloak: fakeKeycloak({ "/hub-admins": [ada] }) });
     // The sign-in creates Ada in its own transaction and has not committed yet.
     const signIn = await getPool().connect();
@@ -332,8 +338,23 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     expect((await directory.status()).lastSync).toMatchObject({
       people: 0,
       skipped: 1,
-      message: "Synced 0 people and 0 teams; skipped 1 whose account belongs to another Keycloak user",
+      message:
+        "Synced 0 people and 0 teams; skipped 1 whose account belongs to another Keycloak user or whose email is not verified",
     });
+  });
+
+  it("binds an account nobody signed in to only by a verified email address", async () => {
+    const root = await createUser(null, { email: "root@example.org" }); // ADMIN_EMAILS in test/env.ts
+    const claimant = { id: "kc-claimant", email: "root@example.org", emailVerified: false };
+    const directory = createDirectory({ keycloak: fakeKeycloak({ "/hub": [claimant] }) });
+    expect(await directory.sync!.run()).toEqual({ people: 0, skipped: 1 });
+    expect(await roleOf(root.id)).toMatchObject({ directoryId: null });
+
+    const verified = createDirectory({
+      keycloak: fakeKeycloak({ "/hub": [{ ...claimant, id: "kc-root", emailVerified: true }] }),
+    });
+    expect(await verified.sync!.run()).toEqual({ people: 1, skipped: 0 });
+    expect(await roleOf(root.id)).toMatchObject({ role: "admin", directoryId: "kc-root" });
   });
 
   it("skips an account that a sign-in binds to another subject while the sync runs", async () => {
@@ -346,7 +367,9 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
       await signIn.query("begin");
       await signIn.query("update users set directory_id = 'kc-signed-in' where id = $1", [kim.id]);
       running = createDirectory({
-        keycloak: fakeKeycloak({ "/hub-admins": [{ id: "kc-kim", email: "kim@example.org" }] }),
+        keycloak: fakeKeycloak({
+          "/hub-admins": [{ id: "kc-kim", email: "kim@example.org", emailVerified: true }],
+        }),
       }).sync!.run();
       // The sync read the unbound row and now waits for the sign-in's lock.
       await vi.waitFor(
