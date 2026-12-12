@@ -93,5 +93,21 @@ services:
       retries: 3
       start_period: 30s
 
+  # The agent reads PostgreSQL and the same files as web and worker.
+  # With BACKUP_URL blank the agent stays idle and opens no port.
+  backup-agent:
+    image: ghcr.io/meldgrove/backup-agent:0.1
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      BACKUP_URL: ${BACKUP_URL:-}
+      BACKUP_TOKEN: ${BACKUP_TOKEN:-}
+      DATABASE_URL: ${BACKUP_DATABASE_URL:-${DATABASE_URL:?Set DATABASE_URL}}
+      APP_NAME: hub
+      APP_IMAGE: *image
+      APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY,OIDC_CLIENT_SECRET
+    volumes:
+      - files:/data/files:ro
+
 volumes:
   files:

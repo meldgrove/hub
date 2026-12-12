@@ -201,8 +201,35 @@ Back up together:
   takes long for a large index),
 - the `files` volume (`FILES_DIR`): the Handbook's uploaded images and
   attachments ([Handbook](handbook.md#images-and-files)),
-- `ENCRYPTION_KEY`, kept separately. Without it, the database still works,
-  but everyone must connect their accounts again.
+- a separately secured copy of the configuration, including `AUTH_SECRET`,
+  `ENCRYPTION_KEY`, `OIDC_CLIENT_SECRET` and any other integration secrets.
+  The database and uploads do not contain these keys.
+
+### Meldgrove Backups
+
+1. On existing installations, update `compose.yaml` to a release with the
+   `backup-agent` service. In Meldgrove Backups create one app source for
+   this Hub. Keep the recovery kit separate from the server.
+2. Save its `BACKUP_URL` and `BACKUP_TOKEN` in `.env`. Use HTTPS. Prefer
+   `BACKUP_DATABASE_URL` with a dedicated login that can read all Hub tables
+   and sequences, including schema migrations. The agent mounts the Handbook
+   volume read-only at `/data/files` and opens no port.
+3. Run `docker compose up -d backup-agent` and
+   `docker compose run --rm --no-deps backup-agent check`. Confirm that
+   Backups reports Hub, its database and the `files` volume.
+4. For a consistent restore point, pause imports and updates and stop
+   writers with `docker compose stop web worker`. Keep PostgreSQL and the
+   agent running. Start a backup in Backups. Check that it finishes without
+   warnings, then restart the writers with `docker compose start web worker`.
+   A live dump and file copy alone cannot guarantee a common point in time.
+
+Follow the [restore guide](https://github.com/meldgrove/backups/blob/main/docs/restore.md)
+in an isolated installation first. Restore both the database and `files`
+with their permissions, recover the matching keys, then start only `web`
+with outbound delivery blocked. Verify sign-in, a private page and an
+attachment's checksum as its owner. Confirm that someone outside the team
+cannot download it. Reconcile revoked access and pending jobs before
+restoring external connections and starting the worker.
 
 ## Error reports and performance data (Sentry)
 

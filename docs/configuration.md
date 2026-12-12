@@ -136,6 +136,12 @@ See [AI apps and bots](agents.md).
 
 ## Docker Compose
 
+[Backups](deployment.md#backups) uses `BACKUP_URL` (the HTTPS address of
+Meldgrove Backups), `BACKUP_TOKEN` (the token for this Hub source) and
+optionally `BACKUP_DATABASE_URL` (a dedicated read-only PostgreSQL login).
+Without a separate login the agent uses `DATABASE_URL`. Leave `BACKUP_URL`
+blank to keep the agent idle.
+
 | Variable            | Description                                                                |
 | ------------------- | -------------------------------------------------------------------------- |
 | `HUB_VERSION`       | A release like `0.1.0`, or `sha-<full commit>` for development.            |
