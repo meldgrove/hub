@@ -90,8 +90,11 @@ from Connector):
   use. A code or refresh token used twice ends what it gave. The Hub stores
   only SHA-256 hashes of tokens.
 - `/oauth/register`, `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`
-  are rate-limited per client address (IPv6 per /64); behind a reverse
-  proxy, set `TRUST_PROXY`.
+  are rate-limited per client address (IPv6 per /64, per /48 for
+  registering and signing in); behind a reverse proxy, set `TRUST_PROXY`.
+- Whatever the addresses: at most 1,000 apps nobody connected are added
+  in a day, and at most 1,000 sign-ins are open at once; beyond, apps get
+  "try again later".
 - Apps nobody connected are removed after three days.
 
 ## Bots

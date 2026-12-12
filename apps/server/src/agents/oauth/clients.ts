@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
-import { and, eq, lt, notExists, sql } from "drizzle-orm";
+import { and, eq, gt, lt, notExists, sql } from "drizzle-orm";
 import ipaddr from "ipaddr.js";
 import { z } from "zod";
 import { config } from "../../config";
@@ -44,6 +44,12 @@ const DOCUMENT_TIMEOUT_MS = 5_000;
 /** Metadata documents read at the same time, per process. */
 export const DOCUMENT_MAX_CONCURRENT = 8;
 const UNUSED_CLIENT_DAYS = 3;
+/**
+ * At most this many clients that nobody connected yet are added in a day.
+ * Anyone can add one, and the rate limits count per address: without an
+ * overall cap, many addresses could fill the database until the cleanup.
+ */
+export const MAX_NEW_UNUSED_CLIENTS = 1000;
 const FORBIDDEN_SCHEMES = new Set(["javascript:", "data:", "file:", "vbscript:", "blob:", "about:"]);
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -168,6 +174,7 @@ export async function registerClient(db: DbOrTx, body: unknown) {
       `Supported token_endpoint_auth_method: ${AUTH_METHODS.join(", ")}`,
     );
   }
+  await checkRoomForClient(db);
   const clientId = `hub_client_${randomBytes(16).toString("base64url")}`;
   const secret = method === "none" ? null : `hub_cs_${randomBytes(32).toString("base64url")}`;
   const name = input.client_name || "Connected app";
@@ -344,6 +351,7 @@ async function clientFromDocument(
   cached: ClientRow | null,
 ): Promise<ClientRow> {
   if (cached?.fetchedAt && Date.now() - cached.fetchedAt.getTime() < DOCUMENT_CACHE_MS) return cached;
+  if (!cached) await checkRoomForClient(db);
   const parsed = documentSchema.safeParse(await fetchDocumentOnce(clientId));
   if (!parsed.success)
     throw new OAuthError(400, "invalid_client", "The client's metadata document is not valid");
@@ -432,6 +440,35 @@ export async function authenticateClient(
   return client;
 }
 
+/** Clients that never got a grant (no one connected them). */
+const unused = (db: DbOrTx) =>
+  notExists(
+    db
+      .select({ one: sql`1` })
+      .from(oauthGrants)
+      .where(sql`"oauth_grants"."client_id" = "oauth_clients"."id"`),
+  );
+
+/**
+ * Refuses a new client while MAX_NEW_UNUSED_CLIENTS clients that nobody
+ * connected were added in the last day (an overall cap on what anyone can
+ * store, whatever the addresses they send from).
+ */
+async function checkRoomForClient(db: DbOrTx) {
+  const recent = await db
+    .select({ one: sql`1` })
+    .from(oauthClients)
+    .where(and(gt(oauthClients.createdAt, sql`now() - interval '1 day'`), unused(db)))
+    .limit(MAX_NEW_UNUSED_CLIENTS);
+  if (recent.length < MAX_NEW_UNUSED_CLIENTS) return;
+  logger.warn({ code: "oauth_clients_full" }, "OAuth: too many new clients nobody connected, refused one");
+  throw new OAuthError(
+    503,
+    "temporarily_unavailable",
+    "Too many apps are waiting to be connected. Try again later.",
+  );
+}
+
 /**
  * Removes clients that never got a grant (no one connected them) and have
  * no sign-in in progress, a few days after they registered or their
@@ -441,12 +478,7 @@ export async function pruneUnusedClients(db: DbOrTx) {
   await db.delete(oauthClients).where(
     and(
       lt(oauthClients.createdAt, sql`now() - make_interval(days => ${UNUSED_CLIENT_DAYS})`),
-      notExists(
-        db
-          .select({ one: sql`1` })
-          .from(oauthGrants)
-          .where(sql`"oauth_grants"."client_id" = "oauth_clients"."id"`),
-      ),
+      unused(db),
       notExists(
         db
           .select({ one: sql`1` })
