@@ -23,8 +23,10 @@ upgrades, backups and Sentry. Every environment variable is described in
 Each [release](https://github.com/meldgrove/hub/releases) publishes the image
 `ghcr.io/meldgrove/hub` for linux/amd64 and linux/arm64, tagged with its
 version (`0.1.0`), its series (`0.1`; from 1.0.0 the major version, `1`) and
-`latest`. Every commit on `main` that passes CI is published as
-`sha-<commit>` and `main` (linux/amd64).
+`latest`. A push to `main` that passes CI produces a development image
+tagged `sha-<full commit>` (linux/amd64). The old `main` tag no longer
+moves. Replace `HUB_VERSION=main` with the exact installed tag before
+pulling again. Disable any external deployment hook that follows builds.
 
 | File                    | Contains                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------ |
@@ -85,11 +87,15 @@ run the commands as root (`sudo -i`).
 
 ## Deploys from main
 
-An organisation that runs the newest `main` (such as a pilot) can let GitHub
-Actions deploy each build: `.github/workflows/deploy.yml` builds the image
-after CI passes on `main`, pushes `sha-<commit>` and `main`, and, when the
-repository's GitHub environment `production` has the variable `DEPLOY_HOST`,
-connects to `deploy@<DEPLOY_HOST>` over SSH (secret `DEPLOY_SSH_KEY`,
+GitHub Actions builds development images without deploying them. For a
+one-time deployment, wait for the push to pass CI and the image build to
+finish. In **Actions → Deploy → Run workflow**, select `main` and enter
+its full 40-character commit SHA. A different branch or commit skips the
+deployment. A newer push never starts another deployment.
+
+The workflow checks CI and the published image, then checks the branch tip
+again before connecting. With `DEPLOY_HOST` set in the GitHub environment
+`production`, it connects to `deploy@<DEPLOY_HOST>` over SSH (secret `DEPLOY_SSH_KEY`,
 variable `DEPLOY_KNOWN_HOSTS`). It sends one JSON request on standard input:
 
 ```json

@@ -68,11 +68,9 @@ in it. Update the docs when behavior or configuration changes.
 
 ## Builds of main
 
-Each commit on `main` that passes CI is built and pushed as
-`ghcr.io/meldgrove/hub:sha-<commit>` and `:main`
-(`.github/workflows/deploy.yml`). With a GitHub environment `production`
-that has `DEPLOY_HOST`, the workflow also deploys it (docs/deployment.md,
-Deploys from main).
+After CI passes on a push to `main`, the Deploy workflow publishes
+`ghcr.io/meldgrove/hub:sha-<commit>`. A development deployment requires a
+[manual run for the current commit](docs/deployment.md#deploys-from-main).
 
 ## Releases
 
