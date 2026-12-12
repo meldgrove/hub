@@ -1,3 +1,6 @@
+import { and, eq, inArray } from "drizzle-orm";
+import type { Tx } from "../../db/client";
+import { connectionRequests, connections } from "./schema";
 import type { ServerModule } from "../../core/modules";
 import { calendarAgenda, gmailAgenda, notionAgenda } from "./agenda";
 import { crmTools } from "./crm-search";
@@ -22,3 +25,9 @@ export { crmPermission } from "./crm-search";
 export { calendarEventOf, calendarOf, emailsOf, meetingsOf, tasksOf, type Person } from "./sources";
 export type { CalendarEvent, EmailCandidate } from "./google";
 export { hasActiveConnection, withActiveConnection } from "./store";
+
+/** Expire unfinished links and discard CRM grants when staff authorization ends. */
+export async function clearStaffLinks(tx: Tx, ids: string[]) {
+  await tx.delete(connectionRequests).where(inArray(connectionRequests.userId, ids));
+  await tx.delete(connections).where(and(eq(connections.provider, "crm"), inArray(connections.userId, ids)));
+}

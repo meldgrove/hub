@@ -3,37 +3,33 @@ import type { Role } from "@hub/shared/roles";
 import { config, type Config } from "../config";
 import { getDb } from "../db/client";
 import { createClaimGroups } from "./claims";
-import { roleGroups } from "./groups";
+import { roleMaxAgeSeconds } from "./access";
+import { inGroup, roleGroups } from "./groups";
 import { createKeycloakClient, type KeycloakClient } from "./keycloak";
 import { admit, subjectBinding, type SignInGroups, type SignInTokens, type SubjectBinding } from "./sign-in";
 import { directoryStatus, syncDirectory } from "./sync";
 
-export { ensureEnvironmentAdmins, isEnvironmentAdmin } from "./admins";
 export type { KeycloakClient, KeycloakUser } from "./keycloak";
 export type { SignInTokens } from "./sign-in";
 
 /**
  * Where roles come from (DIRECTORY, docs/identity-and-access.md): the
- * Keycloak Admin API, or the groups claim of each sign-in. Only this module
- * knows which; ADMIN_EMAILS win over the groups in both.
+ * Keycloak Admin API, the groups claim, or explicit local assignments.
  */
 export type Directory = {
   readonly mode: DirectoryStatus["mode"];
   /**
-   * Decides a person's role at sign-in from their groups, stores it with the
+   * Decides a person's role at sign-in, stores it with the
    * provider subject, and returns it; null: no access, no session. Needs the
-   * ID token of this sign-in. When Keycloak cannot be read, a person bound to
-   * this subject keeps their last role; a groups claim that cannot be
-   * verified gives null.
+   * ID token of this sign-in. An unavailable source never grants a session.
    */
   admit(userId: string, tokens: SignInTokens): Promise<Role | null>;
   /** Whether the person is bound to this provider subject, to another one, or to none yet. */
   subjectBinding(userId: string, subject: string): Promise<SubjectBinding>;
   /**
-   * How long a session may rely on the role of its sign-in, in seconds; null
-   * when the sync keeps roles current, so sessions may be renewed.
+   * Maximum age of a successful directory check in seconds.
    */
-  readonly roleMaxAgeSeconds: number | null;
+  readonly roleMaxAgeSeconds: number;
   /** Everyone in the role groups (Keycloak); null when roles come from the sign-in. */
   readonly sync: DirectorySync | null;
   /** The mode, the role groups, the sync interval and the last sync. */
@@ -53,9 +49,6 @@ export type DirectorySync = {
   check(): Promise<void>;
 };
 
-/** Claim-based roles change only at a sign-in, which the app requires after at most a week. */
-const CLAIM_ROLE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
-
 export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Directory {
   const settings = config();
   const status = (syncMinutes: number | null) => directoryStatus(getDb(), settings.DIRECTORY, syncMinutes);
@@ -66,15 +59,23 @@ export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Di
     let signInClient: KeycloakClient | undefined;
     const groups: SignInGroups = {
       source: "directory",
-      read: (_claims, subject) => (signInClient ??= newClient()).userGroups(subject),
-      keepRoleWhenUnreadable: true,
+      async read(_claims, subject) {
+        const client = (signInClient ??= newClient());
+        const paths = await client.userGroups(subject);
+        const teams = settings.GROUP_TEAMS
+          ? (await client.subgroups(settings.GROUP_TEAMS)).filter((team) =>
+              paths.some((path) => inGroup(path, team.path)),
+            )
+          : [];
+        return { paths, teams };
+      },
     };
     const everyMinutes = settings.DIRECTORY_SYNC_MINUTES;
     return {
       mode: "keycloak",
       admit: (userId, tokens) => admit(groups, userId, tokens),
       subjectBinding,
-      roleMaxAgeSeconds: null,
+      roleMaxAgeSeconds: roleMaxAgeSeconds(),
       sync: {
         everyMinutes,
         run: async () => syncDirectory(newClient()),
@@ -90,16 +91,20 @@ export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Di
   }
 
   const claimGroups = createClaimGroups();
-  const groups: SignInGroups = {
-    source: "sign_in",
-    read: (claims, subject, tokens) => claimGroups(claims, subject, tokens.accessToken),
-    keepRoleWhenUnreadable: false,
-  };
+  const groups: SignInGroups | null =
+    settings.DIRECTORY === "local"
+      ? null
+      : {
+          source: "sign_in",
+          read: async (claims, subject, tokens) => ({
+            paths: await claimGroups(claims, subject, tokens.accessToken),
+          }),
+        };
   return {
-    mode: "oidc",
+    mode: settings.DIRECTORY,
     admit: (userId, tokens) => admit(groups, userId, tokens),
     subjectBinding,
-    roleMaxAgeSeconds: CLAIM_ROLE_MAX_AGE_SECONDS,
+    roleMaxAgeSeconds: roleMaxAgeSeconds(),
     sync: null,
     status: () => status(null),
   };

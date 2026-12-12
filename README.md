@@ -24,9 +24,10 @@ day at a glance and everyone shares decisions, meeting notes and pages.
   pages; readers and AI apps suggest changes for them to review and merge.
   Every version stays in the history. A space can also show a GitHub
   repository's Markdown files, read-only and in sync with every push.
-- **People and teams** from Keycloak groups (read through the Admin API) or
-  from the groups claim of any OpenID Connect provider.
-- **Roles from your sign-in**: member and admin, from groups. Signing out at
+- **People and teams** from Keycloak, OpenID Connect groups or explicit
+  admin assignments. [Identity and access](docs/identity-and-access.md)
+  covers first setup and upgrades.
+- **Sign-in** through OpenID Connect for members and admins. Signing out at
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
 - **Search** across the Hub by words, and by meaning with pgvector in its

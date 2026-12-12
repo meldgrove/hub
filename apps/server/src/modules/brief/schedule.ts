@@ -1,4 +1,5 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { currentStaff } from "../../directory/access";
+import { and, eq, inArray } from "drizzle-orm";
 import { briefPreferencesSchema, DEFAULT_BRIEF_PREFERENCES } from "@hub/shared/api/brief";
 import { localeSchema } from "@hub/shared/locale";
 import { aiConnection } from "../../ai";
@@ -38,7 +39,7 @@ export async function dueBriefs(db: DbOrTx, now = new Date()): Promise<(BriefPer
     })
     .from(users)
     .leftJoin(briefPreferences, eq(briefPreferences.userId, users.id))
-    .where(and(isNotNull(users.role), withActiveConnection(db, users.id)));
+    .where(and(currentStaff(), withActiveConnection(db, users.id)));
   const due = candidates.flatMap((candidate) => {
     const parsed = briefPreferencesSchema.safeParse(candidate);
     const preferences =

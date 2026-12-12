@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Who may do what. Roles come from the identity provider's groups
+ * Who may do what. Roles come from groups or local assignments
  * (docs/identity-and-access.md); the higher role wins.
  * - member: uses the Hub (overview, decisions, people).
  * - admin: also sees everyone's access, the directory and the audit log, and sets up the Hub.

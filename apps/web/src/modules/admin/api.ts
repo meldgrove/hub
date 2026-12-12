@@ -4,7 +4,7 @@ import type { AiSettings, AiSettingsUpdate } from "@hub/shared/api/brief";
 import type { CheckResult } from "@hub/shared/api/common";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
 import type { ModuleId, ModuleList } from "@hub/shared/api/modules";
-import type { auditListSchema, User } from "@hub/shared/api/users";
+import type { auditListSchema, User, LocalAssignment } from "@hub/shared/api/users";
 import { api } from "@/lib/api";
 
 export type Access = "with" | "without" | "all";
@@ -23,6 +23,18 @@ export function useUsers(access: Access, q: string) {
     queryKey: adminKeys.list(access, q),
     queryFn: ({ signal }) => api.get<{ items: User[] }>("/users", { access, q }, signal),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useAssignLocal() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: LocalAssignment & { id: string }) =>
+      api.put<{ ok: boolean }>(`/users/${id}/access`, body),
+    onSuccess: () =>
+      Promise.all(
+        [adminKeys.users, ["people"], ["audit"]].map((queryKey) => client.invalidateQueries({ queryKey })),
+      ),
   });
 }
 

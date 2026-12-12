@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, type 
 import type { z } from "zod";
 import {
   auditListQuerySchema,
+  localAssignmentSchema,
   peopleQuerySchema,
   userListQuerySchema,
   type PeopleList,
@@ -15,8 +16,9 @@ import { auditLog, teams, users, userTeams } from "../db/schema";
 import { audit } from "../core/audit";
 import type { AppEnv } from "../http/env";
 import { conflict } from "../http/errors";
-import { queryOf, requireAdmin, requireUser } from "../http/middleware";
-import { directory, isEnvironmentAdmin } from "../directory";
+import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../http/middleware";
+import { directory } from "../directory";
+import { assignLocal } from "../directory/local";
 import { teamsOf } from "../directory/teams";
 import { iso, isoRequired } from "../core/iso";
 
@@ -71,7 +73,7 @@ router.get("/people", async (c) => {
 
 /** Everyone the app knows, with their role and where it came from. */
 router.get("/users", async (c) => {
-  requireAdmin(c);
+  const actor = requireAdmin(c);
   const query = queryOf(c, userListQuerySchema);
   const access =
     query.access === "with"
@@ -95,9 +97,10 @@ router.get("/users", async (c) => {
     email: row.email,
     name: row.name,
     role: roleSchema.safeParse(row.role).data ?? null,
-    fromEnvironment: isEnvironmentAdmin(row.email),
+    localSubject:
+      directory().mode === "local" && row.id !== actor.id && !row.staffDisabled ? row.directoryId : null,
     roleSource:
-      row.roleSource === "directory" || row.roleSource === "sign_in" || row.roleSource === "environment"
+      row.roleSource === "directory" || row.roleSource === "sign_in" || row.roleSource === "local"
         ? row.roleSource
         : null,
     roleCheckedAt: iso(row.roleCheckedAt),
@@ -106,6 +109,14 @@ router.get("/users", async (c) => {
     teams: memberships.get(row.id) ?? [],
   }));
   return c.json({ items });
+});
+
+router.put("/users/:id/access", async (c) => {
+  const actor = requireAdmin(c);
+  const id = idParam(c);
+  const input = await jsonBody(c, localAssignmentSchema);
+  await getDb().transaction((tx) => assignLocal(tx, actor, id, input));
+  return c.json({ ok: true });
 });
 
 router.get("/directory", async (c) => {
@@ -123,9 +134,7 @@ router.post("/directory/sync", async (c) => {
     const { people, skipped } = await sync.run();
     const message =
       `Synced ${people} people` +
-      (skipped > 0
-        ? `; skipped ${skipped} whose account belongs to another Keycloak user or whose email is not verified`
-        : "");
+      (skipped > 0 ? `; skipped ${skipped} disabled, conflicting or outdated entries` : "");
     result = { ok: true, message, latencyMs: Date.now() - started };
   } catch (error) {
     result = {

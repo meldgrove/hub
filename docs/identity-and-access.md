@@ -1,7 +1,10 @@
 # Identity and access
 
-People sign in through one OpenID Connect provider. Their groups there
-decide their role and their teams; the Hub never edits either.
+Staff sign in through one OpenID Connect provider. Choose one `DIRECTORY`
+mode. The default `oidc` reads groups, `keycloak` syncs them, and `local`
+uses explicit Hub assignments. A failed group check never switches modes.
+A new installation records the issuer, client ID and mode before accepting
+sign-ins. Existing installations must [review staff identities](#review-staff-identities).
 
 ## Roles
 
@@ -10,20 +13,10 @@ decide their role and their teams; the Hub never edits either.
 | Member | Use the Hub: the overview, search with people and teams, their own settings.   |
 | Admin  | Also: see everyone's access, check and sync the directory, read the audit log. |
 
-Each role has a group (`GROUP_MEMBERS`, `GROUP_ADMINS`). Members of a group
-and of its subgroups get its role; a person in both gets admin. Someone in
-neither cannot sign in.
-
-Addresses in `ADMIN_EMAILS` are always admins, whatever their groups: use it
-for the first sign-in and as the way back in.
-
-The Hub keeps an entry for each of these addresses before anyone signs in.
-Such an entry goes only to a sign-in whose provider verified the address
-(the `email_verified` claim), so nobody can take it over by typing that
-address into their own profile. In Keycloak, turn on **Email verified** for
-the person (Users → the person → Details) unless the realm verifies
-addresses itself. Microsoft Entra ID sends no `email_verified`: there, give
-admins their role through `GROUP_ADMINS` and leave `ADMIN_EMAILS` empty.
+In either group mode, configure `GROUP_MEMBERS` and `GROUP_ADMINS`. Assign
+the first admin explicitly at the provider. A subgroup counts for its
+parent and the higher role wins. First sign-in and email addresses never
+grant a role. Remove the old `ADMIN_EMAILS` setting. It has no effect.
 
 Admins open the **Administration** with the shield at the right of the
 header. It has its own sidebar (Access, AI model, Modules, the modules'
@@ -33,7 +26,7 @@ its addresses (`/admin/…`).
 
 ## Teams
 
-Teams are the direct subgroups of `GROUP_TEAMS` (default `/teams`): with
+In group modes, teams are the direct subgroups of `GROUP_TEAMS` (default `/teams`): with
 `/teams/Programs` and `/teams/Finance`, there are two teams. Someone in a
 deeper subgroup, such as `/teams/Programs/Berlin`, counts for `Programs`.
 A person can be in several teams. Teams appear next to each person in the
@@ -53,7 +46,7 @@ profile`). The Hub keeps the account tied to the same provider subject. Its
 discovery document must include `issuer` and `jwks_uri` so the app can verify
 ID tokens.
 
-The Hub trusts the provider's email address and groups. Use the
+The issuer must match exactly, including any trailing slash. Use the
 organisation's own provider, where people cannot choose their address or
 groups themselves.
 
@@ -101,19 +94,12 @@ groups loses access at the next sync or sign-in.
    without the audience it adds (HTTP 401).
 5. Set `DIRECTORY=keycloak` and `OIDC_ISSUER=https://<host>/realms/<realm>`.
 
-Admins can check the connection and start a sync on the **Access** page.
-When the Admin API cannot be reached at a sign-in, the person keeps the role
-they had; someone the Hub does not know yet cannot sign in. Each sync removes
-the role of everyone outside the role groups except `ADMIN_EMAILS`, also
-roles from sign-ins under an earlier `DIRECTORY=oidc`. A sync that finds
-nobody leaves only `ADMIN_EMAILS` with access. A missing group fails the sync
-instead and changes nothing.
-
-The sync matches people by their Keycloak user ID first. An email address
-only claims a Hub account that no other Keycloak user is bound to, and one
-that nobody is bound to yet (such as an `ADMIN_EMAILS` entry) only when
-Keycloak marks the address as verified. Otherwise the sync skips the person
-and the Access page shows how many it skipped.
+Admins can check the connection and start a sync on **Access**.
+An unavailable Admin API denies new sessions. Existing roles expire after
+two sync intervals without a successful check (30 minutes by default).
+A successful empty sync removes every group role. A missing group fails
+the sync without extending access. The sync skips conflicting or disabled
+accounts. Email alone can never claim an existing Hub ID.
 
 ## Other providers (`DIRECTORY=oidc`)
 
@@ -138,3 +124,98 @@ group paths in the claim (such as `/teams/Programs`); with other values, set
 A group value counts for a configured group when it is the same, or a
 subgroup path below it (`/hub/berlin` counts for `/hub`). Leading and
 trailing slashes do not matter.
+
+## Local assignments (`DIRECTORY=local`)
+
+Use this mode when the provider supplies no usable groups. The provider
+still authenticates staff. Even an admin group has no effect. Every new
+person starts without a role or teams.
+
+1. Ask the intended admin to attempt sign-in once. Hub records the subject
+   and denies the session. Use the private inventory below to find the
+   local ID. Verify the subject at the provider.
+2. Save the following as a private `admin.json` with the exact values from
+   the inventory. Set `reviewed` only after verifying the mapping.
+
+   ```json
+   {
+     "target": { "issuer": "https://id.example.org", "client": "hub", "mode": "local" },
+     "id": "91eb83ac-6c8c-46c8-8200-7daa0aeea304",
+     "subject": "staff-104",
+     "reviewed": true
+   }
+   ```
+
+3. Run a dry run. Check the result and use its checksum to apply. The
+   same audited command recovers an admin if all admins lost access.
+
+   ```sh
+   node apps/server/dist/cli.mjs people admin < admin.json
+   node apps/server/dist/cli.mjs people admin --apply CHECKSUM < admin.json
+   ```
+
+4. Sign in again. In **Administration → Access → Without access**, open
+   **Edit access**. Verify the subject, choose a role and enter team names
+   separated by commas. A new team name creates that team. Only another
+   admin may change an admin's assignments. Saving ends this person's
+   sessions and personal app grants. They must sign in again. Local roles
+   require a fresh sign-in at least every seven days.
+
+## Review staff identities
+
+Use this procedure on the first upgrade with existing accounts and when
+changing the issuer, client ID or directory mode. Startup stops if the
+database and configuration disagree. The operator runs these commands
+from the built app with the target configuration. With Compose, prefix
+each `node` command with `docker compose run --rm -T --no-deps web`.
+Run only against the intended database.
+
+1. Rehearse on an isolated restore with outbound delivery blocked. Back
+   up the database, uploads and configuration. Stop web and worker. Run
+   database migrations with the new image. Keep the database running.
+2. Save a private review file and an unchanged copy for rollback.
+
+   ```sh
+   umask 077
+   node apps/server/dist/cli.mjs people inventory > review.json
+   ```
+
+3. Check `source` (null on a legacy upgrade) and `target`. Verify every
+   local ID independently against the two directories. For each person,
+   keep `id` and `from`, set `to` to the new subject, then set `reviewed`
+   to true. Use null to disable a person without a replacement. Never
+   infer ownership from an email. For teams, `to` is the Keycloak group
+   ID, full claim path, or `local:` followed by the lowercase team name.
+   A null target retires the team. Check owners and team shares before
+   approving any change. Never leave a source key as a target without
+   verifying it at the destination.
+4. Run both commands with the same reviewed file and database. Check
+   counts and copy the dry run's checksum into the second command.
+   Missing, duplicate, stale and unreviewed entries stop the operation.
+
+   ```sh
+   node apps/server/dist/cli.mjs people map < review.json
+   node apps/server/dist/cli.mjs people map --apply CHECKSUM < review.json
+   ```
+
+5. Restart with the target settings. Check the audit log, a private
+   Handbook space, its team shares, a disabled person and an ordinary
+   member. Local IDs, ownership, bot tokens and Google and Notion links
+   stay in place. Old sign-in credentials, sessions, unfinished links,
+   AI grants and locally held CRM tokens are discarded. Reconnect CRM
+   and AI apps. Revoke obsolete connections at the provider as well.
+   Group roles and teams must be read again. Existing local assignments
+   carry over only between local directories. Switching to local mode
+   requires the explicit admin step above.
+
+Disabled people stay disabled. For a reviewed reactivation, use the
+same individual JSON format with the current target and `people enable`
+in place of `people admin`, including dry run and checksum. Then grant
+a role through the configured source.
+
+To roll back, stop web and worker. Restore the earlier provider settings,
+generate a fresh inventory, and review the reverse mapping against the
+saved copy. Apply it in the same way. Sessions and grants stay revoked.
+For a failed schema upgrade, use the matching pre-upgrade backup and
+configuration in isolation. End restored sessions and grants before
+allowing traffic.

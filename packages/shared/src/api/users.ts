@@ -4,7 +4,7 @@ import { roleSchema } from "../roles";
 import { localeSchema, timeZoneSchema } from "../locale";
 import { moduleIdSchema } from "./modules";
 
-/** A team: a subgroup of the teams group at the identity provider. */
+/** A team from a group or a local assignment. */
 export const teamSchema = z.object({ id: idSchema, name: z.string() });
 export type Team = z.infer<typeof teamSchema>;
 
@@ -51,18 +51,40 @@ export const userSchema = z.object({
   id: idSchema,
   email: z.string(),
   name: z.string(),
-  /** Null: no access (in none of the groups). */
+  /** Null: no role assigned. */
   role: roleSchema.nullable(),
-  /** Listed in ADMIN_EMAILS: always an admin. */
-  fromEnvironment: z.boolean(),
-  /** Where the role came from: the directory sync, the last sign-in, or ADMIN_EMAILS. */
-  roleSource: z.enum(["directory", "sign_in", "environment"]).nullable(),
+  /** Only shown to admins in local assignment mode. */
+  localSubject: z.string().nullable().optional(),
+  roleSource: z.enum(["directory", "sign_in", "local"]).nullable(),
   roleCheckedAt: z.string().nullable(),
   lastSignInAt: z.string().nullable(),
   createdAt: z.string(),
   teams: z.array(teamSchema),
 });
 export type User = z.infer<typeof userSchema>;
+/** An admin can assign a local role only to the OIDC subject they reviewed. */
+export const localAssignmentSchema = z
+  .strictObject({
+    subject: z.string().min(1).max(255),
+    role: roleSchema.nullable(),
+    teams: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .regex(/^[^,\p{Cc}]+$/u),
+      )
+      .max(50),
+  })
+  .refine(
+    (value) =>
+      (value.role || !value.teams.length) &&
+      new Set(value.teams.map((name) => name.toLowerCase())).size === value.teams.length,
+  );
+export type LocalAssignment = z.infer<typeof localAssignmentSchema>;
+
 export const userListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   access: z.enum(["with", "without", "all"]).default("with"),

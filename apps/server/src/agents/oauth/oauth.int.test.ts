@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
-import { oauthClients, oauthRequests } from "../../db/schema";
+import { users, oauthClients, oauthRequests } from "../../db/schema";
 import { createUser, request, resetDatabase, testApp } from "../../test/helpers";
 import { pruneAgents } from "../prune";
 import { DOCUMENT_MAX_CONCURRENT, MAX_NEW_UNUSED_CLIENTS } from "./clients";
@@ -126,7 +126,42 @@ describe("OAuth for connected apps", () => {
   afterEach(() => {
     delete process.env.OAUTH_ALLOW_PRIVATE_CLIENT_URLS;
     delete process.env.TRUST_PROXY;
+    delete process.env.DIRECTORY;
     resetConfigForTests();
+  });
+
+  it("blocks stale directory data at the bearer, code and refresh endpoints", async () => {
+    process.env.DIRECTORY = "keycloak";
+    resetConfigForTests();
+    await resetDatabase();
+    const person = await createUser("member");
+    const clientId = await registerPublic();
+    const issued = await connectAndExchange(person.id, clientId);
+    const code = await connect(person.id, clientId);
+    const refresh = () =>
+      form("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientId,
+        refresh_token: issued.refresh_token,
+      });
+    await getDb()
+      .update(users)
+      .set({ roleCheckedAt: new Date(Date.now() - 31 * 60000) })
+      .where(eq(users.id, person.id));
+    expect((await mcpCall(issued.access_token)).status).toBe(401);
+    expect((await refresh()).body.error).toBe("invalid_grant");
+    expect(
+      (
+        await form("/oauth/token", {
+          grant_type: "authorization_code",
+          code: code.code,
+          code_verifier: code.verifier,
+          client_id: clientId,
+        })
+      ).body.error,
+    ).toBe("invalid_grant");
+    await getDb().update(users).set({ roleCheckedAt: new Date() }).where(eq(users.id, person.id));
+    expect((await refresh()).status).toBe(200);
   });
 
   it("publishes metadata with CORS", async () => {

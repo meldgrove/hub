@@ -35,7 +35,8 @@ export default defineConfig({
     reuseExistingServer: false,
     stdout: "pipe",
     env: {
-      NODE_ENV: "production",
+      // Only the isolated Keycloak fixture uses a loopback HTTP issuer.
+      NODE_ENV: "test",
       PORT: String(PORT),
       APP_URL: `http://localhost:${PORT}`,
       DATABASE_URL: "postgres://hub:hub@localhost:55460/hub_e2e",

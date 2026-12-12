@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { spaceCreateSchema } from "@hub/shared/api/handbook/spaces";
+import { currentStaff } from "../../directory/access";
 import { config } from "../../config";
 import type { Command } from "../../core/modules";
 import { getDb, type Db } from "../../db/client";
@@ -29,7 +30,7 @@ export async function commandPrincipal(db: Db, email: string, clientName: string
   const [user] = await db
     .select({ id: users.id, email: users.email, name: users.name, role: users.role })
     .from(users)
-    .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`);
+    .where(and(currentStaff(), sql`lower(${users.email}) = ${email.trim().toLowerCase()}`));
   if (!user?.role) throw badRequest(`Nobody with access to the Hub has the email address ${email}`);
   return {
     kind: "user",

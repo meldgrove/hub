@@ -26,7 +26,9 @@ tabs and refresh the tool list in AI apps.
    and resolve the reported record as described below. An error rolls back
    the migration. On success, compare the retained work with its previous
    owners and access, and check a sample of meeting notes and decisions.
-4. Start only the upgraded web and worker processes. The worker rebuilds
+4. [Review staff identities](identity-and-access.md#review-staff-identities)
+   and [grant the backup login access to the archive](deployment.md#meldgrove-backups)
+   before starting the upgraded web and worker processes. The worker rebuilds
    meeting search documents and embeddings. Project entries and cached
    briefs that could contain a due task are removed. Check search, a
    recurring meeting and **My tasks** as a member.
@@ -77,13 +79,13 @@ linked tasks or verified copies. It removes the review table on success.
 ## Move independent work
 
 The migration creates `hub_retired_work.records` only when there is
-independent work. Include this schema in database backups. It holds
+independent work. Include this schema in [database backups](deployment.md#meldgrove-backups). It holds
 projects and tasks with original IDs, membership, owners, creators,
 comments and change history. Hub has no page, search source or AI tool
 for these records. Keep database access restricted to operators.
 
-To prepare a local copy for one person, verify their current access and
-Hub user UUID. Run the following from the source checkout with `psql`
+To prepare a local copy for one person, verify their current access with a
+fresh Hub sign-in and confirm the Hub user UUID. Run the following from the source checkout with `psql`
 connected to Hub. Protect the output as personal data.
 
 ```sh

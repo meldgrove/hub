@@ -18,18 +18,14 @@ const messages = defineMessages({
     description: "Your day at a glance: meetings, important emails, open tasks and decisions.",
     signInWith: "Sign in with {name}",
     signInSso: "Sign in",
-    noAccess: "This account has no access. Ask your IT team to add you to the Hub's group.",
-    emailUnverified:
-      "Your email address is not verified at the sign-in provider. Verify it there, or ask your IT team to mark it as verified.",
+    noAccess: "This account has no access. Ask an admin to check your sign-in and role.",
     failed: "Sign-in failed. Try again.",
   },
   de: {
     description: "Dein Tag auf einen Blick: Termine, wichtige E-Mails, offene Aufgaben und Entscheidungen.",
     signInWith: "Anmelden mit {name}",
     signInSso: "Anmelden",
-    noAccess: "Dieses Konto hat keinen Zugriff. Bitte dein IT-Team, dich zur Gruppe des Hubs hinzuzufügen.",
-    emailUnverified:
-      "Deine E-Mail-Adresse ist beim Anmeldedienst nicht bestätigt. Bestätige sie dort oder bitte dein IT-Team, sie als bestätigt zu markieren.",
+    noAccess: "Dieses Konto hat keinen Zugriff. Bitte einen Admin, deine Anmeldung und Rolle zu prüfen.",
     failed: "Die Anmeldung ist fehlgeschlagen. Versuche es noch einmal.",
   },
 });
@@ -78,9 +74,7 @@ function SignInPage() {
     >
       {search.error ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {search.error === "oidc_email_unverified" ? t("emailUnverified") : t("noAccess")}
-          </AlertDescription>
+          <AlertDescription>{t("noAccess")}</AlertDescription>
         </Alert>
       ) : null}
       {failed ? (

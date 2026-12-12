@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Role } from "@hub/shared/roles";
 import { getDb } from "../db/client";
+import { configuredSource, prepareDirectory } from "../directory/access";
 import { users } from "../db/schema";
 import { createApp } from "../http/app";
 
@@ -22,6 +23,7 @@ export async function resetDatabase() {
       sessions, accounts, verifications, auth_rate_limits, users
       restart identity cascade
   `);
+  await prepareDirectory(getDb());
 }
 
 export async function createUser(role: Role | null, options: { email?: string; name?: string } = {}) {
@@ -32,7 +34,8 @@ export async function createUser(role: Role | null, options: { email?: string; n
       email,
       name: options.name ?? role ?? "",
       role,
-      roleSource: role ? "directory" : null,
+      roleSource: role ? configuredSource() : null,
+      directoryId: role ? crypto.randomUUID() : null,
       roleCheckedAt: role ? new Date() : null,
     })
     .returning();

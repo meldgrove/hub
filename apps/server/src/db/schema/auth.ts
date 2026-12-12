@@ -16,7 +16,9 @@ export const users = pgTable(
     image: text("image"),
     /** member or admin (`@hub/shared/roles`); null: no access. */
     role: text("role"),
-    /** directory (sync), sign_in (groups claim or a lookup at sign-in) or environment (ADMIN_EMAILS). */
+    /** Set by reviewed migrations. A disabled account cannot acquire a group role. */
+    staffDisabled: boolean("staff_disabled").notNull().default(false),
+    /** directory (Keycloak), sign_in (claims) or local (explicit admin assignment). */
     roleSource: text("role_source"),
     roleCheckedAt: timestamp("role_checked_at", { withTimezone: true }),
     /** The person's ID at the identity provider (Keycloak user ID, OIDC subject). */

@@ -13,6 +13,7 @@ import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useRoleLabel } from "@/lib/labels";
 import { useDirectory, useUsers, type Access } from "./api";
+import { EditAccess } from "./edit-access";
 import { DirectoryCard } from "./directory-card";
 import { messages } from "./messages";
 
@@ -30,13 +31,7 @@ function When({ iso }: { iso: string | null }) {
 
 function RoleSource({ user }: { user: User }) {
   const t = useT(messages);
-  if (user.fromEnvironment || user.roleSource === "environment") {
-    return (
-      <span title={t("environmentHint")}>
-        <code className="font-mono text-xs">{t("sourceEnvironment")}</code>
-      </span>
-    );
-  }
+  if (user.roleSource === "local") return <>{t("sourceLocal")}</>;
   if (user.roleSource === "directory") return <>{t("sourceDirectory")}</>;
   if (user.roleSource === "sign_in") return <>{t("sourceSignIn")}</>;
   return <span className="text-muted-foreground">—</span>;
@@ -81,6 +76,7 @@ function UsersTable({ users }: { users: User[] }) {
               </TableCell>
               <TableCell>
                 <RoleSource user={user} />
+                {user.localSubject ? <EditAccess user={user} subject={user.localSubject} /> : null}
               </TableCell>
               <TableCell>
                 <When iso={user.lastSignInAt} />
