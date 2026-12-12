@@ -35,7 +35,8 @@ function valuesOf(source: string, key: string, document: SourceDocument) {
     body,
     status: document.status,
     date: document.date,
-    metadata: document.metadata,
+    // Keep search-only keys together, separate from the public facts returned by getDocument.
+    metadata: document.search ? { ...document.metadata, _search: document.search } : document.metadata,
     readers: readerKeys(document.readers),
     // Only when set, so documents without one keep the hash they had.
     ...(collection !== null ? { collection } : {}),

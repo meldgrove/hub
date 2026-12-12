@@ -202,12 +202,14 @@ describe("search by meaning", () => {
     const found = await search(QUESTION);
     expect(found.semantic).toBe(true);
     expect(found.items[0]?.id).toBe("pages:book-meeting-room");
+    expect(found.items[0]).toMatchObject({ match: "meaning" });
     expect(found.items[0]?.snippet).toBe("Open Google Calendar. Add the room as a guest of the event.");
     // Each page once, however many of its passages are near.
     expect(new Set(idsOf(found)).size).toBe(found.items.length);
 
     // Keyword results still count, and come first when both ways agree.
     expect(idsOf(await search("zoom"))[0]).toBe("pages:zoom-security");
+    expect((await search("zoom")).items[0]).toMatchObject({ match: "both" });
 
     // A word left out (or a quoted phrase) asks for exactly that: nothing merely near in meaning.
     const exactly = await search(`${QUESTION} -calendar`);
@@ -218,6 +220,34 @@ describe("search by meaning", () => {
     await store({ ...BOOKING, text: "Ask the office team." });
     await processQueue(db, new Map([["pages", source]]), never);
     expect(idsOf(await search(QUESTION))).not.toContain("pages:book-meeting-room");
+  });
+
+  it("limits the nearest passages only after applying the member's filters", async () => {
+    // These closer matches exceed the passage limit for a single result.
+    for (let i = 0; i < 24; i++) {
+      await store({ id: `near-${i}`, title: "Buche Meetingraum", text: "Buche Meetingraum" });
+    }
+    await store({ ...BOOKING, collection: "office" });
+    const team = crypto.randomUUID();
+    const page = pages.get(BOOKING.id)!;
+    page.type = "guide";
+    page.date = new Date("2026-03-29T04:00:00Z");
+    page.search = { teamId: team, supersededBy: null };
+    await run();
+    const ask = async (filters: string) => {
+      const response = await request(
+        "GET",
+        `/api/v1/search?q=${encodeURIComponent(QUESTION)}&limit=1&${filters}`,
+        { userId: member },
+      );
+      expect(response.status).toBe(200);
+      return response.body.items;
+    };
+    expect(await ask("source=office")).toEqual([]);
+    for (const filter of ["type=guide", "from=2026-03-29", "to=2026-03-29", `team=${team}`]) {
+      expect(await ask(filter)).toMatchObject([{ id: "pages:book-meeting-room", match: "meaning" }]);
+    }
+    expect(await ask("from=2026-03-30")).toEqual([]);
   });
 
   it("gives bots the passage that matched by meaning, deep in a long page", async () => {
@@ -338,6 +368,7 @@ describe("search by meaning", () => {
       .from(knowledgeDocuments);
     expect(due?.done).toBe(false);
     expect(idsOf(await search("zoom"))).toEqual(["pages:zoom-security"]);
+    expect((await search("zoom")).items[0]).toMatchObject({ match: "words" });
 
     embeddingsDown = false;
     await run();

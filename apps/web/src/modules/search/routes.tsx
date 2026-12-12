@@ -1,22 +1,31 @@
 import { useCallback } from "react";
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { searchFiltersSchema } from "@hub/shared/api/search";
 import { appRoute, requireRole } from "@/routes/app";
-import { SearchPage } from "./search-page";
+import { SearchPage, type SearchParams } from "./search-page";
 
+const shape = searchFiltersSchema.shape;
 const searchRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/search",
   beforeLoad: requireRole("member"),
-  validateSearch: z.object({ q: z.string().max(500).optional().catch(undefined) }),
+  validateSearch: z.object({
+    q: z.string().max(500).optional().catch(undefined),
+    source: shape.source.catch(undefined),
+    type: shape.type.catch(undefined),
+    team: shape.team.catch(undefined),
+    from: shape.from.catch(undefined),
+    to: shape.to.catch(undefined),
+  }),
   component: function SearchRoute() {
-    const { q } = searchRoute.useSearch();
+    const query = searchRoute.useSearch();
     const navigate = searchRoute.useNavigate();
     const onSearch = useCallback(
-      (value: string | undefined) => void navigate({ search: { q: value }, replace: true }),
+      (search: SearchParams) => void navigate({ search, replace: true }),
       [navigate],
     );
-    return <SearchPage q={q ?? ""} onSearch={onSearch} />;
+    return <SearchPage query={query} onSearch={onSearch} />;
   },
 });
 

@@ -320,10 +320,18 @@ core searches it.
   run.
 - **Modules that are off**: their documents stay in the index and current,
   but search leaves them out.
-- **API**: `GET /api/v1/search?q=&limit=` (members) returns the results;
-  `GET /api/v1/search/documents/<source>:<key>` one document with its text.
-  The web app's search (⌘K) shows documents above people (a person opens
-  an email to them), and "Show all results" opens `/search`.
+- **Member search** (`GET /api/v1/search?q=&limit=`) applies `source`,
+  `type`, `team` (owning team ID), `from` and `to` before either search
+  limits its results. Both dates are inclusive in `timeZone` (the person's
+  setting or UTC if omitted). `GET /api/v1/search/filters` lists choices
+  from readable documents of active modules. Each result identifies the
+  matching reference, words, meaning or both search methods.
+- **Replaced decisions** keep their status. The Logbook indexes the owning
+  team ID and the next decision's key in `metadata._search`. Member search
+  follows the chain outside the filters, checking readers at every step.
+  These internal keys stay out of document reads
+  (`GET /api/v1/search/documents/<source>:<key>`), AI apps and bots.
+  See [Search](search.md) for the web app.
 
 ## AI apps
 

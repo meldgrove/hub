@@ -34,6 +34,9 @@ export const knowledgeQueue = pgTable(
   ],
 );
 
+/** Private index fields, kept apart from the public facts of a document. */
+export type SearchFacts = { teamId: string | null; supersededBy: string | null };
+
 /**
  * Every document in the index, with who may read it (`readers`): search
  * finds a document only for them.
@@ -60,7 +63,10 @@ export const knowledgeDocuments = pgTable(
     body: text("body").notNull().default(""),
     status: text("status"),
     date: timestamptz("date"),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown> & { _search?: SearchFacts }>()
+      .notNull()
+      .default({}),
     /**
      * Who may read it (`knowledge/readers.ts`): `everyone`, or `team:<id>`
      * and `person:<id>` keys. Sorted, each once.

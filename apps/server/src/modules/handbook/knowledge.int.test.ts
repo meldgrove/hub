@@ -21,6 +21,45 @@ async function queued() {
 describe("the Handbook in the shared index", () => {
   beforeEach(resetDatabase);
 
+  it("only offers types of readable pages, including drafts, without turning readers into owners", async () => {
+    const owner = await createUser();
+    const reader = await createUser();
+    const other = await createUser({ isAdmin: true });
+    const team = await createTeam("Office", [reader.id]);
+    const space = await createSpace({
+      slug: "office",
+      teams: [team.id],
+      members: { [owner.id]: "owner" },
+      pageTypes: ["guide", "forecast"].map((key) => ({
+        key,
+        label: key,
+        template: "",
+        requiredProperties: [],
+      })),
+    });
+    await createPage(space, { title: "Budget", markdown: file("Budget", "type: guide\n") });
+    await createPage(space, {
+      title: "Budget plan",
+      markdown: file("Budget plan", "type: forecast\nstatus: draft\n"),
+    });
+    await indexKnowledge(getDb(), new Map([["handbook", handbookKnowledge]]), new AbortController().signal);
+    const choices = async (userId: string) =>
+      (await request("GET", "/api/v1/search/filters", { userId })).body;
+    expect(await choices(other.id)).toEqual({ sources: [], types: [], teams: [] });
+    expect(await choices(reader.id)).toEqual({ sources: ["handbook"], types: ["guide"], teams: [] });
+    expect(await choices(owner.id)).toEqual({
+      sources: ["handbook"],
+      types: ["forecast", "guide"],
+      teams: [],
+    });
+    const search = async (userId: string, filter: string) =>
+      (await request("GET", `/api/v1/search?q=budget&source=handbook&${filter}`, { userId })).body.items;
+    expect(await search(other.id, "type=guide")).toEqual([]);
+    expect(await search(reader.id, "type=forecast")).toEqual([]);
+    expect(await search(reader.id, `team=${team.id}`)).toEqual([]);
+    expect(await search(owner.id, "type=forecast")).toHaveLength(1);
+  });
+
   it("gives each page the readers of its space, and drafts only to its owners and editors", async () => {
     const owner = await createUser();
     const editor = await createUser();

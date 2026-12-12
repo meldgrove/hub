@@ -6,14 +6,18 @@ import {
   isExternalPath,
   MAX_SNIPPET,
   type KnowledgeDocument,
+  type MemberHit,
+  type MemberResults,
+  type MemberSearch,
   type SearchHit,
+  type SearchOptions,
   type SearchResults,
 } from "@hub/shared/api/search";
 import { config } from "../config";
 import { activeModules } from "../core/modules";
 import { iso } from "../core/iso";
 import type { DbOrTx } from "../db/client";
-import { knowledgeDocuments } from "../db/schema";
+import { knowledgeDocuments, teams } from "../db/schema";
 import { readableBy, type Viewer } from "./readers";
 import { passagesOf } from "./semantic/passages";
 import { fuse, semanticMatches } from "./semantic/search";
@@ -31,7 +35,7 @@ import { fuse, semanticMatches } from "./semantic/search";
  * are off), when set the only sources or collections it reads, and the keys
  * its viewer holds (`readers.ts`).
  */
-type Scope = { hidden: string[]; only: string[] | null; readers: readonly string[] };
+type Scope = { hidden: string[]; only: string[] | null; readers: readonly string[]; filters?: SQL };
 
 /** The text search configurations: the first one also marks the matching words. */
 const LANGUAGES = ["english", "german", "simple"] as const;
@@ -57,14 +61,39 @@ const textArray = (values: readonly string[]) =>
  * with `only`, of these sources or collections (a module that is off hides
  * its documents in a collection too).
  */
-const visible = ({ hidden, only, readers }: Scope): SQL =>
+const visible = ({ hidden, only, readers, filters }: Scope): SQL =>
   and(
     readableBy({ keys: readers }, knowledgeDocuments.readers),
+    filters,
     hidden.length > 0 ? notInArray(knowledgeDocuments.source, hidden) : undefined,
     only
       ? or(inArray(knowledgeDocuments.source, only), inArray(knowledgeDocuments.collection, only))
       : undefined,
   )!;
+
+const owner = sql<string>`${knowledgeDocuments.metadata} #>> '{_search,teamId}'`;
+
+/** Choices come only from readable documents, independent of the current query or limit. */
+export async function searchOptions(db: DbOrTx, viewer: Viewer): Promise<SearchOptions> {
+  const scope = { hidden: await hiddenSources(db), only: null, readers: viewer.keys };
+  const rows = await db
+    .selectDistinct({
+      source: knowledgeDocuments.source,
+      type: knowledgeDocuments.type,
+      team: { id: teams.id, name: teams.name },
+    })
+    .from(knowledgeDocuments)
+    .leftJoin(teams, sql`${teams.id}::text = ${owner}`)
+    .where(visible(scope))
+    .orderBy(teams.name, teams.id);
+  const owners = new Map<string, { id: string; name: string }>();
+  for (const { team } of rows) if (team) owners.set(team.id, team);
+  return {
+    sources: [...new Set(rows.map((row) => row.source))].sort(),
+    types: [...new Set(rows.map((row) => row.type))].sort(),
+    teams: [...owners.values()],
+  };
+}
 
 function tsQuery(text: string): SQL {
   return sql.join(
@@ -248,7 +277,16 @@ function hitOf(row: Row, snippet: string | null): SearchHit {
  * A hit, for one found by meaning the whole passage that matched (its
  * snippet is cut short), and the collection its document belongs to.
  */
-export type FoundHit = { hit: SearchHit; passage: string | null; collection: string | null };
+export type FoundHit = {
+  hit: SearchHit;
+  passage: string | null;
+  collection: string | null;
+};
+
+type RankedHit = FoundHit & {
+  match: MemberHit["match"];
+  supersededBy: string | null;
+};
 
 /**
  * Search by words and, with EMBEDDINGS_URL, by meaning, fused into one list
@@ -265,22 +303,50 @@ export async function findKnowledge(
   signal: AbortSignal,
   only: string[] | null = null,
 ): Promise<{ items: FoundHit[]; semantic: boolean }> {
-  const scope: Scope = { hidden: await hiddenSources(db), only, readers: viewer.keys };
+  const found = await ranked(db, query, limit, signal, {
+    hidden: await hiddenSources(db),
+    only,
+    readers: viewer.keys,
+  });
+  return {
+    items: found.items.map(({ hit, passage, collection }) => ({ hit, passage, collection })),
+    semantic: found.semantic,
+  };
+}
+
+async function ranked(db: DbOrTx, query: string, limit: number, signal: AbortSignal, scope: Scope) {
   const semantic = config().semantic !== null && !(await asksForExactly(db, query));
   const [words, meaning] = await Promise.all([
     byWords(db, query, limit, scope),
     semantic ? byMeaning(db, query, limit, scope, signal) : Promise.resolve([]),
   ]);
   const passages = new Map(meaning.map((found) => [found.row.id, found.snippet]));
+  const lexical = new Set(words.map((found) => found.row.id));
+  const ref = query.trim().toUpperCase();
+  function evidence(row: Row): MemberHit["match"] {
+    if (row.ref?.toUpperCase() === ref) return "reference";
+    if (!passages.has(row.id)) return "words";
+    return lexical.has(row.id) ? "both" : "meaning";
+  }
   const items = fuse(
     words,
     meaning,
     (found) => found.row.id,
     (found) => found.precise,
     limit,
-  ).map(({ row, snippet }) => {
+  ).map(({ row, snippet }): RankedHit => {
     const passage = passages.get(row.id) ?? null;
-    return { hit: hitOf(row, passage ?? snippet), passage, collection: row.collection };
+    const supersededBy =
+      row.source === "logbook" && row.type === "decision"
+        ? (row.metadata._search?.supersededBy ?? null)
+        : null;
+    return {
+      hit: hitOf(row, passage ?? snippet),
+      passage,
+      collection: row.collection,
+      match: evidence(row),
+      supersededBy,
+    };
   });
   return { items, semantic };
 }
@@ -348,7 +414,65 @@ export async function strongMatches<K extends string>(
   ) as Record<K, SearchHit[]>;
 }
 
-/** `findKnowledge` as the search page and AI apps get it. */
+/** Follow replacements outside the query filters, still checking access at each step. */
+async function currentDecisions(db: DbOrTx, scope: Scope, keys: string[]) {
+  const current = new Map<string, { ref: string; path: string }>();
+  if (keys.length === 0) return current;
+  const readable = and(
+    visible(scope),
+    eq(knowledgeDocuments.source, "logbook"),
+    eq(knowledgeDocuments.type, "decision"),
+  );
+  // UNION (not UNION ALL) stops if a chain ever loops.
+  const { rows } = await db.execute<{ first: string; ref: string; path: string }>(sql`
+    with recursive replacements(first, next, ref, path) as (
+      select key, metadata #>> '{_search,supersededBy}', ref, path
+      from knowledge_documents
+      where ${readable} and ${inArray(knowledgeDocuments.key, keys)}
+      union
+      select r.first, metadata #>> '{_search,supersededBy}', knowledge_documents.ref, knowledge_documents.path
+      from knowledge_documents join replacements r on knowledge_documents.key = r.next
+      where ${readable}
+    )
+    select first, ref, path from replacements where next is null and ref is not null`);
+  for (const { first, ref, path } of rows) current.set(first, { ref, path });
+  return current;
+}
+
+/** Full results for people. A source here is a module, never a bot's collection. */
+export async function memberSearch(
+  db: DbOrTx,
+  viewer: Viewer,
+  query: MemberSearch,
+  signal: AbortSignal,
+): Promise<MemberResults> {
+  const scope = { hidden: await hiddenSources(db), only: null, readers: viewer.keys };
+  const { source, type, team, from, to, timeZone = "UTC" } = query;
+  const filters = and(
+    source ? eq(knowledgeDocuments.source, source) : undefined,
+    type ? eq(knowledgeDocuments.type, type) : undefined,
+    team ? eq(owner, team) : undefined,
+    // Calendar boundaries in the viewer's time zone, including the entire last day.
+    from ? sql`${knowledgeDocuments.date} >= ${from}::date::timestamp at time zone ${timeZone}` : undefined,
+    to ? sql`${knowledgeDocuments.date} < (${to}::date + 1)::timestamp at time zone ${timeZone}` : undefined,
+  );
+  const found = await ranked(db, query.q, query.limit, signal, { ...scope, filters });
+  const current = await currentDecisions(
+    db,
+    scope,
+    found.items.flatMap(({ supersededBy }) => (supersededBy ? [supersededBy] : [])),
+  );
+  return {
+    items: found.items.map(({ hit, match, supersededBy }) => ({
+      ...hit,
+      match,
+      ...(supersededBy ? { replaced: { current: current.get(supersededBy) ?? null } } : {}),
+    })),
+    semantic: found.semantic,
+  };
+}
+
+/** `findKnowledge` as AI apps get it. */
 export async function searchKnowledge(
   db: DbOrTx,
   viewer: Viewer,
