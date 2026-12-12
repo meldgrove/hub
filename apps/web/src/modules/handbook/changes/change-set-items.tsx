@@ -5,16 +5,16 @@ import { ArrowRight, ChevronDown, ChevronRight, Pencil, RefreshCw, TriangleAlert
 import type { ChangeSet, ChangeSetItem, ChangeSetPage } from "@hub/shared/api/handbook/changes";
 import { readFrontmatterValues, splitFrontmatter } from "@hub/shared/handbook/page";
 import { LineDiff } from "./line-diff";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { MarkdownView } from "../markdown/markdown";
-import { ErrorState, LoadingState } from "@/ui/components/states";
-import { Badge } from "@/ui/components/badge";
-import { Button } from "@/ui/components/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/components/collapsible";
-import { Tabs, TabsList, TabsTrigger } from "@/ui/components/tabs";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@meldgrove/ui/collapsible";
+import { Tabs, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { useT } from "@/i18n";
 import { errorMessage } from "../api";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { changeSetApi, useChangeSetAction, useChangeSetPage } from "./api";
 import { messages } from "./messages";
 

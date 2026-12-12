@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { diffTextLines, type DiffLine } from "@hub/shared/handbook/merge";
-import { Button } from "@/ui/components/button";
+import { Button } from "@meldgrove/ui/button";
 import { defineMessages, useT } from "@/i18n";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 
 const messages = defineMessages({
   en: {

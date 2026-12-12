@@ -1,6 +1,6 @@
 import { diffTextLines } from "@hub/shared/handbook/merge";
 import { DiffLineText } from "../changes/line-diff";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { defineMessages, useT } from "@/i18n";
 
 const messages = defineMessages({

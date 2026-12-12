@@ -1,11 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { formatEntryRef } from "@hub/shared/api/logbook";
 import { Controller, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select";
-import { OptionPicker, type PickerOption } from "@/ui/components/option-picker";
-import { Textarea } from "@/ui/components/textarea";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
+import { OptionPicker, type PickerOption } from "@/components/option-picker";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { ApiError, errorMessage } from "@/lib/api";

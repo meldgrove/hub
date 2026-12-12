@@ -18,7 +18,7 @@ import {
   Table,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/ui/components/button";
+import { Button } from "@meldgrove/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -26,9 +26,9 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/ui/components/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/components/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+} from "@meldgrove/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@meldgrove/ui/tooltip";
 import { useDebounced } from "@/hooks/use-debounced";
 import { errorMessage } from "../api";
 import { useTheme } from "@/lib/theme";

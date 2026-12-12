@@ -1,9 +1,9 @@
 import { ScrollText } from "lucide-react";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Pager } from "@/ui/components/pager";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Card } from "@/ui/components/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/components/table";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Pager } from "@meldgrove/ui/pager";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Card } from "@meldgrove/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useAudit } from "./api";

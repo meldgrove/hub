@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 
 /** A card on the overview: a titled region with a hint, for the parts of the modules. */
 export function OverviewCard(props: {

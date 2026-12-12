@@ -14,10 +14,10 @@ import {
 } from "lucide-react";
 import type { ChangeSet, ChangeSetEvent } from "@hub/shared/api/handbook/changes";
 import { MarkdownView } from "../markdown/markdown";
-import { Button } from "@/ui/components/button";
-import { Label } from "@/ui/components/label";
-import { Spinner } from "@/ui/components/spinner";
-import { Textarea } from "@/ui/components/textarea";
+import { Button } from "@meldgrove/ui/button";
+import { Label } from "@meldgrove/ui/label";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { useT } from "@/i18n";
 import { errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";

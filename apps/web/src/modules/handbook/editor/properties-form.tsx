@@ -7,13 +7,13 @@ import {
   type PropertyDefinition,
   type SpaceSchema,
 } from "@hub/shared/handbook/page";
-import { Button } from "@/ui/components/button";
-import { Checkbox } from "@/ui/components/checkbox";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/components/select";
-import { Switch } from "@/ui/components/switch";
-import { Textarea } from "@/ui/components/textarea";
+import { Button } from "@meldgrove/ui/button";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Switch } from "@meldgrove/ui/switch";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { defineMessages, useT } from "@/i18n";
 import { asList, asText, splitComma, splitLines, type Values } from "./file";
 

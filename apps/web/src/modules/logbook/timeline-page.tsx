@@ -10,14 +10,14 @@ import {
   type TimelineItem,
   type TimelineQuery,
 } from "@hub/shared/api/logbook";
-import { Page, PageHeader } from "@/ui/components/page";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Badge } from "@/ui/components/badge";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent } from "@/ui/components/card";
-import { Input } from "@/ui/components/input";
-import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/components/collapsible";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { Input } from "@meldgrove/ui/input";
+import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@meldgrove/ui/collapsible";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";

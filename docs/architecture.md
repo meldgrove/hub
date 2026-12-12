@@ -511,8 +511,10 @@ The Logbook's pages (`/logbook`, `/admin/logbook`) show what the server
 allows: each entry and proposal comes with the viewer's permissions, and the
 forms use the shared zod schemas through react-hook-form. `routes/app.tsx` loads the
 signed-in person and gates pages by role (`requireRole`) and module
-(`requireModule`); the server checks access again on every request. `src/ui/` holds the components (shadcn/ui
-with the Meldgrove theme) and the app frame. Texts come in English and
+(`requireModule`); the server checks access again on every request. The published package
+`@meldgrove/ui` supplies the theme, shared components and app frame.
+Hub defines navigation, the return link from administration and the
+searchable option picker. Texts come in English and
 German (`defineMessages`); `<UIProvider>` in the root route sets the
 person's language.
 

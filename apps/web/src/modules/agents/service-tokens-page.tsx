@@ -2,12 +2,12 @@ import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { KeyRound, Plus, TriangleAlert } from "lucide-react";
 import type { ServiceToken, TokenTeam } from "@hub/shared/api/agents";
-import { Alert, AlertDescription } from "@/ui/components/alert";
-import { Badge } from "@/ui/components/badge";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { CopyButton } from "@/ui/components/copy-button";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { CopyButton } from "@meldgrove/ui/copy-button";
 import {
   Dialog,
   DialogContent,
@@ -15,16 +15,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select";
-import { OptionPicker } from "@/ui/components/option-picker";
-import { Page, PageHeader } from "@/ui/components/page";
-import { SecretInput } from "@/ui/components/secret-input";
-import { Spinner } from "@/ui/components/spinner";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/components/table";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
+import { OptionPicker } from "@/components/option-picker";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { SecretInput } from "@meldgrove/ui/secret-input";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";

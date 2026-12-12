@@ -1,8 +1,0 @@
-/*
- * The theme (copied from Meldgrove's shared interface package, `meldgrove/ui`),
- * with the components as a source of class names.
- */
-@import "./theme.css";
-
-@source "./components";
-@source "./frame";

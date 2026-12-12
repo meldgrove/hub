@@ -19,8 +19,7 @@ and Prettier.
   `/api/auth`), jose (back-channel logout tokens), Drizzle ORM on PostgreSQL,
   pino logs, Sentry, Vitest.
 - `apps/web`: Vite + React 19, TanStack Router and Query, Tailwind CSS 4,
-  shadcn/ui components in `src/ui/` (copied from the Meldgrove UI kit and
-  owned by this app), react-hook-form with zod. English and German.
+  shared components from `@meldgrove/ui`, react-hook-form with zod. English and German.
 - `packages/shared` (`@hub/shared/*`): zod schemas of the API
   (`api/*.ts`), roles, languages and time zones, error report redaction.
 
@@ -59,7 +58,7 @@ apps/server/src/
                    spaces/ (access.ts: who reads, visibility.ts: drafts), routes/, tools.ts, knowledge.ts, files.ts,
                    notion/ (a Notion export as a change set) and commands.ts
 apps/web/src/      web app; modules/<id>/index.ts declares each module's pages, sidebar entries and cards
-                   (app/modules.ts: WebModule); modules/index.ts lists them; ui/ the components
+                   (app/modules.ts: WebModule); modules/index.ts lists them; components/ for Hub-specific views
 packages/shared/src/  contracts, roles, locale
 ```
 
@@ -97,8 +96,9 @@ packages/shared/src/  contracts, roles, locale
   never-submitted drafts); every change is an event in `logbook_events`.
   The process rules are pure functions in `modules/logbook/rules.ts`; the
   commands in `process.ts` check them again under a row lock.
-- **UI components** live in `apps/web/src/ui/` (`@/ui/components/<name>`,
-  `cn` from `@/ui/lib/utils`). Fix or add them there.
+- **UI components** come from `@meldgrove/ui/<name>`, including `cn`
+  from `@meldgrove/ui/utils`. Fix shared components in `meldgrove/ui`.
+  Keep Hub-specific composition in `apps/web/src/components/`.
 
 ## Database
 

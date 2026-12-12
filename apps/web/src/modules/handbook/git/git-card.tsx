@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Space } from "@hub/shared/api/handbook/spaces";
 import { hasRole } from "@hub/shared/roles";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { RepositoryLink, Skipped, SyncNowButton, SyncStatus } from "./git-notice";

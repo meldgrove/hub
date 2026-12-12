@@ -4,11 +4,11 @@ import { toast } from "sonner";
 import type { CrmPolicy, CrmPolicyInput } from "@hub/shared/api/crm";
 import { useT } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardFooter } from "@/ui/components/card";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Switch } from "@/ui/components/switch";
-import { LoadingState, ErrorState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardFooter } from "@meldgrove/ui/card";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Switch } from "@meldgrove/ui/switch";
+import { LoadingState, ErrorState } from "@meldgrove/ui/states";
 import { refreshCrm } from "./crm-account";
 import { crmMessages } from "./crm-messages";
 

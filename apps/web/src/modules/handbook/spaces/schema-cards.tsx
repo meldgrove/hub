@@ -15,15 +15,15 @@ import {
   addTemplateSchema,
   type SpaceTemplateKey,
 } from "@hub/shared/handbook/space-templates";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/components/card";
-import { Checkbox } from "@/ui/components/checkbox";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/components/select";
-import { Spinner } from "@/ui/components/spinner";
-import { Switch } from "@/ui/components/switch";
-import { Textarea } from "@/ui/components/textarea";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Switch } from "@meldgrove/ui/switch";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { ApiError, api, errorMessage } from "../api";
 import { useT } from "@/i18n";
 import { messages } from "./messages";

@@ -1,6 +1,6 @@
 import { LayoutDashboard } from "lucide-react";
-import { Page, PageHeader } from "@/ui/components/page";
-import { EmptyState } from "@/ui/components/states";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { EmptyState } from "@meldgrove/ui/states";
 import { useModules, type OverviewPart } from "@/app/modules";
 import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";

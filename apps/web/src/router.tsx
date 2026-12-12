@@ -7,7 +7,7 @@ import { adminRoute } from "@/routes/admin";
 import { appRoute } from "@/routes/app";
 import { signInRoute } from "@/routes/sign-in";
 import { MODULES } from "@/modules";
-import { LoadingState } from "@/ui/components/states";
+import { LoadingState } from "@meldgrove/ui/states";
 
 const routeTree = rootRoute.addChildren([
   signInRoute,

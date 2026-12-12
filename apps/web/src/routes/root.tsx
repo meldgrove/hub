@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
-import { Toaster } from "@/ui/components/sonner";
-import { Button } from "@/ui/components/button";
-import { EmptyState } from "@/ui/components/states";
+import { Toaster } from "@meldgrove/ui/sonner";
+import { Button } from "@meldgrove/ui/button";
+import { EmptyState } from "@meldgrove/ui/states";
 import { common } from "@/i18n/common";
 import { UIProvider, useT } from "@/i18n";
 import { useAppLocale } from "@/hooks/use-me";

@@ -28,24 +28,24 @@ import {
   type PageStatus,
 } from "@hub/shared/handbook/page";
 import { lastSegment, pageUrl, parentPath, resolveLink } from "@hub/shared/handbook/paths";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Page as PageLayout } from "@/ui/components/page";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Page as PageLayout } from "@meldgrove/ui/page";
 import { MarkdownView } from "../markdown/markdown";
 import { pageByPathQuery, spaceQuery } from "../page/queries";
 import { StatusBadge } from "../page/status-badge";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Avatar, AvatarFallback } from "@/ui/components/avatar";
-import { Button } from "@/ui/components/button";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Avatar, AvatarFallback } from "@meldgrove/ui/avatar";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/ui/components/dropdown-menu";
+} from "@meldgrove/ui/dropdown-menu";
 import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { initials, saveTextFile } from "../util";
 import { useT } from "@/i18n";
 import { syncPoll } from "../git/api";
