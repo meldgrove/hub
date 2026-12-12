@@ -63,4 +63,19 @@ describe("AiPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check" }));
     expect(await screen.findByText("mistral-small-latest answered")).toBeInTheDocument();
   });
+
+  it("asks for the key again when the address changes", async () => {
+    const fetch = stubFetch({ body: mistral }, { body: { ...mistral, apiKeyHint: "…wxyz" } });
+    renderWithProviders(<AiPage />);
+    expect(await screen.findByText("Stored (…abcd)", { exact: false })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("API address"), "https://llm.example.org/v1");
+    expect(screen.queryByText("Stored (…abcd)", { exact: false })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("API key"), "sk-other-wxyz");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toMatchObject({
+      baseUrl: "https://llm.example.org/v1",
+      apiKey: "sk-other-wxyz",
+    });
+  });
 });

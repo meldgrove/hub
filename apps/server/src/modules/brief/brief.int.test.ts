@@ -153,6 +153,12 @@ describe("the AI model (admins)", () => {
       body: { kind: "mistral", model: "mistral-small-latest" },
     });
     expect(renamed.body.apiKeyHint).toBe(saved.body.apiKeyHint);
+    // Another address does not get the old key either.
+    const moved = await request("PUT", "/api/v1/ai", {
+      userId: admin.id,
+      body: { kind: "mistral", baseUrl: "https://llm.example.org/v1", model: "mistral-small-latest" },
+    });
+    expect(moved.body.apiKeyHint).toBeNull();
     // Another provider does not get the old key.
     const other = await request("PUT", "/api/v1/ai", {
       userId: admin.id,
@@ -169,7 +175,12 @@ describe("the AI model (admins)", () => {
     ).toBe(422);
 
     const entries = await getDb().select().from(auditLog);
-    expect(entries.map((entry) => entry.action)).toEqual(["ai.updated", "ai.updated", "ai.updated"]);
+    expect(entries.map((entry) => entry.action)).toEqual([
+      "ai.updated",
+      "ai.updated",
+      "ai.updated",
+      "ai.updated",
+    ]);
     expect(JSON.stringify(entries)).not.toContain("sk-test");
 
     expect((await request("DELETE", "/api/v1/ai", { userId: admin.id })).status).toBe(204);

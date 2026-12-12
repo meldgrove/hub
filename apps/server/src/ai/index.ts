@@ -52,10 +52,16 @@ export async function aiSettings(db: DbOrTx): Promise<AiSettings> {
   };
 }
 
-/** Stores the model; without `apiKey`, the stored key stays (unless the provider changes). */
+/** Stores the model; without `apiKey`, the stored key stays (unless the provider or its address changes). */
 export async function saveAiSettings(db: DbOrTx, input: AiSettingsUpdate) {
   const previous = storedSchema.safeParse(await getSetting(db, SETTING));
-  const keepKey = input.apiKey === undefined && previous.success && previous.data.kind === input.kind;
+  // A key stays only with the provider and address it was entered for:
+  // otherwise "Check" would send the stored key to any new address.
+  const keepKey =
+    input.apiKey === undefined &&
+    previous.success &&
+    previous.data.kind === input.kind &&
+    (previous.data.baseUrl ?? null) === (input.baseUrl ?? null);
   const apiKey = input.apiKey ? encryptSecret(input.apiKey) : keepKey ? previous.data.apiKey : null;
   await putSetting(db, SETTING, {
     kind: input.kind,

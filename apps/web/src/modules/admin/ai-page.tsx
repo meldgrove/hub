@@ -47,8 +47,9 @@ function AiForm({ settings }: { settings: AiSettings }) {
   const [confirming, setConfirming] = useState(false);
   const fields = save.error instanceof ApiError ? (save.error.fields ?? {}) : {};
   const defaultUrl = AI_DEFAULT_BASE_URLS[kind];
-  // A key belongs to its provider: another provider needs its own.
-  const keyStored = stored && kind === settings.kind;
+  const submittedUrl = kind === "anthropic" ? null : baseUrl.trim() || null;
+  // A key belongs to its provider and address: another one needs its own (the server drops it).
+  const keyStored = stored && kind === settings.kind && submittedUrl === settings.baseUrl;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -56,7 +57,7 @@ function AiForm({ settings }: { settings: AiSettings }) {
     save.mutate(
       {
         kind,
-        baseUrl: kind === "anthropic" ? null : baseUrl.trim() || null,
+        baseUrl: submittedUrl,
         model: model.trim(),
         apiKey: keyStored ? secretPayload(secret) : secretPayload({ ...secret, mode: "replace" }),
       },
