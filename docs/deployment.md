@@ -275,3 +275,31 @@ rejected` (with the reason).
   whatever their groups.
 - Set up back-channel logout, so that ending someone's sessions at the
   provider also ends them in the Hub.
+
+## Automatic updates
+
+The web process connects to [Meldgrove Updater](https://github.com/meldgrove/updater)
+at `UPDATER_URL`. Keep its port on the private Compose network. Set
+`UPDATER_TOKEN` to an independent value from `openssl rand -hex 32`.
+Compose passes the same value to the service as `API_TOKEN`. Without it,
+other processes on that network can also talk to the service.
+
+**Administration → Updates** shows the installed version and available
+updates. Leave automatic installation off until a compatible updater and
+host setup verify the exact image digest. Set `UPDATER_VERSION` to that
+release, keep `HUB_VERSION` in the server's environment file and follow
+the updater's host setup guide. Check backups and rehearse migrations
+first. Keep old Preview installations pinned and turn off external
+deployment hooks that track development tags.
+
+Stable releases in the supported series are the only automatic choice.
+Set `UPDATE_COOLDOWN` (default three days), `UPDATE_WINDOW` and `TZ` on
+the host. Releases with manual upgrade steps wait for confirmation.
+A compatible host can install one specific Unstable release candidate or
+one checked main build after confirmation of its version and digest.
+These builds may be untested. Neither subscribes the server to future
+development builds. Never downgrade a migrated database.
+
+CI publishes versioned development images for the updater. The separate
+manual Deploy workflow above uses a commit tag for its own server. Do
+not run both installation methods on the same server.

@@ -147,3 +147,10 @@ blank to keep the agent idle.
 | `HUB_VERSION`       | A release like `0.1.0`, or `sha-<full commit>` for development.            |
 | `HUB_PORT`          | Host port of `web` on `127.0.0.1` (default `3000`), for the reverse proxy. |
 | `POSTGRES_PASSWORD` | With `compose.postgres.yaml`.                                              |
+
+### Update service
+
+Only the web process needs `UPDATER_URL` and `UPDATER_TOKEN`. An empty URL
+outside Compose leaves version information available without a managed
+installation. See [Automatic updates](deployment.md#automatic-updates)
+for host setup, tokens and allowed versions.

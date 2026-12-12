@@ -49,6 +49,10 @@ services:
 
   web:
     <<: *app
+    environment:
+      <<: *app-environment
+      UPDATER_URL: ${UPDATER_URL:-http://updater:8080}
+      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
     command: ["web"]
     restart: unless-stopped
     depends_on:
@@ -109,5 +113,21 @@ services:
     volumes:
       - files:/data/files:ro
 
+  updater:
+    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.2}
+    restart: unless-stopped
+    environment:
+      IMAGE: *image
+      VERSION_VARIABLE: HUB_VERSION
+      API_TOKEN: ${UPDATER_TOKEN:-}
+      COOLDOWN: ${UPDATE_COOLDOWN:-3d}
+      WINDOW: ${UPDATE_WINDOW:-}
+      TZ: ${TZ:-UTC}
+      REGISTRY_USERNAME: ${UPDATE_REGISTRY_USERNAME:-}
+      REGISTRY_PASSWORD: ${UPDATE_REGISTRY_PASSWORD:-}
+    volumes:
+      - updater:/trigger
+
 volumes:
+  updater:
   files:

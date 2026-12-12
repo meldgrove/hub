@@ -22,12 +22,19 @@ on:
         type: boolean
         default: false
 
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-entrypoint.sh
+      - .github/workflows/release.yml
+
 permissions:
   contents: read
 
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('release-pr-{0}', github.ref) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   release:
@@ -39,7 +46,7 @@ jobs:
       id-token: write # sign the attestation
       attestations: write
       artifact-metadata: write
-    uses: meldgrove/.github/.github/workflows/release.yml@59d337a835dc775663d1efe39867e9c257fe7c48 # v1.3.0
+    uses: meldgrove/.github/.github/workflows/release.yml@f7e98678028626b5da19ab41ca87fd25b1d990ba # v1.4.0
     with:
       bump: ${{ inputs.bump || 'patch' }}
       candidate: ${{ inputs.candidate || false }}
@@ -54,4 +61,4 @@ jobs:
       sentry_org: ${{ vars.SENTRY_ORG }}
       sentry_project: ${{ vars.SENTRY_PROJECT }}
     secrets:
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.SENTRY_AUTH_TOKEN || '' }}
