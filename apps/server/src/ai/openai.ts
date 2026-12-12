@@ -79,7 +79,7 @@ function messages(request: JsonRequest): OpenAI.ChatCompletionMessageParam[] {
   return list;
 }
 
-export function openAiClient(connection: AiConnection): AiClient {
+export function openAiClient(connection: AiConnection, send?: typeof fetch): AiClient {
   const baseURL = connection.baseUrl ?? AI_DEFAULT_BASE_URLS[connection.kind];
   if (!baseURL) throw new AiError("not_configured", "The provider has no base URL");
   const client = new OpenAI({
@@ -88,6 +88,7 @@ export function openAiClient(connection: AiConnection): AiClient {
     baseURL,
     // SDK logs may contain the model prompt or provider response.
     logLevel: "off",
+    fetch: send,
     maxRetries: MAX_RETRIES,
     timeout: REQUEST_TIMEOUT_MS,
   });

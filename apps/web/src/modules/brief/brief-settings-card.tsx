@@ -1,6 +1,8 @@
 import { useId, useMemo } from "react";
+import { TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import type { BriefPreferences } from "@hub/shared/api/brief";
+import { BRIEF_SOURCES, type BriefPreferencesUpdate, type BriefSettings } from "@hub/shared/api/brief";
+import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@meldgrove/ui/field";
 import { Label } from "@meldgrove/ui/label";
@@ -41,7 +43,92 @@ function useWeekdays() {
   }, [locale]);
 }
 
-/** My settings: when the morning brief is written. */
+function Sources({
+  settings,
+  saving,
+  update,
+}: {
+  settings: BriefSettings;
+  saving: boolean;
+  update: (change: Partial<BriefPreferencesUpdate>) => void;
+}) {
+  const t = useT(messages);
+  const id = useId();
+  const sources = settings.preferences.sources ?? BRIEF_SOURCES;
+  return (
+    <fieldset className="min-w-0 border-t pt-2">
+      <legend className="pr-3 text-sm font-medium">{t("sources")}</legend>
+      <ul className="divide-y">
+        {BRIEF_SOURCES.map((source) => {
+          const checked = sources.includes(source);
+          const state = settings.sourceStates[source];
+          const input = `${id}-${source}`;
+          return (
+            <li key={source} className="grid gap-3 py-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 break-words">
+                  <Label htmlFor={input}>{t(source)}</Label>
+                  <div id={`${input}-hint`} className="text-muted-foreground mt-1 text-sm">
+                    {t(source === "gmail" && !checked ? "gmailOff" : `${source}Hint`)}
+                    {checked && state !== "ok" ? (
+                      <p className="text-foreground mt-1 flex items-center gap-1.5 font-medium">
+                        <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                        {t(state)}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <Switch
+                  id={input}
+                  aria-describedby={`${input}-hint`}
+                  checked={checked}
+                  aria-disabled={saving}
+                  onCheckedChange={(on) =>
+                    update({ sources: on ? [...sources, source] : sources.filter((s) => s !== source) })
+                  }
+                />
+              </div>
+              {source === "gmail" && checked ? (
+                <div className="flex items-center justify-between gap-4 border-l-2 pl-4">
+                  <div>
+                    <Label className="leading-snug" htmlFor={`${id}-previews`}>
+                      {t("emailPreviews")}
+                    </Label>
+                    <p className="text-muted-foreground mt-1 text-sm" id={`${id}-preview-hint`}>
+                      {t("emailPreviewsHint")}
+                    </p>
+                  </div>
+                  <Switch
+                    id={`${id}-previews`}
+                    aria-describedby={`${id}-preview-hint`}
+                    checked={settings.preferences.emailPreviews}
+                    aria-disabled={saving}
+                    onCheckedChange={(emailPreviews) => update({ emailPreviews })}
+                  />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {sources.length === 0 ? (
+        <p role="status" className="text-sm">
+          {t("noSources")}
+        </p>
+      ) : null}
+      {settings.needsSetup ? (
+        <div className="grid justify-items-start gap-2 text-sm">
+          <p>{t("setup")}</p>
+          <Button type="button" disabled={saving} onClick={() => update({ sources: [...sources] })}>
+            {t("confirm")}
+          </Button>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** My settings: the schedule and what reaches the model. */
 export function BriefSettingsCard() {
   const t = useT(messages);
   const tc = useT(common);
@@ -51,12 +138,13 @@ export function BriefSettingsCard() {
   const query = useBriefSettings();
   const save = useSaveBriefSettings();
   const saved = query.data?.preferences;
-  const preferences = save.isPending ? save.variables : saved;
+  const preferences = saved && save.isPending ? { ...saved, ...save.variables } : saved;
 
-  const update = (change: Partial<BriefPreferences>) => {
-    if (!preferences) return;
+  const update = (change: Partial<BriefPreferencesUpdate>) => {
+    if (!preferences || save.isPending) return;
+    const { enabled, time, days } = preferences;
     save.mutate(
-      { ...preferences, ...change },
+      { enabled, time, days, ...change },
       {
         onSuccess: () => toast.success(tc("saved")),
         onError: (error) => toast.error(errorMessage(error)),
@@ -84,46 +172,50 @@ export function BriefSettingsCard() {
           />
         </div>
         {preferences.enabled ? (
-          <div className="grid gap-6 sm:grid-cols-[10rem_1fr]">
-            <Field>
-              <FieldLabel htmlFor={`${id}-time`}>{t("time")}</FieldLabel>
-              <NativeSelect
-                id={`${id}-time`}
-                wrapperClassName="w-full"
-                value={preferences.time}
-                disabled={save.isPending}
-                onChange={(event) => update({ time: event.target.value })}
-              >
-                {briefTimes(preferences.time).map((time) => (
-                  <NativeSelectOption key={time} value={time}>
-                    {time}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field>
-              <FieldLabel id={`${id}-days`}>{t("days")}</FieldLabel>
-              <ToggleGroup
-                type="multiple"
-                variant="outline"
-                aria-labelledby={`${id}-days`}
-                className="flex-wrap"
-                value={preferences.days.map(String)}
-                disabled={save.isPending}
-                onValueChange={(values) => {
-                  // At least one day: to stop the brief, turn it off.
-                  if (values.length > 0) update({ days: values.map(Number) });
-                }}
-              >
-                {weekdays.map(({ day, label }) => (
-                  <ToggleGroupItem key={day} value={String(day)} className="min-w-11">
-                    {label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </Field>
-            <FieldDescription className="sm:col-span-2">{t("timeHint", { zone })}</FieldDescription>
-          </div>
+          <>
+            <div className="grid gap-6 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <Field>
+                <FieldLabel htmlFor={`${id}-time`}>{t("time")}</FieldLabel>
+                <NativeSelect
+                  id={`${id}-time`}
+                  wrapperClassName="w-full"
+                  value={preferences.time}
+                  disabled={save.isPending}
+                  onChange={(event) => update({ time: event.target.value })}
+                >
+                  {briefTimes(preferences.time).map((time) => (
+                    <NativeSelectOption key={time} value={time}>
+                      {time}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field>
+                <FieldLabel id={`${id}-days`}>{t("days")}</FieldLabel>
+                <ToggleGroup
+                  type="multiple"
+                  variant="outline"
+                  aria-labelledby={`${id}-days`}
+                  spacing={1}
+                  className="flex-wrap"
+                  value={preferences.days.map(String)}
+                  disabled={save.isPending}
+                  onValueChange={(values) => {
+                    // At least one day: to stop the brief, turn it off.
+                    if (values.length > 0) update({ days: values.map(Number) });
+                  }}
+                >
+                  {weekdays.map(({ day, label }) => (
+                    <ToggleGroupItem key={day} value={String(day)} className="min-w-10 px-2">
+                      {label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </Field>
+              <FieldDescription className="sm:col-span-2">{t("timeHint", { zone })}</FieldDescription>
+            </div>
+            <Sources settings={{ ...query.data, preferences }} saving={save.isPending} update={update} />
+          </>
         ) : null}
       </div>
     );

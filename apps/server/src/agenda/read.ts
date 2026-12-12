@@ -50,27 +50,3 @@ export async function readAgendaPart(
   const found = await source.read(person, window);
   return { source: id, today: window.today, ...found };
 }
-
-/**
- * The person's agenda from every active source except `skip`, for code that
- * needs it whole, such as the morning brief. Sources that fail are listed
- * with their error instead.
- */
-export async function readAgenda(
-  person: AgendaPerson,
-  window: AgendaWindow,
-  skip: readonly AgendaSourceId[] = [],
-): Promise<{ parts: AgendaPart[]; failed: { source: AgendaSourceId; error: unknown }[] }> {
-  const active = await activeModules(getDb());
-  const ids = [...sources().keys()].filter(
-    (id) => active.has(AGENDA_SOURCE_MODULES[id]) && !skip.includes(id),
-  );
-  const results = await Promise.allSettled(ids.map((id) => readAgendaPart(id, person, window)));
-  const parts: AgendaPart[] = [];
-  const failed: { source: AgendaSourceId; error: unknown }[] = [];
-  results.forEach((result, index) => {
-    if (result.status === "fulfilled") parts.push(result.value);
-    else failed.push({ source: ids[index] as AgendaSourceId, error: result.reason });
-  });
-  return { parts, failed };
-}

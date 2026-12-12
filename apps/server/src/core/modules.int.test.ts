@@ -124,19 +124,20 @@ describe("modules", () => {
     );
   });
 
-  it("are off while a module they need is off", async () => {
+  it("keep the morning brief available when Connected accounts is off", async () => {
     await turn("connections", false);
     const list = await request("GET", "/api/v1/modules", { userId: admin });
     expect(list.body.modules).toEqual([
       { id: "connections", enabled: false, active: false },
-      { id: "brief", enabled: true, active: false },
+      { id: "brief", enabled: true, active: true },
       { id: "logbook", enabled: true, active: true },
       { id: "meetings", enabled: true, active: true },
       { id: "handbook", enabled: true, active: true },
     ]);
-    for (const path of ["/api/v1/connections", "/api/v1/overview/meetings", "/api/v1/brief"]) {
+    for (const path of ["/api/v1/connections", "/api/v1/overview/meetings"]) {
       expect((await request("GET", path, { userId: member })).status, path).toBe(404);
     }
+    expect((await request("GET", "/api/v1/brief", { userId: member })).status).toBe(200);
     // The AI model belongs to the whole Hub.
     expect((await request("GET", "/api/v1/ai", { userId: admin })).status).toBe(200);
     await turn("connections", true);

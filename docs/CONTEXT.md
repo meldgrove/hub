@@ -25,8 +25,8 @@ New modules start enabled.
 active module shows, answers its API and runs its jobs. A module that is
 not active keeps its data.
 
-**Needs** (`MODULE_REQUIRES`): a module that only works with another one:
-the morning brief needs Connections.
+**Needs** (`MODULE_REQUIRES`): a module that only works with another one.
+All current modules can run independently.
 
 **Index** (`modules/<id>/index.ts`): the one file other code may use of a
 module: its definition and what it offers other modules. _Avoid_: reaching
@@ -179,12 +179,12 @@ nothing of the event is kept. _Avoid_: briefing (that is the morning
 brief).
 
 **Important email**: an unread email of the last day that matters to the
-person: picked by the AI model, with a reason, for people who use the
-morning brief; otherwise marked important by Gmail.
+person. AI picks it and gives a reason if the person includes Gmail in
+the morning brief. Otherwise Gmail’s important marker decides.
 
 **Morning brief**: a short summary of the day by the installation's AI
-model, at each person's time, from the day, what needs the person today
-(the agenda) and new decisions from the Logbook while it is active.
+model, at each person’s time, from their choice of Calendar, Gmail, Notion,
+Logbook and Handbook. They choose separately whether AI can read Gmail previews.
 
 **AI model**: the one model an installation sets up for every module that
 writes with AI.

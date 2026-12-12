@@ -24,9 +24,9 @@ are shown as `LB-<number>`.
 **Impact**: Small (the own team), Medium (other teams should know), Large
 (everyone should read it). Large entries are "Must read": pinned to the top
 of the timeline for 14 days. New decisions of any
-impact also go into each person's [morning brief](morning-brief.md), if the
-installation has an AI model: their title, summary, impact and team reach
-that model.
+impact can appear in the [morning brief](morning-brief.md). If a person
+includes the Logbook, the AI model receives the title, summary, impact and
+team of each new decision.
 
 Every form that writes content, reasons and notes included, asks to
 confirm it holds no personal data: the Logbook keeps everything, and nothing

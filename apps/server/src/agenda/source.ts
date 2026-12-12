@@ -6,7 +6,7 @@ import type { Locale } from "@hub/shared/locale";
  * How a module adds to people's agenda (`docs/architecture.md`, Agenda): it
  * names an `AgendaSource` for each kind of thing it asks of people in its
  * `ServerModule`. The overview reads one source at a time, the morning
- * brief all of them (`read.ts`).
+ * brief only the selected ones (`read.ts`).
  */
 
 /** The person whose agenda is read. */

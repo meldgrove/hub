@@ -1,8 +1,9 @@
 import { currentStaff } from "../../directory/access";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { briefPreferencesSchema, DEFAULT_BRIEF_PREFERENCES } from "@hub/shared/api/brief";
 import { localeSchema } from "@hub/shared/locale";
 import { aiConnection } from "../../ai";
+import { activeModules } from "../../core/modules";
 import { dateIn, zoneOrUtc } from "../../core/time";
 import { getDb, type DbOrTx } from "../../db/client";
 import { briefPreferences, briefs } from "./schema";
@@ -23,28 +24,35 @@ const PARALLEL = 3;
 const PER_RUN = 60;
 
 /**
- * The people whose brief is due now: they have access and a connected
- * account, it is one of their days and past their time, and today's brief is
- * missing (or failed, for another attempt).
+ * Staff whose brief is due and missing or ready for another attempt.
+ * An explicit choice starts automatic briefs even without an account.
+ * Otherwise keep the original requirement of an active Google or Notion account.
  */
 export async function dueBriefs(db: DbOrTx, now = new Date()): Promise<(BriefPerson & { date: string })[]> {
+  const active = await activeModules(db);
+  if (!active.has("brief")) return [];
   const candidates = await db
     .select({
       id: users.id,
       timeZone: users.timeZone,
       locale: users.locale,
-      enabled: briefPreferences.enabled,
-      time: briefPreferences.time,
-      days: briefPreferences.days,
+      preferences: briefPreferences,
     })
     .from(users)
     .leftJoin(briefPreferences, eq(briefPreferences.userId, users.id))
-    .where(and(currentStaff(), withActiveConnection(db, users.id)));
+    .where(
+      and(
+        currentStaff(),
+        or(
+          isNotNull(briefPreferences.sources),
+          active.has("connections") ? withActiveConnection(db, users.id) : undefined,
+        ),
+      ),
+    );
   const due = candidates.flatMap((candidate) => {
-    const parsed = briefPreferencesSchema.safeParse(candidate);
-    const preferences =
-      candidate.enabled === null || !parsed.success ? DEFAULT_BRIEF_PREFERENCES : parsed.data;
-    if (!preferences.enabled) return [];
+    const parsed = briefPreferencesSchema.safeParse(candidate.preferences ?? DEFAULT_BRIEF_PREFERENCES);
+    if (!parsed.success || !parsed.data.enabled || parsed.data.sources?.length === 0) return [];
+    const preferences = parsed.data;
     const timeZone = zoneOrUtc(candidate.timeZone);
     const at = dueAt(preferences, now, timeZone);
     if (!at || at > now) return [];

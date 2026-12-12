@@ -43,13 +43,14 @@ function messages(request: JsonRequest): Anthropic.MessageParam[] {
 }
 
 /** Anthropic's Messages API, with structured output where the model has it. (From Meldgrove Crew.) */
-export function anthropicClient(connection: AiConnection): AiClient {
+export function anthropicClient(connection: AiConnection, send?: typeof fetch): AiClient {
   const client = new Anthropic({
     // Always explicit, so the SDK never picks up credentials from the environment.
     apiKey: connection.apiKey || "missing-api-key",
     ...(connection.baseUrl ? { baseURL: connection.baseUrl } : {}),
     // SDK logs may contain the model prompt or provider response.
     logLevel: "off",
+    fetch: send,
     maxRetries: MAX_RETRIES,
     timeout: REQUEST_TIMEOUT_MS,
   });

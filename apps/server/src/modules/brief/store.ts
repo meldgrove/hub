@@ -4,9 +4,11 @@ import {
   DEFAULT_BRIEF_PREFERENCES,
   type BriefPoint,
   type BriefPreferences,
+  type BriefPreferencesUpdate,
+  unreadSourceSchema,
   type BriefState,
 } from "@hub/shared/api/brief";
-import { BRIEF_SOURCES, type BriefSource } from "@hub/shared/api/brief";
+import { moduleActive } from "../../core/modules";
 import type { Locale } from "@hub/shared/locale";
 import { clockIn, dateIn, instantAt, zoneOrUtc } from "../../core/time";
 import type { DbOrTx } from "../../db/client";
@@ -33,11 +35,18 @@ export async function preferencesOf(db: DbOrTx, userId: string): Promise<BriefPr
   const [row] = await db.select().from(briefPreferences).where(eq(briefPreferences.userId, userId));
   if (!row) return DEFAULT_BRIEF_PREFERENCES;
   const parsed = briefPreferencesSchema.safeParse(row);
-  return parsed.success ? parsed.data : DEFAULT_BRIEF_PREFERENCES;
+  // Never turn a source back on because a stored preference was invalid.
+  return parsed.success ? parsed.data : { ...DEFAULT_BRIEF_PREFERENCES, enabled: false };
 }
 
-export async function savePreferences(db: DbOrTx, userId: string, preferences: BriefPreferences) {
-  const values = { enabled: preferences.enabled, time: preferences.time, days: preferences.days };
+export async function needsSetup(db: DbOrTx, userId: string, preferences: BriefPreferences) {
+  return (
+    preferences.sources === null &&
+    (!(await moduleActive(db, "connections")) || !(await hasActiveConnection(db, userId)))
+  );
+}
+
+export async function savePreferences(db: DbOrTx, userId: string, values: BriefPreferencesUpdate) {
   await db
     .insert(briefPreferences)
     .values({ userId, ...values })
@@ -83,30 +92,32 @@ export async function briefStateOf(
   if (!available) return { state: "unavailable", brief: null, scheduledAt: null };
   const preferences = await preferencesOf(db, person.id);
   if (!preferences.enabled) return { state: "off", brief: null, scheduledAt: null };
+  const paused = preferences.sources?.length === 0;
   const timeZone = zoneOrUtc(person.timeZone);
   const date = dateIn(now, timeZone);
   const row = await briefOn(db, person.id, date);
   if (row?.status === "ready") {
     return {
-      state: "ready",
+      state: paused ? "no_sources" : "ready",
       scheduledAt: null,
       brief: {
         date,
         createdAt: row.updatedAt.toISOString(),
         summary: row.summary,
         points: row.points,
-        unread: row.unread.filter((source): source is BriefSource =>
-          (BRIEF_SOURCES as readonly string[]).includes(source),
-        ),
+        unread: row.unread.flatMap((source) => {
+          const parsed = unreadSourceSchema.safeParse(source);
+          return parsed.success ? [parsed.data] : [];
+        }),
       },
     };
   }
+  if (paused) return { state: "no_sources", brief: null, scheduledAt: null };
   if (row?.status === "writing" && !isStale(row, now))
     return { state: "writing", brief: null, scheduledAt: null };
   if (row) return { state: "failed", brief: null, scheduledAt: null };
   const due = dueAt(preferences, now, timeZone);
-  // Past the time, the worker writes it soon, if the person has an account to write from.
-  const coming = due && (due > now || (await hasActiveConnection(db, person.id)));
+  const coming = due && !(await needsSetup(db, person.id, preferences));
   return { state: "scheduled", brief: null, scheduledAt: coming ? due.toISOString() : null };
 }
 

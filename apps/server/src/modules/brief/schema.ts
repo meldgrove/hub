@@ -58,5 +58,8 @@ export const briefPreferences = pgTable("brief_preferences", {
   time: text("time").notNull(),
   /** ISO weekdays, 1 is Monday. */
   days: integer("days").array().notNull(),
+  /** Null keeps the original schedule for people with a connected account. */
+  sources: text("sources").array(),
+  emailPreviews: boolean("email_previews").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

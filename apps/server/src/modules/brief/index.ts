@@ -4,8 +4,7 @@ import { BRIEF_JOB_MINUTES, runBriefs } from "./schedule";
 
 /**
  * The morning brief: a short summary of each person's day by the
- * installation's AI model, from their accounts (Connections) and new
- * decisions (Logbook, when active).
+ * installation's AI model, from the sources they choose.
  */
 export const briefModule: ServerModule = {
   id: "brief",
