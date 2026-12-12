@@ -291,8 +291,9 @@ export async function saveLivePage(
   });
   await deriveFromBody(tx, space, { id: page.id, path: page.path, title: columns.title }, file.page.body);
   // A draft hides the pages below it: their readers change with its status.
-  if (columns.status !== page.status) await noteSubtree(tx, space.id, page.path);
-  else await notePage(tx, page.id);
+  if (columns.status !== page.status) {
+    await noteSubtree(tx, space.id, page.path, { narrowsAccess: columns.status === "draft" });
+  } else await notePage(tx, page.id);
   return { page: updated!, changed: true, merged };
 }
 
@@ -489,8 +490,8 @@ export async function moveLivePage(
     // Relative links in the moved page now start from its new place.
     await deriveFromBody(tx, space, { id: item.id, path, title: item.title }, bodyOf(item.markdown));
     await resolveIncomingLinks(tx, space, item.id, [path]);
-    // Its address, and the drafts above it, changed.
-    await notePage(tx, item.id);
+    // Its address, and the drafts above it, changed: a draft above hides it.
+    await notePage(tx, item.id, { narrowsAccess: true });
     if (item.id === page.id) Object.assign(page, updated);
   }
   return page;
@@ -523,7 +524,7 @@ export async function deleteLivePage(tx: DbOrTx, input: { space: SpaceRow; page:
   });
   await tx.delete(pageLinks).where(eq(pageLinks.fromPageId, page.id));
   await tx.update(pageLinks).set({ toPageId: null }).where(eq(pageLinks.toPageId, page.id));
-  await notePage(tx, page.id);
+  await notePage(tx, page.id, { narrowsAccess: true });
 }
 
 /** Takes a page out of the trash, at its old path (which must be free, below a live parent). */

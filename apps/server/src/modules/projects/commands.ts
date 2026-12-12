@@ -67,7 +67,12 @@ async function recordEvent(
       undoes: event.undoes ?? null,
     })
     .returning({ id: projectEvents.id });
-  await noteChanged(tx, "projects", event.taskId ? taskKey(event.taskId) : projectKey(event.projectId!));
+  // An archived task leaves search; an inbox task's readers are its assignee and creator.
+  const narrowsAccess =
+    event.action === "task.archived" || (event.projectId === null && event.changes?.assigneeId !== undefined);
+  await noteChanged(tx, "projects", event.taskId ? taskKey(event.taskId) : projectKey(event.projectId!), {
+    narrowsAccess,
+  });
   return row!.id;
 }
 

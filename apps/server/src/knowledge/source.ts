@@ -1,6 +1,6 @@
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
-import { knowledgeQueue } from "../db/schema";
+import { knowledgeDocuments, knowledgeQueue } from "../db/schema";
 import type { Readers } from "./readers";
 
 /*
@@ -61,8 +61,19 @@ export type KnowledgeSource = {
  * Queues a document of `source` (the module's ID) for the index. Call it in
  * the transaction of the change: the worker reads the document after the
  * change commits, so the index never misses one.
+ *
+ * `narrowsAccess`: the change may take readers away (a restricted space, a
+ * removed member, a reassigned inbox task, a deleted document). Search
+ * filters by the readers the index stored, so the document then has no
+ * readers until the worker stores the new ones; otherwise those who lost
+ * access would still find and read it until then.
  */
-export async function noteChanged(db: DbOrTx, source: string, key: string) {
+export async function noteChanged(
+  db: DbOrTx,
+  source: string,
+  key: string,
+  options: { narrowsAccess?: boolean } = {},
+) {
   await db
     .insert(knowledgeQueue)
     .values({ source, key, queuedAt: sql`clock_timestamp()` })
@@ -70,4 +81,10 @@ export async function noteChanged(db: DbOrTx, source: string, key: string) {
       target: [knowledgeQueue.source, knowledgeQueue.key],
       set: { queuedAt: sql`clock_timestamp()` },
     });
+  if (options.narrowsAccess) {
+    await db
+      .update(knowledgeDocuments)
+      .set({ readers: [] })
+      .where(and(eq(knowledgeDocuments.source, source), eq(knowledgeDocuments.key, key)));
+  }
 }

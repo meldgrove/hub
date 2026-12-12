@@ -364,7 +364,7 @@ export async function setSpaceAccess(db: Db, actor: Principal, space: SpaceRow, 
       .where(eq(spaces.id, space.id))
       .returning();
     const teamNames = await putTeams(tx, space.id, input.access === "teams" ? input.teamIds : []);
-    await noteSpace(tx, space.id);
+    await noteSpace(tx, space.id, { narrowsAccess: true });
     await audit(tx, actor, {
       action: "space.access_changed",
       entityType: "space",
@@ -547,7 +547,7 @@ export async function removeMember(db: Db, actor: Principal, context: SpaceConte
     await tx
       .delete(spaceMembers)
       .where(and(eq(spaceMembers.spaceId, space.id), eq(spaceMembers.userId, userId)));
-    await noteSpace(tx, space.id);
+    await noteSpace(tx, space.id, { narrowsAccess: true });
     await audit(tx, actor, {
       action: "space.member_removed",
       entityType: "space",

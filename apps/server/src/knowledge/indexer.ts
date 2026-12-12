@@ -44,16 +44,24 @@ function valuesOf(source: string, key: string, document: SourceDocument) {
   return { source, key, ...content, collection, contentHash };
 }
 
-/** Stores a document; an unchanged one keeps its `updated_at`, so it is not embedded again. */
+/**
+ * Stores a document; an unchanged one keeps its `updated_at`, so it is not
+ * embedded again. Its readers are written also when nothing else changed:
+ * `noteChanged` empties them when access may narrow.
+ */
 async function storeDocument(db: DbOrTx, source: string, key: string, document: SourceDocument) {
   const values = valuesOf(source, key, document);
+  const changed = sql`${knowledgeDocuments.contentHash} is distinct from excluded.content_hash`;
   await db
     .insert(knowledgeDocuments)
     .values(values)
     .onConflictDoUpdate({
       target: [knowledgeDocuments.source, knowledgeDocuments.key],
-      set: { ...values, updatedAt: sql`clock_timestamp()` },
-      setWhere: sql`${knowledgeDocuments.contentHash} is distinct from excluded.content_hash`,
+      set: {
+        ...values,
+        updatedAt: sql`case when ${changed} then clock_timestamp() else ${knowledgeDocuments.updatedAt} end`,
+      },
+      setWhere: sql`${changed} or ${knowledgeDocuments.readers} is distinct from excluded.readers`,
     });
 }
 
@@ -129,14 +137,10 @@ export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>
       const source = sources.get(row.source);
       const document = source ? await source.document(db, row.key) : null;
       await db.transaction(async (tx) => {
-        if (document) await storeDocument(tx, row.source, row.key, document);
-        else
-          await removeDocuments(
-            tx,
-            sql`${knowledgeDocuments.source} = ${row.source} and ${knowledgeDocuments.key} = ${row.key}`,
-          );
-        // Queued again meanwhile: it stays, and the next round reads the newer state.
-        await tx
+        // Queued again meanwhile: it stays, and the next round reads the newer
+        // state. What was read is then out of date: storing it could give
+        // back readers that a change has just taken away (noteChanged).
+        const taken = await tx
           .delete(knowledgeQueue)
           .where(
             and(
@@ -144,6 +148,14 @@ export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>
               eq(knowledgeQueue.key, row.key),
               sql`${knowledgeQueue.queuedAt} = ${row.queuedAt}::timestamptz`,
             ),
+          )
+          .returning({ key: knowledgeQueue.key });
+        if (taken.length === 0) return;
+        if (document) await storeDocument(tx, row.source, row.key, document);
+        else
+          await removeDocuments(
+            tx,
+            sql`${knowledgeDocuments.source} = ${row.source} and ${knowledgeDocuments.key} = ${row.key}`,
           );
       });
       read += 1;

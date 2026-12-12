@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { auditLog, knowledgeQueue } from "../../db/schema";
+import { indexKnowledge } from "../../knowledge/indexer";
 import { createPage, createSpace, createTeam, createUser, request, resetDatabase } from "../../test/handbook";
 import { handbookKnowledge } from "./knowledge";
 
@@ -109,6 +110,42 @@ describe("the Handbook in the shared index", () => {
         .status,
     ).toBe(200);
     expect(await queued()).toEqual(all);
+  });
+
+  it("hides a space's pages from search at once when its access narrows", async () => {
+    const admin = await createUser({ isAdmin: true });
+    const owner = await createUser();
+    const reader = await createUser();
+    const office = await createTeam("Office");
+    const space = await createSpace({ slug: "it", members: { [owner.id]: "owner", [reader.id]: "editor" } });
+    await createPage(space, { title: "Laptop" });
+    const index = () =>
+      indexKnowledge(getDb(), new Map([["handbook", handbookKnowledge]]), new AbortController().signal);
+    const found = async (userId: string) =>
+      (await request("GET", "/api/v1/search?q=Laptop", { userId })).body.items.length as number;
+    await index();
+    expect(await found(reader.id)).toBe(1);
+
+    // A removed member may lose access: nobody finds the pages until the index
+    // runs, which finds that everyone still reads this space.
+    const removed = await request("DELETE", `/api/v1/handbook/spaces/it/members/${reader.id}`, {
+      userId: owner.id,
+    });
+    expect(removed.status).toBe(200);
+    expect(await found(reader.id)).toBe(0);
+    await index();
+    expect(await found(reader.id)).toBe(1);
+
+    // Only a team reads the space now: everyone else finds nothing, before and after the index runs.
+    const access = await request("PUT", "/api/v1/handbook/spaces/it/access", {
+      userId: admin.id,
+      body: { access: "teams", teamIds: [office.id] },
+    });
+    expect(access.status).toBe(200);
+    expect(await found(reader.id)).toBe(0);
+    await index();
+    expect(await found(reader.id)).toBe(0);
+    expect(await found(owner.id)).toBe(1);
   });
 
   it("names a space for bots: admins only, never a module's ID, and its pages follow", async () => {

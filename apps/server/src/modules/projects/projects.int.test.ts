@@ -325,7 +325,9 @@ describe("projects", () => {
       ["T-1", "/projects/tasks/T-1"],
     ]);
 
+    // Archived, the task leaves search at once, before the index runs.
     await request("POST", "/api/v1/projects/tasks/T-1/archive", { userId: ada });
+    expect(await search("Ergodesk")).toEqual([]);
     await indexKnowledge(db, sources, new AbortController().signal);
     expect(await search("Ergodesk")).toEqual([]);
   });

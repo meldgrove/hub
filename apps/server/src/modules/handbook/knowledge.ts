@@ -12,26 +12,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
+/** How a change affects who reads the pages (`noteChanged`): true when it may take readers away. */
+type Access = { narrowsAccess?: boolean };
+
 /** Queues a page for the shared index. Call it in the transaction of the change. */
-export async function notePage(db: DbOrTx, pageId: string) {
-  await noteChanged(db, SOURCE, pageId);
+export async function notePage(db: DbOrTx, pageId: string, access: Access = {}) {
+  await noteChanged(db, SOURCE, pageId, access);
 }
 
 /** Queues a page and every page below it (live or in the trash). */
-export async function noteSubtree(db: DbOrTx, spaceId: string, path: string) {
+export async function noteSubtree(db: DbOrTx, spaceId: string, path: string, access: Access = {}) {
   const rows = await db
     .select({ id: pages.id })
     .from(pages)
     .where(
       and(eq(pages.spaceId, spaceId), or(eq(pages.path, path), like(pages.path, `${escapeLike(path)}/%`))),
     );
-  for (const row of rows) await notePage(db, row.id);
+  for (const row of rows) await notePage(db, row.id, access);
 }
 
 /** Queues every page of a space: its name, access, members, name for bots or state changed. */
-export async function noteSpace(db: DbOrTx, spaceId: string) {
+export async function noteSpace(db: DbOrTx, spaceId: string, access: Access = {}) {
   const rows = await db.select({ id: pages.id }).from(pages).where(eq(pages.spaceId, spaceId));
-  for (const row of rows) await notePage(db, row.id);
+  for (const row of rows) await notePage(db, row.id, access);
 }
 
 /** Who reads a page: its space's readers, or only the space's editors for drafts and the pages below them. */
