@@ -20,6 +20,7 @@ const ACTIONS = [
   "search",
   "fetch",
   "find_people",
+  "find_crm_contacts",
   "list_projects",
   "get_project",
   "list_tasks",

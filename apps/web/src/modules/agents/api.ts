@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
   ActivityList,
   ConnectedAppList,
+  OauthDecision,
   OauthDecisionResult,
   OauthRequest,
   ServiceToken,
@@ -26,8 +27,8 @@ export function useOauthRequest(id: string) {
 /** Approves or denies an app's sign-in; the answer says where the browser goes next. */
 export function useOauthDecision(id: string) {
   return useMutation({
-    mutationFn: (approve: boolean) =>
-      api.post<OauthDecisionResult>(`/agents/requests/${encodeURIComponent(id)}`, { approve }),
+    mutationFn: (decision: OauthDecision) =>
+      api.post<OauthDecisionResult>(`/agents/requests/${encodeURIComponent(id)}`, decision),
   });
 }
 

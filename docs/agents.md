@@ -59,6 +59,26 @@ change sets, which people review ([Handbook](handbook.md#ai-apps)); Meetings
 adds tools that read meeting logs and draft their notes
 ([Meetings](meetings.md#ai-apps)). No tool deletes anything.
 
+## CRM contacts
+
+After [connecting CRM](connected-accounts.md#crm-contact-lookup), the
+person can opt in separately for each AI app, if an admin allows this.
+Start a new connection from that AI app and check the optional CRM box
+on the Hub consent screen. The AI provider can then look up contacts by
+name and receive up to ten names and CRM links per call.
+
+Only the read-only `find_crm_contacts` tool can do this. It takes
+`{ "query": "Gray" }`. The Hub checks the registered OAuth client,
+person, active grant, current CRM connection and administrator permissions.
+Tool discovery checks access in CRM without reading contacts. Calls use
+a separate CRM token for that person. CRM checks which records they may
+read. Generic `search`, `fetch`, bots and other apps receive no CRM access.
+
+Connecting with CRM access or removing that permission replaces the app's
+previous consent. Old codes and tokens stop working. Disconnecting one app
+leaves personal lookup in the Hub available. Turning off AI access cancels
+all existing AI approvals for CRM, even after turning it back on.
+
 ## Who may use an app
 
 An app's access token acts as its person, with the role they have now:
@@ -168,6 +188,8 @@ The Hub records what AI apps and bots ask: every tool call over MCP
 or the bot's name), which app, the search words, the document ID, the name
 looked up or the project or task (`P-3`, `T-12`), the number of results (or "Failed" when the
 request broke) and the time taken. It never keeps what the results said.
+For `find_crm_contacts` the query is always blank. The log shows the
+person, app, tool, duration and result count or failure.
 Admins can search the log for a person, an app or words. A slow database
 never holds up AI apps and bots: an answer waits at most one second for its
 log entry, the database cancels a log write after two seconds, and log

@@ -51,7 +51,7 @@ apps/server/src/
   http/            app factory, middleware (requireUser/requireAdmin), errors, module-gate.ts (404 while a module is off)
   modules/         index.ts lists every module. Core: meta.ts, people.ts, ai.ts, search.ts, agents.ts.
                    Modules admins can turn off, a folder each with index.ts, routes.ts, schema.ts:
-    connections/   each person's Google and Notion: OAuth, tokens (store.ts), reading their day (sources.ts)
+    connections/   Google and Notion (sources.ts), personal CRM lookup (crm-*.ts), encrypted OAuth tokens (store.ts)
     brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
     logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
     projects/      projects and tasks: rules.ts (who, undo), commands.ts (every change, its event),
@@ -81,8 +81,9 @@ packages/shared/src/  contracts, roles, locale
   module's `hooks` for other apps check the caller's signature or token
   first instead. Roles and teams come from groups only; the app never
   edits them.
-- **Per-person accounts:** each person connects their own Google and Notion
-  accounts. Their tokens are stored with `encryptSecret`, never returned or
+- **Per-person accounts:** each person connects their own Google, Notion and CRM
+  accounts. CRM lookup needs explicit consent for each AI client. Keep CRM
+  names and queries out of shared search, logs, traces and briefs. Their tokens are stored with `encryptSecret`, never returned or
   logged, and only ever used for that person.
 - **Errors:** throw `AppError` helpers (`http/errors.ts`) with short, plain
   messages.

@@ -11,6 +11,8 @@ import {
 } from "@hub/shared/api/connections";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
 import { getDb } from "../../db/client";
+import { accountStatus } from "./crm-account";
+import crmRoutes from "./crm-routes";
 import { connectionRequests } from "./schema";
 import type { AppEnv } from "../../http/env";
 import { conflict, notFound } from "../../http/errors";
@@ -31,6 +33,7 @@ import { prepFor } from "./prep";
 import { calendarEventOf, emailsOf, meetingsOf, tasksOf } from "./sources";
 
 const router = new Hono<AppEnv>();
+router.route("/connections/crm", crmRoutes);
 
 /** How long a person has to grant access after they clicked Connect. */
 const REQUEST_MINUTES = 10;
@@ -47,7 +50,12 @@ function providerParam(c: Context<AppEnv>): Provider {
 router.get("/connections", async (c) => {
   const principal = requireUser(c);
   const rows = await listConnections(getDb(), principal.id);
+  c.header("Cache-Control", "private, no-store");
   const body: ConnectionList = {
+    crm: await accountStatus(
+      principal,
+      rows.find((r) => r.provider === "crm"),
+    ),
     items: PROVIDERS.map((provider) => {
       const row = rows.find((candidate) => candidate.provider === provider);
       return {

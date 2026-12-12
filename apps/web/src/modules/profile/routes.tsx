@@ -12,7 +12,10 @@ const settingsRoute = createRoute({
   beforeLoad: requireRole("member"),
   // Where a provider sends the person back after connecting an account.
   validateSearch: z.object({
-    provider: z.enum(PROVIDERS).optional().catch(undefined),
+    provider: z
+      .enum([...PROVIDERS, "crm"])
+      .optional()
+      .catch(undefined),
     connection: z.enum(CONNECT_RESULTS).optional().catch(undefined),
   }),
   component: function SettingsRoute() {

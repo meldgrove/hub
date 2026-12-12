@@ -169,6 +169,13 @@
       "when": 1797012598738,
       "tag": "0023_handbook_git_import_version",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797069883700,
+      "tag": "0024_crm_consent",
+      "breakpoints": true
     }
   ]
 }

@@ -20,10 +20,15 @@ export const oauthRequestSchema = z.object({
   expiresAt: z.string(),
   /** Whether admins see what the app asks (the activity log is on). */
   activityLogged: z.boolean(),
+  /** Available only when both the organisation and the person connected CRM. */
+  crm: z.object({ binding: z.hash("sha256"), account: z.string(), origin: z.string() }).optional(),
 });
 export type OauthRequest = z.infer<typeof oauthRequestSchema>;
 
-export const oauthDecisionSchema = z.object({ approve: z.boolean() });
+export const oauthDecisionSchema = z.object({
+  approve: z.boolean(),
+  crmBinding: z.hash("sha256").optional(),
+});
 export type OauthDecision = z.infer<typeof oauthDecisionSchema>;
 
 /** Where the browser goes next: back to the app, with a code or an error. */
@@ -36,6 +41,7 @@ export const connectedAppSchema = z.object({
   id: z.string(),
   name: z.string(),
   clientHost: z.string().nullable(),
+  crm: z.boolean().optional(),
   connectedAt: z.string(),
   lastUsedAt: z.string().nullable(),
 });

@@ -2,7 +2,7 @@ import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizz
 import { users } from "../../db/schema/auth";
 
 /**
- * The accounts each person connected for themselves (Google, Notion). Tokens
+ * The accounts each person connected for themselves (Google, Notion, CRM). Tokens
  * are encrypted with `encryptSecret`, never returned or logged, and only used
  * for this person.
  */
@@ -13,11 +13,11 @@ export const connections = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** google or notion (`@hub/shared/api/connections`). */
+    /** google, notion or crm (`@hub/shared/api/connections`). */
     provider: text("provider").notNull(),
-    /** The account at the provider: the Google subject, the Notion user ID. */
+    /** The account at the provider: the Google subject, the Notion user ID or the CRM user ID. */
     accountId: text("account_id").notNull(),
-    /** Shown to the person: the Google address, the Notion workspace. */
+    /** Shown to the person: the Google address, the Notion workspace or the CRM display name. */
     accountName: text("account_name").notNull(),
     accessToken: text("access_token").notNull(),
     refreshToken: text("refresh_token"),
@@ -47,7 +47,7 @@ export const connectionRequests = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(),
-    /** PKCE code verifier, encrypted; null for providers without PKCE. */
+    /** Encrypted PKCE verifier or pending CRM confirmation. Null for providers without PKCE. */
     codeVerifier: text("code_verifier"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

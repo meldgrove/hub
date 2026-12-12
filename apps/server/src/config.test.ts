@@ -79,3 +79,20 @@ describe("AUTH_SECRET and ENCRYPTION_KEY", () => {
     expect(withEnv("ENCRYPTION_KEY", exampleValue("ENCRYPTION_KEY"))().APP_URL).toBe("http://localhost:5173");
   });
 });
+
+describe("CRM_ORIGIN", () => {
+  afterEach(() => withEnv("CRM_ORIGIN", undefined));
+  it("pins a single https origin without credentials or paths", () => {
+    expect(withEnv("CRM_ORIGIN", "")().CRM_ORIGIN).toBeUndefined();
+    expect(withEnv("CRM_ORIGIN", "https://crm.example.org/")().CRM_ORIGIN).toBe("https://crm.example.org");
+    for (const url of [
+      "https://crm.example.org/foo",
+      "http://crm.example.org",
+      "https://user@crm.example.org",
+      "https://crm.example.org?x=y",
+      "https://crm.example.org#anything",
+    ]) {
+      expect(withEnv("CRM_ORIGIN", url)).toThrow(/CRM_ORIGIN/);
+    }
+  });
+});

@@ -23,6 +23,51 @@ tasks.
 - When Google or Notion ends the access (password change, removed in the
   account), the overview asks the person to connect again.
 
+## CRM contact lookup
+
+The Hub also supports a separate, read-only connection to one Meldgrove
+CRM installation. It is off by default, including on upgrade. Neither
+ordinary search nor the overview needs a working CRM.
+
+1. Set the Hub's `APP_URL` and the CRM's `HUB_ORIGIN` to the same HTTPS
+   origin, e.g. `https://hub.example.org`. Set the Hub's `CRM_ORIGIN` to
+   the CRM's HTTPS origin, e.g. `https://crm.example.org`. Use no path,
+   query, credentials or fragment. Both servers must trust the TLS certificates.
+   CRM registers the exact callback `<APP_URL>/api/v1/connections/crm/callback`.
+2. Turn on **Connected accounts** under **Administration → Modules**.
+   Under **Administration → CRM contacts**, allow people to connect.
+   A separate switch lets them approve [AI apps](agents.md#crm-contacts).
+   Both switches start off. The operator command uses the same admin,
+   settings and audit checks. Choose `off`, `people` or `people-and-ai`.
+
+   ```sh
+   docker compose exec -T web node apps/server/dist/cli.mjs connections crm people --as admin@example.org
+   ```
+
+3. In **My settings → Connected accounts**, choose **Connect** for CRM.
+   Sign in to CRM and grant contact lookup. Check the CRM account and
+   origin on return to the Hub, then confirm within five minutes.
+4. Choose **Search CRM** there or **CRM contacts** on the overview.
+   Submit a first or last name. CRM checks permissions for every request.
+   The Hub shows up to ten names and links, held only on this screen.
+   The Hub sends no ordinary Hub search terms to CRM and keeps contacts
+   out of the index, embeddings, brief, activity log and bot API.
+
+The Hub uses the public OAuth client `meldgrove-hub`, authorization code
+with PKCE S256 and the single scope `contacts:lookup`. One-use state is
+bound to the initiating Hub session, connection and installation. Access
+and rotating refresh tokens are encrypted with `ENCRYPTION_KEY`. The Hub
+stores the CRM account ID and display name. It refuses redirects and sets
+a two-second deadline on CRM lookups. A rate limit asks the person to wait.
+A denied or expired grant may require connecting again.
+
+Lookup requires a current Hub role. With groups from sign-in, the maximum
+age is seven days. With Keycloak sync, it is two sync intervals.
+Turning off lookup, changing either origin or replacing the connection
+invalidates earlier permissions. **Disconnect** deletes the local tokens
+first and asks CRM to revoke the grant. If CRM is offline, access can also
+be revoked in CRM's security settings.
+
 ## What the overview reads
 
 | Part             | Source                                                                                                                                                                                                                                                                                                                                                                                               |

@@ -11,6 +11,7 @@ import {
   type ServiceTokenCreated,
   type ServiceTokenList,
 } from "@hub/shared/api/agents";
+import { hashToken } from "../agents/credentials";
 import { listActivity } from "../agents/activity";
 import { connectedApps, disconnectApp } from "../agents/apps";
 import { decideRequest, describeRequest, mcpUrl } from "../agents/oauth/flow";
@@ -22,6 +23,8 @@ import {
   setServiceTokenTeams,
 } from "../agents/service-tokens";
 import { config } from "../config";
+import { crmPermission } from "./connections";
+import { conflict } from "../http/errors";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../http/middleware";
@@ -36,21 +39,34 @@ const router = new Hono<AppEnv>();
 
 router.get("/agents/requests/:id", async (c) => {
   const principal = requireUser(c);
-  return c.json(await describeRequest(getDb(), principal, idParam(c)));
+  const request = await describeRequest(getDb(), principal, idParam(c));
+  c.header("Cache-Control", "private, no-store");
+  const crm = await crmPermission(principal.id);
+  // Only this particular pending request (and thus this client) can use the checkbox value.
+  return c.json({ ...request, crm: crm && { ...crm, binding: hashToken(request.id + ":" + crm.binding) } });
 });
 
 /** Approves or denies a sign-in; the answer says where the browser goes next. */
 router.post("/agents/requests/:id", async (c) => {
   const principal = requireUser(c);
   const id = idParam(c);
-  const { approve } = await jsonBody(c, oauthDecisionSchema);
-  const body: OauthDecisionResult = { redirectUrl: await decideRequest(getDb(), principal, id, approve) };
+  const { approve, crmBinding } = await jsonBody(c, oauthDecisionSchema);
+  const permission = approve && crmBinding ? await crmPermission(principal.id) : undefined;
+  if (approve && crmBinding && (!permission || hashToken(id + ":" + permission.binding) !== crmBinding)) {
+    throw conflict("CRM access changed. Start connecting again.", "crm_changed");
+  }
+  const body: OauthDecisionResult = {
+    redirectUrl: await decideRequest(getDb(), principal, id, approve, permission?.binding),
+  };
   return c.json(body);
 });
 
 router.get("/agents/apps", async (c) => {
   const principal = requireUser(c);
-  const body: ConnectedAppList = { items: await connectedApps(getDb(), principal.id), mcpUrl: mcpUrl() };
+  const body: ConnectedAppList = {
+    items: await connectedApps(getDb(), principal.id, (await crmPermission(principal.id))?.binding),
+    mcpUrl: mcpUrl(),
+  };
   return c.json(body);
 });
 

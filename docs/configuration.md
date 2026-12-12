@@ -58,13 +58,16 @@ settings. On their first visit, the Hub takes both from their browser.
 Each person connects their own Google and Notion accounts for the overview
 ([Connected accounts](connected-accounts.md) explains how to set them up).
 Without these, the overview says that the part is not set up.
+[CRM contact lookup](connected-accounts.md#crm-contact-lookup) is separate.
+Leave `CRM_ORIGIN` unset to run the Hub without CRM.
 
-| Variable               | Description                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `GOOGLE_CLIENT_ID`     | The OAuth client in Google Cloud through which people connect Google.          |
-| `GOOGLE_CLIENT_SECRET` | Its secret.                                                                    |
-| `NOTION_CLIENT_ID`     | The OAuth client ID of the public Notion integration people connect Notion to. |
-| `NOTION_CLIENT_SECRET` | Its secret.                                                                    |
+| Variable               | Description                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `CRM_ORIGIN`           | Optional HTTPS origin of one CRM, e.g. `https://crm.example.org`. Requires an HTTPS `APP_URL`. Both URLs must contain only the origin. |
+| `GOOGLE_CLIENT_ID`     | The OAuth client in Google Cloud through which people connect Google.                                                                  |
+| `GOOGLE_CLIENT_SECRET` | Its secret.                                                                                                                            |
+| `NOTION_CLIENT_ID`     | The OAuth client ID of the public Notion integration people connect Notion to.                                                         |
+| `NOTION_CLIENT_SECRET` | Its secret.                                                                                                                            |
 
 ## Morning brief
 

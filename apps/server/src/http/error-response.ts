@@ -17,6 +17,9 @@ const CONCURRENT_CHANGE_CODES = new Set(["23505", "40001", "40P01"]);
  */
 export function errorResponse(error: Error, c: Context<AppEnv>) {
   if (error instanceof AppError) {
+    if (error.status === 429 && typeof error.extra?.retryAfter === "number") {
+      c.header("retry-after", String(error.extra.retryAfter));
+    }
     return c.json(
       { ...error.extra, error: { code: error.code, message: error.message, fields: error.fields } },
       error.status,

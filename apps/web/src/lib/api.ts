@@ -88,8 +88,8 @@ async function request<T>(
 /** Typed calls to the REST API. Types come from @hub/shared/api/*. */
 export const api = {
   get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>("GET", path, { query, signal }),
-  post: <T>(path: string, body?: unknown, query?: Query) =>
-    request<T>("POST", path, { body: body ?? {}, query }),
+  post: <T>(path: string, body?: unknown, query?: Query, signal?: AbortSignal) =>
+    request<T>("POST", path, { body: body ?? {}, query, signal }),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body: body ?? {} }),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, { body: body ?? {} }),
   delete: <T = void>(path: string, query?: Query) => request<T>("DELETE", path, { query }),

@@ -9,6 +9,8 @@ export type AgentPrincipal = {
   credentialId: string;
   /** The person's consent for the app. */
   grantId: string;
+  /** Optional permission for this grant and a particular CRM connection. */
+  crmBinding?: string | null;
   /** The app's registered name, e.g. "Claude". */
   clientName: string;
 };

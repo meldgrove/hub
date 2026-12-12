@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from "@/ui/components/alert";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/components/card";
+import { Checkbox } from "@/ui/components/checkbox";
 import { Spinner } from "@/ui/components/spinner";
 import { LoadingState } from "@/ui/components/states";
 import { useT } from "@/i18n";
@@ -30,16 +31,23 @@ export function ConsentPage(props: { requestId: string; onRedirect?: (url: strin
   const appName = useAuthConfig()?.appName || "Hub";
   const request = useOauthRequest(props.requestId);
   const decide = useOauthDecision(props.requestId);
+  const [approvedBinding, setApprovedBinding] = useState<string>();
   const [leaving, setLeaving] = useState(false);
   const redirect = props.onRedirect ?? ((url: string) => window.location.assign(url));
 
   const choose = (approve: boolean) =>
-    decide.mutate(approve, {
-      onSuccess: (result) => {
-        setLeaving(true);
-        redirect(result.redirectUrl);
+    decide.mutate(
+      {
+        approve,
+        crmBinding: approve && request.data?.crm?.binding === approvedBinding ? approvedBinding : undefined,
       },
-    });
+      {
+        onSuccess: (result) => {
+          setLeaving(true);
+          redirect(result.redirectUrl);
+        },
+      },
+    );
 
   if (request.isLoading) {
     return (
@@ -121,6 +129,24 @@ export function ConsentPage(props: { requestId: string; onRedirect?: (url: strin
               </li>
             </ul>
           </div>
+          {data.crm ? (
+            <label className="flex items-start gap-3 rounded-lg border p-3">
+              <Checkbox
+                disabled={busy}
+                className="mt-0.5"
+                checked={approvedBinding === data.crm.binding}
+                onCheckedChange={(checked) =>
+                  setApprovedBinding(checked === true ? data.crm?.binding : undefined)
+                }
+              />
+              <span className="min-w-0 break-words">
+                <span className="font-medium">{t("crm", { app: data.clientName })}</span>
+                <span className="text-muted-foreground mt-1 block">
+                  {t("crmHint", { account: data.crm.account, origin: data.crm.origin })}
+                </span>
+              </span>
+            </label>
+          ) : null}
           <p className="text-muted-foreground">{t("disconnect")}</p>
           {data.activityLogged ? <p className="text-muted-foreground">{t("logged")}</p> : null}
           {decide.isError ? (
@@ -139,7 +165,7 @@ export function ConsentPage(props: { requestId: string; onRedirect?: (url: strin
             {t("deny")}
           </Button>
           <Button type="button" disabled={busy} onClick={() => choose(true)}>
-            {decide.isPending && decide.variables === true ? <Spinner /> : null}
+            {decide.isPending && decide.variables?.approve ? <Spinner /> : null}
             {t("approve")}
           </Button>
         </CardFooter>

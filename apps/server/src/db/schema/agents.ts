@@ -84,6 +84,8 @@ export const oauthGrants = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     redirectUri: text("redirect_uri").notNull(),
+    /** Consent to contact lookup for this grant only, bound to one CRM account and policy. */
+    crmBinding: text("crm_binding"),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

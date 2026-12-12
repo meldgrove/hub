@@ -24,6 +24,9 @@ function AppRow({ app }: { app: ConnectedApp }) {
       <div className="min-w-0">
         <h3 className="font-medium break-words">
           {app.name}
+          {app.crm ? (
+            <span className="text-muted-foreground ml-2 text-sm font-normal">{t("crm")}</span>
+          ) : null}
           {app.clientHost ? (
             <span className="text-muted-foreground ml-2 font-mono text-xs font-normal">{app.clientHost}</span>
           ) : null}
