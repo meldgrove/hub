@@ -136,8 +136,8 @@ npm run test:integration
 npm run build && npm run test:e2e
 ```
 
-Each commit on main that passes CI is built as `ghcr.io/meldgrove/hub:sha-<commit>`
-and `:main` (`.github/workflows/deploy.yml`). Releases: Actions → Release →
+A push to main that passes CI builds `ghcr.io/meldgrove/hub:sha-<commit>`.
+Deploying it requires a manual run for that commit. Releases: Actions → Release →
 Run workflow (see `CONTRIBUTING.md`). No file holds the version.
 
 ## Content

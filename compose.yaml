@@ -7,7 +7,7 @@
 #   docker compose up -d --pull always
 #
 # HUB_VERSION in .env selects the image of ghcr.io/meldgrove/hub: a release
-# such as 0.1.0, or `main` for the newest build of the main branch. To
+# such as 0.1.0, or sha-<full commit> for a development build. To
 # upgrade, read the release notes, change it, and run
 # `docker compose up -d --pull always` again.
 #

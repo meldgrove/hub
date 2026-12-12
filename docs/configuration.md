@@ -133,8 +133,8 @@ See [AI apps and bots](agents.md).
 
 ## Docker Compose
 
-| Variable            | Description                                                                  |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `HUB_VERSION`       | The image to run: a release such as `0.1.0`, or `main` for the newest build. |
-| `HUB_PORT`          | Host port of `web` on `127.0.0.1` (default `3000`), for the reverse proxy.   |
-| `POSTGRES_PASSWORD` | With `compose.postgres.yaml`.                                                |
+| Variable            | Description                                                                |
+| ------------------- | -------------------------------------------------------------------------- |
+| `HUB_VERSION`       | A release like `0.1.0`, or `sha-<full commit>` for development.            |
+| `HUB_PORT`          | Host port of `web` on `127.0.0.1` (default `3000`), for the reverse proxy. |
+| `POSTGRES_PASSWORD` | With `compose.postgres.yaml`.                                              |
