@@ -23,6 +23,10 @@ tasks.
 - When Google or Notion ends the access (password change, removed in the
   account), the overview asks the person to connect again.
 
+## Switch apps
+
+[Link the sidebar to CRM](app-switching.md) in My settings. This works independently of connected accounts and grants no record access.
+
 ## CRM contact lookup
 
 The Hub also supports a separate, read-only connection to one Meldgrove

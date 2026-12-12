@@ -59,6 +59,7 @@ Each person connects their own Google and Notion accounts for the overview
 ([Connected accounts](connected-accounts.md) explains how to set them up).
 Without these, the overview says that the part is not set up.
 [CRM contact lookup](connected-accounts.md#crm-contact-lookup) is separate.
+[Switching between Hub and CRM](app-switching.md) uses the same registered origins with independent, session-only approval.
 Leave `CRM_ORIGIN` unset to run the Hub without CRM.
 
 | Variable               | Description                                                                                                                            |

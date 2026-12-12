@@ -1,3 +1,4 @@
+import { switcherModule } from "./switcher";
 import type { WebModule } from "@/app/modules";
 import { adminModule } from "./admin";
 import { agentsModule } from "./agents";
@@ -18,6 +19,7 @@ import { searchModule } from "./search";
 export const MODULES: readonly WebModule[] = [
   overviewModule,
   profileModule,
+  switcherModule,
   adminModule,
   searchModule,
   connectionsModule,
