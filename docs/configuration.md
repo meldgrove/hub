@@ -63,6 +63,7 @@ Leave `CRM_ORIGIN` unset to run the Hub without CRM.
 
 | Variable               | Description                                                                                                                            |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `EVENT_ORIGIN`         | unset                                                                                                                                  | Optional HTTPS origin of Meldgrove Event for [app switching](app-switching.md). Use a different origin from CRM. |
 | `CRM_ORIGIN`           | Optional HTTPS origin of one CRM, e.g. `https://crm.example.org`. Requires an HTTPS `APP_URL`. Both URLs must contain only the origin. |
 | `GOOGLE_CLIENT_ID`     | The OAuth client in Google Cloud through which people connect Google.                                                                  |
 | `GOOGLE_CLIENT_SECRET` | Its secret.                                                                                                                            |

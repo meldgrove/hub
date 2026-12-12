@@ -12,29 +12,33 @@ import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
 import { getDb, type Tx } from "../../db/client";
 import { forbidden } from "../../http/errors";
-import { switchLinks as links } from "./schema";
+import { switchLinks as links, type LinkKind } from "./schema";
 import { admitted } from "./admission";
 
 const opaque = () => randomBytes(32).toString("base64url");
 const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
 const after = (seconds: number) => new Date(Date.now() + seconds * 1000);
 const reject = () => forbidden("This app link is unavailable. Start again in Settings.");
-const peerId = "crm" as const;
-const peerLabel = "Meldgrove CRM";
+type Peer = "crm" | "event";
 const tokenSchema = z.string().regex(/^mg_switch_[A-Za-z0-9_-]{43}$/);
 const tokenReply = z.strictObject({ token: tokenSchema });
 const ok = z.strictObject({ ok: z.literal(true) });
 
 // The two installations register each other in deployment configuration.
 // A caller can never supply an address, a redirect URI, a role or an account.
-function pair() {
-  const { APP_URL: origin, CRM_ORIGIN: peer } = config();
+function pair(id: Peer) {
+  const { APP_URL: origin, CRM_ORIGIN, EVENT_ORIGIN } = config();
+  const peer = id === "event" ? EVENT_ORIGIN : CRM_ORIGIN;
+  if (CRM_ORIGIN === EVENT_ORIGIN) return null;
   if (!peer || peer === origin) return null;
   for (const value of [origin, peer]) {
     const url = URL.parse(value);
     if (!url || url.protocol !== "https:" || url.origin !== value) return null;
   }
-  return { origin, peer };
+  function kind(value: LinkKind) {
+    return id === "event" ? (`event:${value}` as const) : value;
+  }
+  return { origin, peer, kind };
 }
 type Pair = NonNullable<ReturnType<typeof pair>>;
 const matches = ({ origin, peer }: Pair) =>
@@ -75,7 +79,6 @@ async function send(pair: Pair, body: Step) {
   }
 }
 
-type Kind = (typeof links.$inferInsert)["kind"];
 // Keep revocation ordered with issuance, including when a remote response
 // arrives late. Never hold the lock while waiting for the other app.
 async function serialize<T>(sessionId: string, write: (tx: Tx) => Promise<T>) {
@@ -87,26 +90,30 @@ async function serialize<T>(sessionId: string, write: (tx: Tx) => Promise<T>) {
 async function put(
   pair: Pair,
   sessionId: string,
-  kind: Kind,
+  kind: LinkKind,
   digest: string,
   proof: string | null,
   lifetime: number,
-  consume?: { kind: Kind; digest: string },
+  consume?: { kind: LinkKind; digest: string },
 ) {
-  const fields = { ...pair, digest, proof, expiresAt: after(lifetime) };
+  const fields = { origin: pair.origin, peer: pair.peer, digest, proof, expiresAt: after(lifetime) };
   await serialize(sessionId, async (tx) => {
     if (consume) {
       const [pending] = await tx
         .delete(links)
         .where(
-          and(sessionLink(pair, sessionId), eq(links.kind, consume.kind), eq(links.digest, consume.digest)),
+          and(
+            sessionLink(pair, sessionId),
+            eq(links.kind, pair.kind(consume.kind)),
+            eq(links.digest, consume.digest),
+          ),
         )
         .returning({ id: links.id });
       if (!pending) throw reject();
     }
     await tx
       .insert(links)
-      .values({ sessionId, kind, ...fields })
+      .values({ sessionId, kind: pair.kind(kind), ...fields })
       .onConflictDoUpdate({ target: [links.sessionId, links.kind], set: fields });
   });
 }
@@ -128,14 +135,18 @@ function approval(pair: Pair, sessionId: string, { state, challenge }: SwitchReq
 // Short-lived codes are single use. Long-lived grants answer one question:
 // is this exact destination session still admitted?
 export async function receive(sender: string | undefined, destination: string | undefined, input: unknown) {
-  const approved = pair();
+  const approved = pair(sender === config().EVENT_ORIGIN ? "event" : "crm");
   const parsed = protocol.safeParse(input);
   if (!approved || sender !== approved.peer || destination !== approved.origin || !parsed.success)
     throw reject();
   const step = parsed.data;
   const db = getDb();
   if ("token" in step) {
-    const key = and(matches(approved), eq(links.kind, "granted"), eq(links.digest, hash(step.token)));
+    const key = and(
+      matches(approved),
+      eq(links.kind, approved.kind("granted")),
+      eq(links.digest, hash(step.token)),
+    );
     if (step.action === "revoke") {
       await db.delete(links).where(key);
     } else {
@@ -151,7 +162,7 @@ export async function receive(sender: string | undefined, destination: string | 
       .where(
         and(
           matches(approved),
-          eq(links.kind, "offer"),
+          eq(links.kind, approved.kind("offer")),
           eq(links.digest, hash(step.code)),
           eq(links.proof, hash(step.verifier)),
         ),
@@ -167,7 +178,11 @@ export async function receive(sender: string | undefined, destination: string | 
   // The requesting installation must still have a live matching intent.
   // Consume it upon approval, before handing out a code. A second approval
   // or an old bookmark cannot re-open a completed or revoked request.
-  const request = and(matches(approved), eq(links.kind, "request"), eq(links.digest, hash(step.state)));
+  const request = and(
+    matches(approved),
+    eq(links.kind, approved.kind("request")),
+    eq(links.digest, hash(step.state)),
+  );
   const [row] = await db.select().from(links).where(request);
   const verifier = open(row?.proof ?? null);
   if (!row || !verifier || hash(verifier) !== step.challenge || !(await admitted(row.sessionId)))
@@ -184,14 +199,14 @@ export async function receive(sender: string | undefined, destination: string | 
   return { ok: true };
 }
 
-export async function status(sessionId: string): Promise<SwitchStatus> {
-  const approved = pair();
+export async function status(sessionId: string, peerId: Peer = "crm"): Promise<SwitchStatus> {
+  const approved = pair(peerId);
   const result: SwitchStatus = { configured: false, connected: false, sharing: false, target: null };
   if (!approved || !(await admitted(sessionId))) return result;
   result.configured = true;
   const rows = await getDb().select().from(links).where(sessionLink(approved, sessionId));
-  result.sharing = rows.some((row) => row.kind === "granted");
-  const connection = rows.find((row) => row.kind === "connected");
+  result.sharing = rows.some((row) => row.kind === approved.kind("granted"));
+  const connection = rows.find((row) => row.kind === approved.kind("connected"));
   if (!connection) return result;
   result.connected = true;
   const token = open(connection.proof);
@@ -200,23 +215,35 @@ export async function status(sessionId: string): Promise<SwitchStatus> {
   const [current] = await getDb()
     .select({ digest: links.digest })
     .from(links)
-    .where(and(sessionLink(approved, sessionId), eq(links.kind, "connected")));
+    .where(and(sessionLink(approved, sessionId), eq(links.kind, approved.kind("connected"))));
   if (current?.digest === connection.digest && (await admitted(sessionId)))
-    result.target = { id: peerId, label: peerLabel, href: approved.peer };
+    result.target = {
+      id: peerId,
+      label: peerId === "event" ? "Meldgrove Event" : "Meldgrove CRM",
+      href: approved.peer,
+    };
   return result;
 }
 
-export async function command(sessionId: string, step: SwitchCommand): Promise<SwitchResult> {
+export async function command(
+  sessionId: string,
+  step: SwitchCommand,
+  peerId: Peer = "crm",
+): Promise<SwitchResult> {
   const db = getDb();
-  const approved = pair();
+  const approved = pair(peerId);
   if (step.action === "disconnect") {
+    if (!approved) return {};
     // Local revocation takes effect first, even if the peer is offline.
     const rows = await serialize(sessionId, async (tx) =>
-      tx.delete(links).where(eq(links.sessionId, sessionId)).returning(),
+      tx
+        .delete(links)
+        .where(and(eq(links.sessionId, sessionId), eq(links.peer, approved.peer)))
+        .returning(),
     );
-    const row = rows.find((row) => row.kind === "connected");
+    const row = rows.find((row) => row.kind === approved.kind("connected"));
     const token = open(row?.proof ?? null);
-    if (approved && row?.peer === approved.peer && row.origin === approved.origin && token)
+    if (row?.peer === approved.peer && row.origin === approved.origin && token)
       await send(approved, { action: "revoke", token });
     return {};
   }
@@ -237,7 +264,7 @@ export async function command(sessionId: string, step: SwitchCommand): Promise<S
       .where(
         and(
           sessionLink(approved, sessionId),
-          eq(links.kind, "request"),
+          eq(links.kind, approved.kind("request")),
           eq(links.digest, hash("bound:" + step.state)),
         ),
       );
@@ -268,7 +295,7 @@ export async function command(sessionId: string, step: SwitchCommand): Promise<S
   if (!timingSafeEqual(Buffer.from(signature), Buffer.from(step.approval))) throw reject();
   const review = and(
     sessionLink(approved, sessionId),
-    eq(links.kind, "review"),
+    eq(links.kind, approved.kind("review")),
     eq(links.digest, hash(signature)),
   );
   const [pending] = await db.select({ id: links.id }).from(links).where(review);
@@ -276,7 +303,7 @@ export async function command(sessionId: string, step: SwitchCommand): Promise<S
   if (!step.allow) await db.delete(links).where(review);
   const confirmed = await send(approved, { action: step.allow ? "approve" : "decline", state, challenge });
   if (!ok.safeParse(confirmed).success) throw reject();
-  if (!step.allow) return { redirect: peer + "/settings?tab=security" };
+  if (!step.allow) return { redirect: peer + (peerId === "event" ? "/?hub" : "/settings?tab=security") };
   if (!(await admitted(sessionId))) throw reject();
   const code = opaque();
   await put(approved, sessionId, "offer", hash(code), challenge, 90, {

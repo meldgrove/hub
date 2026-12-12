@@ -1,4 +1,4 @@
-# Switch between Hub and CRM
+# Switch between Hub, CRM and Event
 
 The switcher adds a shortcut next to the home link. Each direction has
 its own approval. It works with contact lookup and AI access turned off.
@@ -54,3 +54,15 @@ The caller encrypts its credential and the issuer stores only a digest.
 A check returns yes or no, without names, email, roles, groups or records.
 Signing out removes that session's grants. Start again in settings after
 a timeout, a changed account or a sign-out.
+
+## Connect Event
+
+Set `EVENT_ORIGIN=https://event.example.org` in Hub and
+`HUB_ORIGIN=https://hub.example.org` in Event. Use separate HTTPS origins
+for each app. Sign in to both apps, then open My settings in Hub and
+choose **Link Event**. Approve only the exact Hub origin in Event. To
+return from Event, start a separate link to Hub from the Event sidebar.
+
+The two cards are independent. Removing Event access leaves CRM links
+alone. The Event link carries no attendee information and needs no CRM
+connection. An unavailable app does not hide a different, working link.

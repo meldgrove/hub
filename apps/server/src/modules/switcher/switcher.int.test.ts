@@ -185,3 +185,63 @@ describe("session app switching", () => {
     await expect(command(id, { action: "start" })).rejects.toMatchObject({ status: 403 });
   });
 });
+
+it("keeps Event and CRM links, codes and revocation independent", async () => {
+  const event = "https://event.example.org";
+  vi.stubEnv("EVENT_ORIGIN", event);
+  resetConfigForTests();
+  const { id } = await login();
+  const crm = new URL((await command(id, { action: "start" })).redirect!);
+  const start = new URL((await command(id, { action: "start" }, "event")).redirect!);
+  expect(start.origin).toBe(event);
+  const accept = (sender: string, url: URL) =>
+    receive(sender, origin, { action: "approve", ...Object.fromEntries(url.searchParams) });
+  await expect(accept(peer, start)).rejects.toMatchObject({ status: 403 });
+  await accept(event, start);
+  await accept(peer, crm);
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ token: issue }))
+    .mockResolvedValueOnce(Response.json({ token: "mg_switch_" + nonce() }));
+  vi.stubGlobal("fetch", fetch);
+  for (const [app, url] of [
+    ["event", start],
+    ["crm", crm],
+  ] as const)
+    await command(id, { action: "finish", state: url.searchParams.get("state")!, code: nonce() }, app);
+  fetch.mockImplementation(() => Promise.resolve(Response.json({ ok: true })));
+  expect((await status(id, "event")).target?.href).toBe(event);
+  await command(id, { action: "disconnect" }, "event");
+  expect((await status(id, "event")).target).toBeNull();
+  expect((await status(id)).target?.href).toBe(peer);
+  const { state, challenge } = request();
+  const { approval } = await command(id, { action: "review", state, challenge }, "event");
+  const declined = await command(
+    id,
+    { action: "decide", approval: approval!, state, challenge, allow: false },
+    "event",
+  );
+  expect(declined.redirect).toBe(event + "/?hub");
+  vi.stubEnv("EVENT_ORIGIN", peer);
+  resetConfigForTests();
+  expect((await status(id, "event")).configured).toBe(false);
+});
+
+it("allows the previous Hub to replace its CRM request without consuming the Event request", async () => {
+  const event = "https://event.example.org";
+  vi.stubEnv("EVENT_ORIGIN", event);
+  resetConfigForTests();
+  const { id } = await login();
+  await command(id, { action: "start" });
+  const start = new URL((await command(id, { action: "start" }, "event")).redirect!);
+  // A rollback uses this two-column conflict target and the original CRM kind.
+  const digest = nonce();
+  await db
+    .insert(switchLinks)
+    .values({ sessionId: id, kind: "request", peer, origin, digest, expiresAt: new Date(Date.now() + 60000) })
+    .onConflictDoUpdate({ target: [switchLinks.sessionId, switchLinks.kind], set: { digest } });
+  const rows = await db.select().from(switchLinks).where(eq(switchLinks.sessionId, id));
+  expect(rows).toHaveLength(2);
+  expect(rows.find((row) => row.peer === peer)?.digest).toBe(digest);
+  await receive(event, origin, { action: "approve", ...Object.fromEntries(start.searchParams) });
+});

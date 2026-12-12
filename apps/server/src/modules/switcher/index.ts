@@ -15,8 +15,15 @@ function session(c: Context<AppEnv>) {
   if (!id) throw forbidden();
   return id;
 }
-api.get("/switcher", async (c) => c.json(await status(session(c))));
-api.post("/switcher", async (c) => c.json(await command(session(c), await jsonBody(c, switchCommand))));
+function peer(c: Context<AppEnv>) {
+  const app = c.req.query("app") ?? "crm";
+  if (app !== "crm" && app !== "event") throw forbidden();
+  return app;
+}
+api.get("/switcher", async (c) => c.json(await status(session(c), peer(c))));
+api.post("/switcher", async (c) =>
+  c.json(await command(session(c), await jsonBody(c, switchCommand), peer(c))),
+);
 
 const hooks = new Hono<AppEnv>();
 const limit = new RateLimiter({ burst: 300, perMinute: 1200 });

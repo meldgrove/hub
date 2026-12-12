@@ -1,6 +1,8 @@
 import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sessions } from "../../db/schema/auth";
 
+export type LinkKind = "request" | "review" | "offer" | "granted" | "connected";
+
 // Navigation only. Losing a session also drops its pending authorizations
 // and both directions of consent. The data and AI grants live elsewhere.
 export const switchLinks = pgTable(
@@ -10,7 +12,8 @@ export const switchLinks = pgTable(
     sessionId: uuid("session_id")
       .notNull()
       .references(() => sessions.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["request", "review", "offer", "granted", "connected"] }).notNull(),
+    // Keep the CRM keys and unique index usable by the previous Hub during rollback.
+    kind: text("kind").$type<LinkKind | `event:${LinkKind}`>().notNull(),
     origin: text("origin").notNull(),
     peer: text("peer").notNull(),
     // A digest for locating an issued code or access token, never the token.

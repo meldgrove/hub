@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
@@ -15,14 +15,25 @@ import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { messages } from "./messages";
 
-const post = (input: SwitchCommand) => api.post<SwitchResult>("/switcher", input);
+type Peer = "crm" | "event";
+const postTo = (app: Peer) => (input: SwitchCommand) => api.post<SwitchResult>("/switcher?app=" + app, input);
+const peerName = (peer: Peer) => (peer === "crm" ? "CRM" : "Event");
 const settings = "/settings";
 export function AppLinksCard() {
+  return (
+    <>
+      <LinkCard peer="crm" />
+      <LinkCard peer="event" />
+    </>
+  );
+}
+function LinkCard({ peer }: { peer: Peer }) {
+  const app = peerName(peer);
   const t = useT(messages);
-  const query = useSwitcher();
+  const query = useSwitcher(peer);
   const client = useQueryClient();
   const action = useMutation({
-    mutationFn: post,
+    mutationFn: postTo(peer),
     gcTime: 0,
     retry: false,
     onSuccess: (result) => {
@@ -35,17 +46,17 @@ export function AppLinksCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-        <CardDescription>{t("description")}</CardDescription>
+        <CardTitle>{t("title", { app })}</CardTitle>
+        <CardDescription>{t("description", { app })}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        {connected ? <p>{t(target ? "available" : "absent")}</p> : null}
-        {sharing ? <p>{t("sharing")}</p> : null}
+        {connected ? <p>{t(target ? "available" : "absent", { app })}</p> : null}
+        {sharing ? <p>{t("sharing", { app })}</p> : null}
         {action.isError ? <p role="alert">{t("failed")}</p> : null}
         <div className="flex flex-wrap gap-2">
           {!target ? (
             <Button disabled={action.isPending} onClick={() => action.mutate({ action: "start" })}>
-              {t("connect")}
+              {t("connect", { app })}
             </Button>
           ) : null}
           {connected || sharing ? (
@@ -65,6 +76,9 @@ export function AppLinksCard() {
 
 type Review = { state: string; challenge: string; approval: string; origin: string };
 export function SwitchPage() {
+  const peer = new URL(location.href).searchParams.get("app") === "event" ? "event" : "crm";
+  const app = peerName(peer);
+  const post = useMemo(() => postTo(peer), [peer]);
   const me = useMe();
   const t = useT(messages);
   const started = useRef(false);
@@ -75,13 +89,18 @@ export function SwitchPage() {
     if (started.current) return;
     started.current = true;
     const url = new URL(window.location.href);
+    url.searchParams.delete("app");
     // A one-time code is received as a fragment. Strip it immediately.
     if (url.hash) {
       const command = switchCommand.safeParse({
         ...Object.fromEntries(new URLSearchParams(url.hash.slice(1))),
         action: "finish",
       });
-      window.history.replaceState(window.history.state, "", url.pathname);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        url.pathname + (peer === "event" ? "?app=event" : ""),
+      );
       if (!command.success) {
         setError(true);
         return;
@@ -104,7 +123,7 @@ export function SwitchPage() {
       },
       () => setError(true),
     );
-  }, []);
+  }, [peer, post]);
   const decide = async (allow: boolean) => {
     if (!review || busy) return;
     setBusy(true);
@@ -121,7 +140,7 @@ export function SwitchPage() {
     <Page className="max-w-2xl">
       <Card>
         <CardHeader>
-          <CardTitle>{t(review && !error ? "consent" : "title")}</CardTitle>
+          <CardTitle>{t(review && !error ? "consent" : "title", { app })}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm [overflow-wrap:anywhere]">
           {error ? (
