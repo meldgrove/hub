@@ -37,9 +37,10 @@ const searchSchema = z.object({
 
 /** Only same-site paths, never another origin. */
 export function safeRedirect(target: string | undefined): string {
-  return target && target.startsWith("/") && !target.startsWith("//") && !target.startsWith("/sign-in")
-    ? target
-    : "/";
+  if (!target || !target.startsWith("/") || target.startsWith("/sign-in")) return "/";
+  // Browsers read `/\host` and `/<tab>/host` as `//host`: let the URL parser decide the origin.
+  const origin = window.location.origin;
+  return new URL(target, origin).origin === origin ? target : "/";
 }
 
 function SignInPage() {
