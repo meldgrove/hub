@@ -430,8 +430,8 @@ describe("the transcript", () => {
   });
 });
 
-describe("decisions and tasks", () => {
-  it("puts tasks into the inbox of Projects and shows them to every reader", async () => {
+describe("decisions", () => {
+  it("retains decisions and refuses legacy task requests", async () => {
     const id = await logOf(kim, "kim-budget");
     const decision = await request("POST", `/api/v1/meetings/logs/${id}/decisions`, {
       userId: kim,
@@ -442,111 +442,24 @@ describe("decisions and tasks", () => {
       userId: kim,
       body: { title: "Book the venue", assigneeId: lea, dueDate: "2026-12-15" },
     });
-    expect(task.status, JSON.stringify(task.body)).toBe(201);
-    expect(task.body).toMatchObject({ taskNumber: 1 });
-
-    // In Lea's inbox, with a link back to the log; nobody else sees it there.
-    const inbox = (await request("GET", "/api/v1/projects/inbox", { userId: lea })).body.items;
-    expect(inbox).toMatchObject([{ number: 1, title: "Book the venue", project: null }]);
-    const detail = (await request("GET", "/api/v1/projects/tasks/T-1", { userId: lea })).body;
-    expect(detail.description).toBe(
-      `From the meeting log "Budget review": http://localhost:3000/meetings/${id}`,
+    expect(task.status).toBe(404);
+    expect((await request("DELETE", `/api/v1/meetings/logs/${id}/tasks/${id}`, { userId: kim })).status).toBe(
+      404,
     );
-    expect((await request("GET", "/api/v1/projects/tasks/T-1", { userId: ola })).status).toBe(404);
-
-    // The log shows the task to every reader; the link only to who may open it.
-    expect((await read(ola, id)).tasks).toEqual([
-      {
-        id: expect.any(String),
-        title: "Book the venue",
-        assignee: { id: lea, name: "Lea" },
-        dueDate: "2026-12-15",
-        taskNumber: null,
-        done: false,
-      },
-    ]);
-    expect((await read(lea, id)).tasks).toMatchObject([{ taskNumber: 1, done: false }]);
-    await request("PATCH", "/api/v1/projects/tasks/T-1", { userId: lea, body: { status: "done" } });
-    expect((await read(ola, id)).tasks).toMatchObject([{ done: true }]);
-    expect((await read(ola, id)).decisions).toEqual([
-      { id: expect.any(String), text: "We go with the smaller venue." },
-    ]);
-
-    // Deleting the log keeps the task.
-    expect((await request("DELETE", `/api/v1/meetings/logs/${id}`, { userId: kim })).status).toBe(204);
-    expect((await request("GET", "/api/v1/projects/tasks/T-1", { userId: lea })).status).toBe(200);
+    const log = await read(lea, id);
+    expect(log.decisions).toMatchObject([{ text: "We go with the smaller venue." }]);
+    expect(log.tasks).toEqual([]);
+    expect(JSON.stringify(log)).not.toContain("Book the venue");
   });
-
-  it("keeps tasks only in the log while Projects is off", async () => {
-    await enableModule(db, "projects", false);
-    const id = await logOf(kim, "kim-budget");
-    const task = await request("POST", `/api/v1/meetings/logs/${id}/tasks`, {
-      userId: kim,
-      body: { title: "Book the venue", assigneeId: lea },
-    });
-    expect(task.body).toMatchObject({ taskNumber: null });
-    expect((await read(kim, id)).tasks).toMatchObject([
-      { title: "Book the venue", taskNumber: null, done: null },
-    ]);
-    await enableModule(db, "projects", true);
-    expect((await request("GET", "/api/v1/projects/inbox", { userId: lea })).body.items).toEqual([]);
-  });
-
-  it("shows the last log of a series and its open tasks, also on the overview before the meeting", async () => {
+  it("links recurring meetings to the previous notes without carrying over tasks", async () => {
     const last = await logOf(kim, "kim-weekly_20261203");
-    await request("POST", `/api/v1/meetings/logs/${last}/tasks`, {
-      userId: kim,
-      body: { title: "Send the agenda", assigneeId: kim },
-    });
-    await request("POST", `/api/v1/meetings/logs/${last}/tasks`, {
-      userId: kim,
-      body: { title: "Ask Lea", assigneeId: kim },
-    });
-    await request("PATCH", "/api/v1/projects/tasks/T-2", { userId: kim, body: { status: "done" } });
-
-    expect((await overview(lea)).today).toEqual([
-      {
-        eventId: "lea-weekly_20261210",
-        title: "Weekly sync",
-        start: "2026-12-10T13:00:00Z",
-        previous: { id: last, startsAt: "2026-12-03T13:00:00.000Z" },
-        openTasks: 1,
-      },
-    ]);
-    // While Projects is off, nothing says a task is done: the overview counts both, like the log.
-    await enableModule(db, "projects", false);
-    expect((await overview(lea)).today).toMatchObject([{ openTasks: 2 }]);
-    await enableModule(db, "projects", true);
+    await write(kim, last, "Last week's notes.");
     const today = await logOf(lea, "lea-weekly_20261210");
-    expect((await read(lea, today)).previous).toMatchObject({
-      id: last,
-      tasks: [
-        { title: "Send the agenda", assignee: { id: kim, name: "Kim" }, taskNumber: null, done: false },
-      ],
-    });
-
-    // A task in a project that is done is no longer open, as on My tasks.
-    const input = { name: "Weekly", status: "active", ownerId: kim, memberIds: [], links: [] };
-    const project = await request("POST", "/api/v1/projects", { userId: kim, body: input });
-    expect(project.status, JSON.stringify(project.body)).toBe(201);
-    const moved = await request("POST", "/api/v1/projects/tasks/T-1/move", {
-      userId: kim,
-      body: { projectId: project.body.id },
-    });
-    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-    expect((await overview(lea)).today).toMatchObject([{ openTasks: 1 }]);
-    const finished = await request("PUT", `/api/v1/projects/P-${project.body.number}`, {
-      userId: kim,
-      body: { ...input, status: "done" },
-    });
-    expect(finished.status, JSON.stringify(finished.body)).toBe(200);
-    expect((await request("GET", "/api/v1/projects/my-tasks", { userId: kim })).body.items).toEqual([]);
-    expect((await overview(lea)).today).toEqual([]);
     expect((await read(lea, today)).previous).toMatchObject({ id: last, tasks: [] });
-    expect((await read(kim, last)).tasks).toMatchObject([{ done: true }, { done: true }]);
+    expect((await read(kim, last)).notes).toBe("Last week's notes.");
+    expect((await overview(lea)).today).toEqual([]);
   });
-
-  it("suggests decisions and tasks from the notes with the AI model; people confirm each", async () => {
+  it("suggests only decisions from the notes with the AI model; people confirm each", async () => {
     const id = await logOf(kim, "kim-budget");
     await write(kim, id, "Venue: smaller one. Lea books it by 15 December. Anna sends the quote.");
     await request("PUT", `/api/v1/meetings/logs/${id}/transcript`, {
@@ -591,11 +504,9 @@ describe("decisions and tasks", () => {
     expect(suggested.status, JSON.stringify(suggested.body)).toBe(200);
     expect(suggested.body).toEqual({
       decisions: ["We take the smaller venue."],
-      tasks: [
-        { title: "Book the venue", assigneeId: lea, dueDate: "2026-12-15" },
-        { title: "Send the quote", assigneeId: null, dueDate: null },
-      ],
+      tasks: [],
     });
+    expect(calls[0]!.jsonSchema).not.toHaveProperty("properties.tasks");
     // The model sees the notes and the Hub's people; people from outside only as a count.
     expect(calls[0]!.prompt).toContain("Lea books it by 15 December");
     expect(calls[0]!.prompt).toContain('"people":["Kim","Lea"]');
@@ -787,6 +698,8 @@ describe("AI apps", () => {
     // Ola's app reads the log but may not draft into it.
     const olaToken = await connectApp(ola, "Le Chat");
     const opened = (await tool(olaToken, "get_meeting_log", { log: id })).structuredContent;
+    expect(opened).not.toHaveProperty("tasks");
+    expect(JSON.stringify(opened)).not.toContain("open_tasks");
     expect(opened).toMatchObject({
       title: "Budget review",
       notes: "Summary from the note-taker: smaller venue.",

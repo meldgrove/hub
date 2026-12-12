@@ -4,8 +4,7 @@ Meldgrove Hub is a self-hosted start page for small organisations: each
 person's day at a glance (meetings, important emails, open tasks, important
 decisions, a morning brief), people and teams from the identity provider,
 the Logbook (updates, decisions, learnings and the consent process;
-`docs/logbook.md`), Projects (tasks that people and their AI apps work
-on; `docs/projects.md`), Meetings (a shared log of what came out of each
+`docs/logbook.md`), Meetings (a shared log of what came out of each
 meeting; `docs/meetings.md`) and the Handbook (spaces of pages; `docs/handbook.md`). It is a modular monolith: admins can turn modules off
 (`docs/modules.md`). User documentation is in `docs/`; contributor setup is
 in `CONTRIBUTING.md`; how it works inside is in `docs/architecture.md`; the
@@ -54,8 +53,6 @@ apps/server/src/
     connections/   Google and Notion (sources.ts), personal CRM lookup (crm-*.ts), encrypted OAuth tokens (store.ts)
     brief/         the morning brief: prompt.ts (data, prompt, reply → links), store.ts, write.ts, schedule.ts
     logbook/       the Logbook: rules.ts, process.ts, entries.ts, queries.ts
-    projects/      projects and tasks: rules.ts (who, undo), commands.ts (every change, its event),
-                   queries.ts, tools.ts (MCP tools), knowledge.ts
     meetings/      meeting logs: rules.ts (which meetings, who writes), commands.ts (every change, its event),
                    calendar.ts (the person's calendar), queries.ts, suggest.ts (AI), tools.ts, knowledge.ts
     handbook/      spaces and pages: pages/core.ts (every live change), changes/ (change sets, merge),
@@ -92,9 +89,6 @@ packages/shared/src/  contracts, roles, locale
   `console.*`, no `any`.
 - **Sentry** gets no personal data: `redactErrorReport` and `redactLog`
   decide what reports and logs keep; no session replays.
-- **Projects:** every change goes through `commands.ts` and records an
-  event with the AI app that made it (`Changer.app`); AI apps never delete
-  or archive. The rules are pure functions in `modules/projects/rules.ts`.
 - **Handbook:** live pages change only through `pages/core.ts`; AI apps
   write only into change sets (`spaceAbilities`). Every list, count and
   read of pages and change sets filters through `spaces/visibility.ts`

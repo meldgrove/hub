@@ -10,7 +10,6 @@ import { logbookModule } from "./logbook";
 import { meetingsModule } from "./meetings";
 import meta from "./meta";
 import people from "./people";
-import { projectsModule } from "./projects";
 import search from "./search";
 
 /**
@@ -27,7 +26,6 @@ export const MODULES: ServerModule[] = [
   connectionsModule,
   briefModule,
   logbookModule,
-  projectsModule,
   meetingsModule,
   handbookModule,
 ];

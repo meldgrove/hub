@@ -52,15 +52,8 @@ export const meetingPrepSchema = z.object({
   people: z.array(z.object({ id: z.string(), name: z.string(), teams: z.array(z.string()) })),
   /** Everyone else invited, summed up by the domain of their address. */
   guests: z.array(z.object({ domain: z.string(), count: z.number().int() })),
-  /** Open Projects tasks between the person and the Hub people invited: one gave it to the other. */
-  tasks: z.array(
-    prepLink.extend({
-      /** Whom it is assigned to; `yours` when it is the person. */
-      assignee: z.string().nullable(),
-      yours: z.boolean(),
-      due: z.iso.date().nullable(),
-    }),
-  ),
+  /** Empty for clients predating the removal of action items. */
+  tasks: z.tuple([]),
   /** Decisions of the Logbook that clearly belong to the meeting. */
   decisions: z.array(prepLink),
   /** Handbook pages that clearly belong to the meeting. */

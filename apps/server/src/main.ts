@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { config } from "./config";
 import { logger } from "./logger";
 import { closeDb, getDb } from "./db/client";
-import { runMigrations } from "./db/migrate";
+import { assertCurrentData, runMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
 import { ensureEnvironmentAdmins } from "./directory";
 import { flushErrorReports } from "./error-reporting";
@@ -18,12 +18,12 @@ import { startWorker, type Stop } from "./worker";
 async function main() {
   const settings = config();
   const role = settings.APP_ROLE;
+  if (role === "migrate" || settings.RUN_MIGRATIONS) await runMigrations();
+  await assertCurrentData();
   if (role === "migrate") {
-    await runMigrations();
     await closeDb();
     return;
   }
-  if (settings.RUN_MIGRATIONS) await runMigrations();
   let server: ReturnType<typeof serve> | undefined;
   const stops: Stop[] = [];
   if (role === "all" || role === "web") {

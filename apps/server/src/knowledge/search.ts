@@ -285,7 +285,7 @@ export async function findKnowledge(
   return { items, semantic };
 }
 
-/** References in a text, as documents have them (`LB-12`, `T-4`). */
+/** References in a text, as documents have them (such as `LB-12`). */
 const REFS = /\b[A-Z][A-Z0-9]{0,9}-\d{1,9}\b/g;
 
 /**

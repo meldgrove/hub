@@ -63,7 +63,7 @@ export type KnowledgeSource = {
  * change commits, so the index never misses one.
  *
  * `narrowsAccess`: the change may take readers away (a restricted space, a
- * removed member, a reassigned inbox task, a deleted document). Search
+ * removed member or a deleted document). Search
  * filters by the readers the index stored, so the document then has no
  * readers until the worker stores the new ones; otherwise those who lost
  * access would still find and read it until then.

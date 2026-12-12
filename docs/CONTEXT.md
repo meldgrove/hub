@@ -16,7 +16,7 @@ My settings, the administration, the AI model, sign-in.
 
 **Module that can be turned off**: one listed in `MODULES`
 (`packages/shared/src/api/modules.ts`): Connections, the morning brief, the
-Logbook, Projects and the Handbook.
+Logbook, Meetings and the Handbook.
 
 **Enabled**: the admin's switch for a module (Administration → Modules).
 New modules start enabled.
@@ -105,52 +105,19 @@ repository, in the Hub a space from GitHub named `itkb` for bots
 (too close to the shared index).
 
 **Module tools** (`mcp` in a `ServerModule`): the tools a module adds to the
-MCP server, offered while it is active (Projects: `create_task` and more).
+MCP server while it is active, such as `get_meeting_log` for Meetings.
 
-### Projects
-
-**Project**: work with a goal, an owner, members and tasks, shown as
-`P-<number>`. Every member sees every project. _Avoid_: initiative, board
-(that is a view of its tasks).
-
-**Task**: one piece of work in a project, shown as `T-<number>`, with a
-status (to do, in progress, blocked, done), an assignee and a due date. A
-Logbook "task" on My tasks is something a proposal asks of a person; a
-project task is work. **Archived**: taken out of its project, never
-deleted. _Avoid_: ticket, issue, to-do.
-
-**Inbox**: tasks without a project. Only a task's assignee and the person
-who created it see it, admins included; moved into a project, everyone
-does. _Avoid_: personal tasks, private tasks.
-
-**Board**: a project's tasks in a column per status; moving a card changes
-the task's status. A view of the tasks, like the list. _Avoid_: kanban (in
-texts for people), lane.
-
-**Instructions for AI**: what an AI app reads first when it works on a
-project. _Avoid_: prompt, system prompt.
-
-**History**: every change to a project, its tasks and comments: who, when,
-before and after, and the AI app that made it ("AI for Ada, via Claude").
-_Avoid_: audit log (that records admins' changes), activity (that is what
-AI apps asked).
-
-**Undo**: a new change that reverts one change of a task, while nobody
-changed the same fields since. _Avoid_: rollback, revert (in texts for
-people).
-
-**My tasks**: one page with what the modules ask of the signed-in person
-(`tasks` in a `WebModule`): open tasks (in projects and the inbox) and
-Logbook proposals.
+**My tasks** gathers Logbook requests, Handbook reviews and optional
+Notion tasks for the signed-in person (`tasks` in a `WebModule`).
 
 ### Meetings
 
-**Meeting log**: what came out of one meeting, shared by its people: notes,
-decisions and tasks. One per meeting of the calendar (by its calendar ID
+**Meeting log**: notes, a transcript and decisions from one meeting.
+One per meeting of the calendar (by its calendar ID
 and start), or written with **New log**. _Avoid_: minutes, protocol,
 meeting notes (the notes are one part of it).
 
-**Written**: a log with notes, a transcript, a decision or a task. Until then the
+**Written**: a log with notes, a transcript or a decision. Until then the
 meeting still waits to be logged. **Don't log**: someone of the meeting
 says it needs no log; nobody is asked again.
 
@@ -159,14 +126,14 @@ ones go to the Logbook as well (**Add to Logbook**). _Avoid_: Logbook
 decision (that is an entry).
 
 **Transcript**: what was said in a meeting, word for word, as plain text in
-its log. Raw material: the notes, decisions and tasks are what came out of
+its log. The notes and decisions are what came out of
 it. _Avoid_: recording, protocol.
 
 **Draft**: notes an AI app wrote for a log; the meeting's people add it to
 the notes or dismiss it.
 
 **Series**: the meetings of one recurring calendar event. A log shows the
-series' previous log and its open tasks.
+series' previous log.
 
 **Internal**: someone of the organisation, by the email domains an admin
 set (or the Hub's people's). Everyone else is **external**.
@@ -192,8 +159,8 @@ from their connections when they look; nothing of it is stored.
 
 **Agenda**: what waits for a person across the Hub, each with its day:
 steps of the Logbook's consent process, Handbook change sets to review,
-tasks with a due date (Projects, Notion), important emails, meetings that
-need the person, and what others owe them. Each module offers
+Notion tasks with a due date, important emails and unanswered invitations.
+Each module offers
 its part, an **agenda source** (`agenda` in its `ServerModule` and
 `WebModule`). _Avoid_: to-dos, inbox, notifications.
 
@@ -202,20 +169,14 @@ overdue or due today, and what waits without a date. A person's other open
 tasks are on My tasks.
 
 **Coming up**: the overview's agenda for the next 7 days, by day: the
-person's tasks and steps on the day they are due, meetings that need them
-(invitations they have not answered, open tasks between them and someone
-invited), and what they wait for.
+person's tasks and steps on the day they are due, and unanswered invitations.
 
 **Meeting prep** ("Prepared for you"): what the Hub has ready for a meeting
 with others: who is coming (Hub people with their teams, everyone else by
-domain), open Projects tasks between the person and them, and decisions
+domain), and decisions
 and Handbook pages that clearly belong to it. Read when the person looks;
 nothing of the event is kept. _Avoid_: briefing (that is the morning
 brief).
-
-**Waiting for**: a Projects task the person created for someone else,
-open and with a due date; it shows under Coming up on its day, overdue
-ones first. _Avoid_: delegated.
 
 **Important email**: an unread email of the last day that matters to the
 person: picked by the AI model, with a reason, for people who use the

@@ -40,30 +40,25 @@ function ItemLink({ item, children }: { item: AgendaItem; children: ReactNode })
 
 /**
  * Whether an item belongs in "Needs you today": due today or overdue, or
- * waiting without a date. What others owe the person and meetings of
- * later days are in "Coming up".
+ * waiting without a date. Later meetings are in "Coming up".
  */
 export function needsYouToday(item: AgendaItem, today: string): boolean {
-  return item.kind !== "waiting" && item.kind !== "meeting" && standingOf(item, today) !== "later";
+  return item.kind !== "meeting" && standingOf(item, today) !== "later";
 }
 
 /**
- * Whom it waits for, why a meeting needs the person, and when it is due;
- * on a phone below the text, else at the right.
+ * Unanswered invitations and due dates appear below the text on phones
+ * and at the right on larger screens.
  */
 function Badges({ item, today }: { item: AgendaItem; today: string }) {
   const t = useT(messages);
   const standing = standingOf(item, today);
-  const waiting = item.kind === "waiting" ? item.waitingFor : null;
   const unanswered = item.kind === "meeting" && item.action === "answer";
-  const between = item.kind === "meeting" ? item.count : null;
   const due = (standing === "overdue" && item.due) || standing === "today";
-  if (!waiting && !unanswered && !between && !due) return null;
+  if (!unanswered && !due) return null;
   return (
     <div className="col-start-2 flex flex-wrap gap-1.5 sm:col-start-3 sm:row-start-1 sm:justify-end">
-      {waiting ? <Badge variant="secondary">{t("waitingFor", { name: waiting })}</Badge> : null}
       {unanswered ? <Badge variant="outline">{t("notAnswered")}</Badge> : null}
-      {between ? <Badge variant="secondary">{t("openBetween", { count: between })}</Badge> : null}
       {standing === "overdue" && item.due ? (
         <Badge variant="destructive">{t("overdue", { count: daysBetween(item.due, today) })}</Badge>
       ) : standing === "today" ? (

@@ -1,3 +1,4 @@
+import type pg from "pg";
 import path from "node:path";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { config } from "../config";
@@ -21,4 +22,23 @@ export async function runMigrations() {
     await client.query("select pg_advisory_unlock(hashtext('hub.migrations'))").catch(() => undefined);
     client.release();
   }
+}
+
+/** A partial restore can leave the migration ledger newer than the restored data.
+ * Never serve an old action, search document or embedding in that state. */
+export async function assertCurrentData(pool: pg.Pool = getPool()) {
+  const result = await pool.query(`
+   SELECT EXISTS (SELECT FROM unnest(array['projects','project_tasks','project_members',
+     'project_comments','project_events','meeting_tasks']) AS old(name)
+     WHERE to_regclass('public.' || old.name) IS NOT NULL)
+   OR EXISTS (SELECT FROM knowledge_queue WHERE source = 'projects')
+   OR EXISTS (SELECT FROM briefs WHERE points @? '$[*].url ? (@ starts with "/projects/")')
+   OR EXISTS (SELECT FROM knowledge_documents WHERE source = 'projects'
+     OR (source = 'meetings' AND metadata ? 'tasks'))
+   OR EXISTS (SELECT FROM meeting_events WHERE action IN ('task.added','task.removed'))
+   AS stale`);
+  if (result.rows[0].stale)
+    throw new Error(
+      "Old project or meeting action data found. Restore a consistent database and run migrations before serving traffic.",
+    );
 }

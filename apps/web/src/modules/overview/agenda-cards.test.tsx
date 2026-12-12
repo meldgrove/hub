@@ -21,7 +21,7 @@ const me: Me = {
   locale: "en",
   timeZone: "Europe/Berlin",
   teams: [],
-  modules: ["logbook", "projects", "connections"],
+  modules: ["logbook", "connections"],
 };
 
 const labels = (name: string) => ({ en: name, de: name });
@@ -39,12 +39,6 @@ const modules: WebModule[] = [
         Title: ({ item }) => <>Feedback requested: {item.title}</>,
       },
     ],
-  },
-  {
-    id: "projects",
-    name: labels("Projects"),
-    description: labels("Projects"),
-    agenda: [{ source: "projects", name: labels("Projects"), icon: Icon }],
   },
   {
     id: "connections",
@@ -147,27 +141,18 @@ describe("NeedsYouCard", () => {
           items: [item({ id: "s1", source: "logbook", kind: "step", title: "Four-day week", ref: "LB-4" })],
         }),
       },
-      "/agenda/projects": {
+      "/agenda/notion": {
         body: part({
-          source: "projects",
+          source: "notion",
           rest: 3,
           items: [
-            item({ id: "t1", source: "projects", title: "Book movers", due: today, context: "New office" }),
-            item({ id: "t2", source: "projects", title: "Order desks", due: plusDays(today, -2) }),
-            // Coming up: due later, and what others owe the person.
-            item({ id: "t3", source: "projects", title: "Plan the party", due: plusDays(today, 2) }),
-            item({
-              id: "t4",
-              source: "projects",
-              kind: "waiting",
-              title: "Update the cost plan",
-              due: plusDays(today, -1),
-              waitingFor: "Sam",
-            }),
+            item({ id: "t1", source: "notion", title: "Book movers", due: today, context: "New office" }),
+            item({ id: "t2", source: "notion", title: "Order desks", due: plusDays(today, -2) }),
+            // Due later, so only shown in Coming up.
+            item({ id: "t3", source: "notion", title: "Plan the party", due: plusDays(today, 2) }),
           ],
         }),
       },
-      "/agenda/notion": { body: part({ source: "notion", state: "not_connected" }) },
     });
     renderCard();
 
@@ -181,9 +166,8 @@ describe("NeedsYouCard", () => {
     ]);
     expect(within(rows[0]!).getByText("2 days overdue")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("Today")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("Projects · New office")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Notion · New office")).toBeInTheDocument();
     expect(within(rows[2]!).getByText("Logbook · LB-4")).toBeInTheDocument();
-    expect(screen.getByText("Notion is not_connected")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "3 more open tasks on My tasks" })).toHaveAttribute(
       "href",
       "/tasks",
@@ -194,22 +178,20 @@ describe("NeedsYouCard", () => {
       "/api/v1/agenda/calendar?days=7",
       "/api/v1/agenda/logbook?days=7",
       "/api/v1/agenda/notion?days=7",
-      "/api/v1/agenda/projects?days=7",
     ]);
   });
 
   it("says when nothing waits, and which source could not be read", async () => {
     stubApi({
       "/agenda/logbook": { body: part({ source: "logbook" }) },
-      "/agenda/projects": {
+      "/agenda/notion": {
         status: 502,
         body: { error: { code: "provider_unavailable", message: "Not answering" } },
       },
-      "/agenda/notion": { body: part({ source: "notion" }) },
     });
     renderCard();
     // The source is asked once more first.
-    expect(await screen.findByText("Projects could not be read.", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Notion could not be read.", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByText("Nothing waits for you today")).not.toBeInTheDocument();
   });
@@ -217,7 +199,6 @@ describe("NeedsYouCard", () => {
   it("reads the Hub's sources on every visit, the person's accounts at most every two minutes", async () => {
     const fetch = stubApi({
       "/agenda/logbook": { body: part({ source: "logbook" }) },
-      "/agenda/projects": { body: part({ source: "projects" }) },
       "/agenda/notion": { body: part({ source: "notion" }) },
     });
     const asked = (source: string) =>
@@ -229,15 +210,13 @@ describe("NeedsYouCard", () => {
 
     // Back on the overview, e.g. after finishing a task.
     renderCard(<NeedsYouCard />, client);
-    await waitFor(() => expect(asked("projects")).toBe(2));
-    expect(asked("logbook")).toBe(2);
+    await waitFor(() => expect(asked("logbook")).toBe(2));
     expect(asked("notion")).toBe(1);
   });
 
   it("says when nothing waits for the person today", async () => {
     stubApi({
       "/agenda/logbook": { body: part({ source: "logbook" }) },
-      "/agenda/projects": { body: part({ source: "projects" }) },
       "/agenda/notion": { body: part({ source: "notion" }) },
     });
     renderCard();
@@ -246,7 +225,7 @@ describe("NeedsYouCard", () => {
 });
 
 describe("ComingUpCard", () => {
-  it("groups the next days' items by day: what others owe the person and is overdue first", async () => {
+  it("groups upcoming invitations and tasks by day", async () => {
     stubApi({
       "/agenda/logbook": {
         body: part({
@@ -262,29 +241,13 @@ describe("ComingUpCard", () => {
           ],
         }),
       },
-      "/agenda/projects": {
+      "/agenda/notion": {
         body: part({
-          source: "projects",
+          source: "notion",
           items: [
             // Today's own task is in "Needs you today".
-            item({ id: "t1", source: "projects", title: "Book movers", due: today }),
-            item({ id: "t2", source: "projects", title: "Plan the party", due: plusDays(today, 2) }),
-            item({
-              id: "t3",
-              source: "projects",
-              kind: "waiting",
-              title: "Update the cost plan",
-              due: plusDays(today, -1),
-              waitingFor: "Sam",
-            }),
-            item({
-              id: "t4",
-              source: "projects",
-              kind: "waiting",
-              title: "Send the slides",
-              due: today,
-              waitingFor: "Sam",
-            }),
+            item({ id: "t1", source: "notion", title: "Book movers", due: today }),
+            item({ id: "t2", source: "notion", title: "Plan the party", due: plusDays(today, 2) }),
           ],
         }),
       },
@@ -301,15 +264,6 @@ describe("ComingUpCard", () => {
               due: plusDays(today, 2),
               at: `${plusDays(today, 2)}T10:00:00Z`,
             }),
-            item({
-              id: "e2",
-              source: "calendar",
-              kind: "meeting",
-              count: 2,
-              title: "Budget review",
-              due: plusDays(today, 5),
-              at: `${plusDays(today, 5)}T09:00:00Z`,
-            }),
           ],
         }),
       },
@@ -318,11 +272,9 @@ describe("ComingUpCard", () => {
 
     const format = createFormatter("en");
     // Each source loads on its own: wait for all of them.
-    await waitFor(() => expect(screen.getAllByRole("region")).toHaveLength(4));
+    await waitFor(() => expect(screen.getAllByRole("region")).toHaveLength(2));
     const groups = screen.getAllByRole("region");
     expect(groups.map((group) => within(group).getByRole("heading").textContent)).toEqual([
-      "Overdue",
-      "Today",
       format.dateDay(plusDays(today, 2)),
       format.dateDay(plusDays(today, 5)),
     ]);
@@ -330,16 +282,11 @@ describe("ComingUpCard", () => {
       within(groups[index]!)
         .getAllByRole("listitem")
         .map((row) => row.textContent);
-    expect(rows(0)).toEqual([expect.stringMatching(/Update the cost plan.*Waiting for Sam.*1 day overdue/)]);
-    expect(rows(1)).toEqual([expect.stringMatching(/Send the slides.*Waiting for Sam.*Today/)]);
-    expect(rows(2)).toEqual([
+    expect(rows(0)).toEqual([
       expect.stringMatching(/Team retro.*Not answered/),
       expect.stringContaining("Plan the party"),
     ]);
-    expect(rows(3)).toEqual([
-      expect.stringMatching(/^Budget review.*2 open tasks between you$/),
-      expect.stringContaining("Feedback requested: Remote work"),
-    ]);
+    expect(rows(1)).toEqual([expect.stringContaining("Feedback requested: Remote work")]);
     expect(screen.queryByText("Book movers")).not.toBeInTheDocument();
   });
 

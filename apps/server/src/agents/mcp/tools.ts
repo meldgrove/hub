@@ -69,7 +69,7 @@ export function registerTools(server: McpServer, context: ToolContext) {
     {
       title: "Search",
       description:
-        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, pages of the Handbook, and projects and tasks. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
+        "Searches the organization's Hub by words and by meaning: decisions, updates and learnings of the Logbook, pages of the Handbook and meeting logs. Returns documents with id, title, url, a short text, source, type, ref (e.g. LB-12), status and date. Read one in full with fetch.",
       inputSchema: {
         query: z
           .string()

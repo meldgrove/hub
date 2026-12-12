@@ -46,7 +46,7 @@ into modules with clear walls between them.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
   and Notion), `brief` (the morning brief; needs `connections`,
-  `MODULE_REQUIRES`), `logbook`, `projects` ([Projects](#projects)),
+  `MODULE_REQUIRES`), `logbook`,
   `meetings` ([Meetings](#meetings)) and `handbook` ([Handbook](#handbook)).
 
 Each module lives in one folder on each side and declares what it adds:
@@ -131,17 +131,12 @@ PostgreSQL holds everything. The core tables are in
   `logbook_events` records every change. People are `users` with a role,
   teams are `teams`. Triggers refuse deletes (and changes to
   revisions, addenda and events), except for never-submitted drafts.
-- `projects`, `project_members`, `project_tasks`, `project_comments`,
-  `project_events`: Projects ([Projects](#projects)). `project_events`
-  records every change with its fields before and after and the AI app
-  that made it; `undoes` names the change an undo reverts (unique, so a
-  change is undone once). Tasks are archived (`archived_at`) and comments
-  hidden (`hidden_at`), never deleted.
-- `meetings`, `meeting_attendees`, `meeting_decisions`, `meeting_tasks`,
+- Older installations can have a private local archive of independent
+  work from [the Projects upgrade](retired-work.md). No module reads it.
+- `meetings`, `meeting_attendees`, `meeting_decisions`,
   `meeting_drafts`, `meeting_events`, `meeting_skips`: Meetings
   ([Meetings](#meetings)). A log of the calendar has a unique `calendar_key`;
-  `meeting_tasks.project_task_id` names the task in Projects (no foreign
-  key: the modules' tables stay apart). Deleting a log deletes its rows.
+  deleting a log deletes its rows.
 - `handbook_*`: the Handbook ([Handbook](#handbook)). `handbook_spaces`
   (with `access`: everyone or teams; `source`: pages, or git for a space
   from GitHub; `collection`: its name for bots), `handbook_git_sources` (a space's repository, directory and
@@ -201,8 +196,7 @@ a due date, the important emails and the meetings that need the person to
 the [agenda](#agenda). `prep.ts` prepares a meeting with others
 (`GET /api/v1/overview/meetings/<id>/prep`): it reads the one event with
 its guests and description, names the Hub people among the guests (with
-their teams) and sums up the rest by domain, asks Projects for the open
-tasks between the person and them (`openTasksBetween`), and the
+their teams) and sums up the rest by domain. It asks the
 [index](#search) for strong matches among decisions and Handbook pages
 (`strongMatches` in `knowledge/search.ts`: named by reference, every word
 of the title, or found both by words and by meaning). The overview
@@ -215,12 +209,9 @@ Provider errors never carry response bodies.
 `agenda/` (core) gathers what waits for a person. Each module names its
 `AgendaSource`s in its `ServerModule` (`agenda`): the Logbook the steps
 of My tasks, the Handbook the change sets to review in the person's
-spaces, Projects and Connections (Notion) the tasks with a due date,
-Projects also the tasks the person gave others (kind `waiting`), and
-Connections the important emails and, from tomorrow on, the meetings that
-need the person (`calendar`, kind `meeting`): invitations not answered
-(`action` `answer`) and meetings with open tasks between the person and
-someone invited (`count`). A source returns
+spaces, and Connections the Notion tasks with a due date,
+important emails and unanswered invitations from tomorrow on
+(`calendar`, kind `meeting`, action `answer`). A source returns
 what is due until the last day asked for (overdue too), what waits without
 a date, and how many open tasks it left out (`rest`, they are on My tasks). Code outside
 `modules/` does not import modules, so the module list hands the sources
@@ -236,8 +227,7 @@ the rest by day. Each web module says how its sources look (`agenda` in its
 `WebModule`: name, icon, first line, more below it such as a meeting's
 prep, and what to show when the source cannot be read, such as a Connect
 button). The morning brief reads today
-from every source but Gmail and the calendar at once (`readAgenda`), and
-leaves out what others owe the person.
+from every source but Gmail and the calendar at once (`readAgenda`).
 
 ## Morning brief
 
@@ -290,12 +280,11 @@ core searches it.
   teams of its service token. Admins hold no more than others. Every
   search and every read of a document (`findKnowledge`, `getDocument`)
   takes the reader's keys and keeps only documents that share one; the
-  Logbook, Projects and Meetings offer their documents to everyone (tasks
-  of the inbox only to their assignee and creator); the Handbook
+  Logbook and Meetings offer their documents to everyone. The Handbook
   offers each page to the readers of its space, and
   drafts to the space's owners and editors. A change that may take readers
   away (a space's access, a removed member, a page under a draft, moved or
-  in the trash, an archived or reassigned inbox task, a deleted meeting log)
+  in the trash, a deleted meeting log)
   calls `noteChanged(..., { narrowsAccess: true })`: the document then has
   no readers until the index job stores its new ones, so nobody who lost
   access finds it meanwhile.
@@ -392,23 +381,6 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until an admin
   revokes them.
 
-## Projects
-
-`modules/projects/` ([Projects](projects.md)): `rules.ts` holds the pure
-rules (who sees and changes a project or task, the limit for AI apps, what
-undo does: `undoPlan`). A task without a project (`project_id` null) is in
-the inbox: `canSeeTask` limits it to its assignee and creator, and every
-query, command, search document (`readers`) and tool follows it; `commands.ts` checks them again under a row lock in the
-transaction of each change, and records an event in `project_events`, which
-also queues the project or task for search (`noteChanged`). A change
-carries a `Changer`: the person and, for AI apps, the app's name (`app`).
-`queries.ts` builds lists, pages and the history (names for people,
-`canUndo` for the viewer). `tools.ts` holds the MCP tools; they call the
-same commands, so AI apps get the same rights and rules, and refusals
-(`AppError`) become tool errors. `knowledge.ts` offers projects and tasks
-(with their comments) to the shared index (keys `project-<id>`,
-`task-<id>`); archived tasks leave it.
-
 ## Meetings
 
 `modules/meetings/` ([Meetings](meetings.md)) reads each person's calendar
@@ -425,10 +397,8 @@ lock, records it in `meeting_events` (notes before and after) and queues
 the log for search; a stale save of the notes (`updatedAt`) or of the
 transcript (`transcript_updated_at`) answers 409. The transcript stays out of
 the search document and the AI prompt.
-A task becomes a task of the inbox through the projects module's
-`createInboxTask`, done and its owner come from `taskStates`; without
-Projects a task stays in the log. `suggest.ts` asks the AI model for
-decisions and tasks, with the names of the internal people only.
+`suggest.ts` asks the AI model for decisions only. Of those present, it
+sends only internal people's names.
 `tools.ts` lets AI apps read logs and add drafts. The job
 `meetings-retention` deletes logs older than the admin's months every
 hour.
@@ -523,7 +493,7 @@ session of the person with that `sub` (`users.directory_id`).
 
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
 (`overview` with My tasks, `profile`, `admin`, `connections`, `brief`,
-`logbook`, `projects`, `meetings`, `handbook`); see [Modules](#modules).
+`logbook`, `meetings`, `handbook`); see [Modules](#modules).
 The Handbook's pages (`/handbook/<space>/<path>`, `/admin/handbook`) load
 lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
 of the main bundle; its editors take the whole window (the module's

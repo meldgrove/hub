@@ -184,6 +184,10 @@ the database; the `qdrant` volume can then be deleted.
 
 ## Upgrades
 
+When upgrading from a version with Projects, first follow the
+[Projects upgrade instructions](retired-work.md). The migration deletes
+meeting actions and generated copies and retains independent work locally.
+
 1. Read the release notes. Releases with **Upgrade steps needed** start a
    new series and list what to do.
 2. Take the steps, copy the release's `compose.yaml` when it changed, change

@@ -134,6 +134,9 @@ export function createApp() {
   app.route("/", oauthRoutes());
   app.route("/mcp", mcpRoutes(MODULES));
 
+  // Old bookmarks carry no data forward. API clients get the normal 404 above.
+  app.get("/projects", (c) => c.redirect("/tasks"));
+  app.get("/projects/*", (c) => c.redirect("/tasks"));
   app.route("/", webApp());
   return app;
 }

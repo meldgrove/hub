@@ -13,8 +13,7 @@ import { findLogs, logDetail } from "./queries";
 /*
  * Meetings' tools for AI apps (MCP). Apps read the logs every member reads
  * and draft notes for the person's meetings; the draft waits in the log
- * until one of the meeting's people uses it. Apps never add decisions or
- * tasks: a person confirms those in the Hub.
+ * until one of the meeting's people uses it. People add decisions in the Hub.
  */
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -77,7 +76,7 @@ function register(server: McpServer, context: ToolContext) {
     {
       title: "Open a meeting log",
       description:
-        "Opens one meeting log: title, start and end, its people (internal: from the organization), the notes, decisions and tasks (owner, done), whether it has a transcript, and the previous log of the same series with its open tasks. Ask for the transcript (plain text, can be long) with transcript: true.",
+        "Opens one meeting log: title, start and end, its people (internal: from the organization), the notes, decisions, whether it has a transcript and the previous log of the same series. Ask for the transcript (plain text, can be long) with transcript: true.",
       inputSchema: {
         log: idArg,
         transcript: z.boolean().optional().describe("Also return the meeting's transcript"),
@@ -104,20 +103,10 @@ function register(server: McpServer, context: ToolContext) {
           has_transcript: log.transcript !== "",
           ...(withTranscript ? { transcript: log.transcript } : {}),
           decisions: log.decisions.map((decision) => decision.text),
-          tasks: log.tasks.map((task) => ({
-            title: task.title,
-            owner: task.assignee?.name ?? null,
-            due_date: task.dueDate,
-            done: task.done,
-          })),
           previous: log.previous
             ? {
                 id: log.previous.id,
                 start: log.previous.startsAt,
-                open_tasks: log.previous.tasks.map((task) => ({
-                  title: task.title,
-                  owner: task.assignee?.name ?? null,
-                })),
               }
             : null,
           can_draft: log.canEdit,
@@ -191,6 +180,6 @@ function register(server: McpServer, context: ToolContext) {
 
 export const meetingsTools: ModuleTools = {
   instructions:
-    "Meetings: list_meeting_logs and get_meeting_log read the organization's meeting logs (notes, decisions, tasks). list_meetings_to_log shows the signed-in person's recent meetings that wait for their log; draft_meeting_notes adds your draft of the notes, which one of the meeting's people then uses or dismisses in the Hub. You cannot add decisions or tasks to a log: tell the person what you found, and they add them in the Hub. Link every log you drafted for.",
+    "Meetings: list_meeting_logs and get_meeting_log read the organization's meeting logs (notes and decisions). list_meetings_to_log shows the signed-in person's recent meetings that wait for their log; draft_meeting_notes adds your draft of the notes, which one of the meeting's people then uses or dismisses in the Hub. You cannot add decisions to a log: tell the person what you found, and they add them in the Hub. Link every log you drafted for.",
   register,
 };

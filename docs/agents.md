@@ -5,11 +5,9 @@ and read the Hub for them ([Bots](#bots) covers the knowledge API for bots
 such as Crew). The Hub is an MCP server (Model Context
 Protocol) with its own sign-in: each person connects their app once and can
 disconnect it at any time. Apps act as their person: they read what their
-person may read, never more. They change only projects' tasks and comments,
-as their person and with the same rights ([Projects](projects.md#ai-apps)),
-suggest changes to Handbook pages that people review
+person may read, never more. They suggest changes to Handbook pages that people review
 ([Handbook](handbook.md#ai-apps)), and draft the notes of meeting logs
-([Meetings](meetings.md#ai-apps)); people see and undo each change.
+([Meetings](meetings.md#ai-apps)).
 
 The address to add in an app is `<APP_URL>/mcp` (Streamable HTTP), shown on
 **My settings → AI apps**.
@@ -51,9 +49,7 @@ may read: what every member may read and what their teams read
 drafts of spaces their person does not edit, and the documents of modules
 that are off. A result's `url` opens it in the Hub.
 
-Modules add their own tools while they are on: Projects adds
-`list_projects`, `get_project`, `list_tasks`, `get_task`, `create_task`,
-`update_task` and `add_comment` ([Projects](projects.md#ai-apps)); the
+Modules add their own tools while they are on. The
 Handbook adds tools that read its spaces and pages and suggest changes in
 change sets, which people review ([Handbook](handbook.md#ai-apps)); Meetings
 adds tools that read meeting logs and draft their notes
@@ -143,7 +139,7 @@ Content-Type: application/json
 
 `query`: 1–500 characters; `limit`: 1–20, default 6 (a number, or a
 number as text); `sources` (optional): only documents of these modules
-(`logbook`, `projects`, `meetings`, `handbook`) or of these collections, the names for
+(`logbook`, `meetings`, `handbook`) or of these collections, the names for
 bots of Handbook spaces ([Handbook](handbook.md#search)): `["itkb"]` for the
 IT knowledge base ([IT knowledge base](it-knowledge-base.md)), as a
 Connector service token chose its sources. The answer:
@@ -183,10 +179,10 @@ tokens do not work at `/mcp`.
 
 The Hub records what AI apps and bots ask: every tool call over MCP
 (`search`, `fetch`, `find_people` and the tools of modules, such as
-`create_task`), and every search of the knowledge API. Admins see it under
+`get_meeting_log`), and every search of the knowledge API. Admins see it under
 **Administration → AI activity**: when, who (the person an app acted for,
 or the bot's name), which app, the search words, the document ID, the name
-looked up or the project or task (`P-3`, `T-12`), the number of results (or "Failed" when the
+looked up, the number of results (or "Failed" when the
 request broke) and the time taken. It never keeps what the results said.
 For `find_crm_contacts` the query is always blank. The log shows the
 person, app, tool, duration and result count or failure.
@@ -199,8 +195,7 @@ do not fit then are dropped with a warning in the server log.
 Entries are kept `ACTIVITY_LOG_DAYS` days (default 90); the hourly cleanup
 removes older ones. With `0`, the Hub records nothing and removes what it
 had. The consent screen tells people that admins can see what the app
-searches for, opens and changes, while the log is on. What an app changed
-is also in the project's history ([Projects](projects.md#history-and-undo)).
+searches for, opens and changes, while the log is on.
 
 The log holds personal data (who asked what). Mention it in the
 organisation's privacy notice, and choose the shortest period that serves

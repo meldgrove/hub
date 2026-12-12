@@ -66,10 +66,10 @@ describe("MyTasksPage", () => {
   const withTasks: WebModule[] = [
     { id: "logbook", name: labels, description: labels, tasks: [{ id: "lb", Component: card("Proposals") }] },
     {
-      id: "projects",
+      id: "handbook",
       name: labels,
       description: labels,
-      tasks: [{ id: "pr", Component: card("Project tasks") }],
+      tasks: [{ id: "pr", Component: card("Handbook reviews") }],
     },
   ];
 
@@ -85,8 +85,8 @@ describe("MyTasksPage", () => {
   }
 
   it("shows the sections of the active modules only", async () => {
-    renderTasks(["projects"]);
-    expect(await screen.findByText("Project tasks")).toBeInTheDocument();
+    renderTasks(["handbook"]);
+    expect(await screen.findByText("Handbook reviews")).toBeInTheDocument();
     expect(screen.queryByText("Proposals")).not.toBeInTheDocument();
   });
 

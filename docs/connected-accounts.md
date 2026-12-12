@@ -75,7 +75,7 @@ be revoked in CRM's security settings.
 | Today's meetings | The person's main Google calendar, today in their time zone; without events they declined, working locations, out of office, focus time and birthdays.                                                                                                                                                                                                                                               |
 | Meetings to log  | The same calendar, the last two working days: meetings that ended, with at least one other person; without all-day, private and confidential events and those they declined ([Meetings](meetings.md)).                                                                                                                                                                                               |
 | Important emails | Gmail: unread, from the last day, not in Promotions, Social, Updates or Forums; without mailing lists, newsletters and automatic messages. For people who use the [morning brief](morning-brief.md#important-emails), the AI model picks the important ones and says why; for everyone else, Gmail's own "important" marker decides. Sender, subject and Gmail's short preview only, never the text. |
-| Coming meetings  | The same calendar, the next 7 days from tomorrow: the events the person has not answered yet, and those with open Projects tasks between them and someone invited (Coming up).                                                                                                                                                                                                                       |
+| Coming meetings  | Unanswered invitations on the same calendar for the next 7 days from tomorrow (Coming up).                                                                                                                                                                                                                                                                                                           |
 | Meeting prep     | The same calendar, one event when its prep is shown: its title, description and the addresses of the people invited (below).                                                                                                                                                                                                                                                                         |
 | Notion tasks     | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group. The overview shows those due in the next 7 days and overdue; My tasks shows all of them.                                                                                                                                                           |
 
@@ -87,8 +87,6 @@ Coming up it opens on a click.
 
 - **Who is coming**: Hub people with their teams; everyone else only by the
   domain of their address ("2 people from example.org").
-- **Open between you**: open [Projects](projects.md) tasks that one of you
-  gave the other.
 - **Decisions** and **Handbook pages**: at most 3 of each that clearly belong
   to the meeting: the description names them (`LB-12`), they contain every
   word of the title, or the search finds them both by words and by meaning

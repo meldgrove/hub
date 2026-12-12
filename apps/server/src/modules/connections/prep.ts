@@ -1,12 +1,9 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { MeetingPrep } from "@hub/shared/api/overview";
-import { formatTaskRef } from "@hub/shared/api/projects";
-import { moduleActive } from "../../core/modules";
 import { getDb, type DbOrTx } from "../../db/client";
 import { teams, users, userTeams } from "../../db/schema";
 import { personViewer } from "../../knowledge/readers";
 import { strongMatches } from "../../knowledge/search";
-import { openTasksBetween } from "../projects";
 import type { CalendarEvent } from "./google";
 
 /*
@@ -114,65 +111,22 @@ export async function prepFor(
   const { people, guests } = await whoIsComing(db, personId, othersOf(meeting));
   const viewer = await personViewer(db, personId);
   const text = { title: meeting.title ?? "", body: plain(description) };
-  const [tasks, { decisions, pages }] = await Promise.all([
-    (await moduleActive(db, "projects"))
-      ? openTasksBetween(
-          db,
-          personId,
-          people.map((person) => person.id),
-        )
-      : [],
-    strongMatches(
-      db,
-      viewer,
-      text,
-      {
-        decisions: { sources: ["logbook"], types: ["decision"] },
-        pages: { sources: ["handbook"], types: null },
-      },
-      MOST,
-      signal,
-    ),
-  ]);
+  const { decisions, pages } = await strongMatches(
+    db,
+    viewer,
+    text,
+    {
+      decisions: { sources: ["logbook"], types: ["decision"] },
+      pages: { sources: ["handbook"], types: null },
+    },
+    MOST,
+    signal,
+  );
   return {
     people,
     guests,
-    tasks: tasks.map((task) => {
-      const ref = formatTaskRef(task.number);
-      return {
-        ref,
-        title: task.title,
-        url: `/projects/tasks/${ref}`,
-        assignee: task.assignee?.name ?? null,
-        yours: task.assignee?.id === personId,
-        due: task.dueDate,
-      };
-    }),
+    tasks: [],
     decisions: decisions.map((hit) => ({ ref: hit.ref, title: hit.title, url: hit.path })),
     pages: pages.map((hit) => ({ ref: hit.ref, title: hit.title, url: hit.path })),
   };
-}
-
-/**
- * How many open Projects tasks are between the person and the Hub people
- * invited to each meeting, by meeting (Coming up).
- */
-export async function openTasksPerMeeting(
-  personId: string,
-  meetings: readonly CalendarEvent[],
-): Promise<Map<string, number>> {
-  const db = getDb();
-  if (meetings.length === 0 || !(await moduleActive(db, "projects"))) return new Map();
-  const found = await hubPeople(db, [...new Set(meetings.flatMap(othersOf))]);
-  const others = [...new Set([...found.values()].map((person) => person.id))].filter((id) => id !== personId);
-  const tasks = await openTasksBetween(db, personId, others);
-  const counts = new Map<string, number>();
-  for (const meeting of meetings) {
-    const ids = new Set(othersOf(meeting).flatMap((email) => found.get(email)?.id ?? []));
-    const count = tasks.filter(
-      (task) => ids.has(task.createdBy) || (task.assignee !== null && ids.has(task.assignee.id)),
-    ).length;
-    if (count > 0) counts.set(meeting.id, count);
-  }
-  return counts;
 }
