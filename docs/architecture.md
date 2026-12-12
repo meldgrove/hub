@@ -45,8 +45,7 @@ into modules with clear walls between them.
   settings) and `admin`.
 - **Modules an admin can turn off** (`MODULES` in
   `packages/shared/src/api/modules.ts`): `connections` (each person's Google
-  and Notion), `brief` (the morning brief; needs `connections`,
-  `MODULE_REQUIRES`), `logbook`,
+  and Notion), `brief` (the morning brief), `logbook`,
   `meetings` ([Meetings](#meetings)) and `handbook` ([Handbook](#handbook)).
 
 Each module lives in one folder on each side and declares what it adds:
@@ -118,7 +117,9 @@ PostgreSQL holds everything. The core tables are in
   in progress (the OAuth `state`, the PKCE verifier), for ten minutes.
 - `briefs`: each person's morning brief per day (what the model wrote,
   the model, tokens; writing, ready or failed), kept 30 days.
-  `brief_preferences`: when each person wants it (no row: the default).
+  `brief_preferences` stores the schedule, selected sources and Gmail preview choice.
+  A null source list keeps the original defaults and requires an active Google
+  or Notion account for automatic briefs. An empty list pauses briefs.
 - `settings`: the last directory sync, the AI model (its key encrypted), the
   modules that are off, the Logbook's periods and time zone.
 - `audit_log`: directory syncs and changes by admins.
@@ -224,8 +225,8 @@ only holds up its own items, and puts them in one order (`orderAgenda` in
 the rest by day. Each web module says how its sources look (`agenda` in its
 `WebModule`: name, icon, first line, more below it such as a meeting's
 prep, and what to show when the source cannot be read, such as a Connect
-button). The morning brief reads today
-from every source but Gmail and the calendar at once (`readAgenda`).
+button). The morning brief reads selected agenda parts for today
+with `readAgendaPart`. It reads Gmail and the calendar separately.
 
 ## Morning brief
 
@@ -233,19 +234,20 @@ from every source but Gmail and the calendar at once (`readAgenda`).
 OpenAI-compatible APIs) and `anthropic.ts` ask for a JSON object (structured
 output where the API has it); `generateJson` validates the reply and asks
 once more with the problem when it does not fit. `modules/brief/` writes the
-brief: `write.ts` reads the person's meetings and emails through the
-Connections module, what needs them today through the [agenda](#agenda),
-and new decisions through the Logbook while it is active,
-`prompt.ts` turns them into data with short IDs ("m1", "e1") and the prompt,
+brief. For each selected, active source, `write.ts` reads meetings and emails
+through Connections, what needs the person today through the [agenda](#agenda)
+and new decisions through the Logbook. It records unread sources separately.
+For both scheduled and manual briefs,
+`prompt.ts` turns the items into data with short IDs ("m1", "e1") and the prompt,
 and maps the IDs in the reply back to the items' links, so links never come
 from the model. `store.ts` claims a person's brief for a day with one
 insert on the unique (person, date) index, so the worker and the **Write it
 now** button never write it twice; a brief stuck in writing for ten minutes
 counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due.
-`emails.ts` picks the important emails of people who use the brief: one
-request for the emails without a verdict, short IDs as in the brief, reasons
-as plain text, verdicts kept in memory per person, language and message (no
-table), one running request per person. See
+`emails.ts` picks important emails for people who include Gmail, with one
+request at a time per person. It keeps verdicts in memory per person,
+language, preview choice and message. Both prompts use the same mail fields.
+`model.ts` rechecks permissions before sending a request or correction. See
 [Morning brief](morning-brief.md).
 
 ## Search

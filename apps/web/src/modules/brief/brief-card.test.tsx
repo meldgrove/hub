@@ -51,7 +51,7 @@ describe("BriefCard", () => {
     expect(decision).toHaveAttribute("href", "/logbook/LB-7");
     expect(decision).not.toHaveAttribute("target");
     expect(screen.getByText("Think about next year.")).toBeInTheDocument();
-    expect(screen.getByText(/Your Notion account could not be read/)).toBeInTheDocument();
+    expect(screen.getByText(/Could not read all the data from Notion/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Brief settings" })).toHaveAttribute("href", "/settings#brief");
     // Written minutes ago: not again yet.
     expect(screen.queryByRole("button", { name: "Write again" })).toBeNull();
@@ -81,7 +81,28 @@ describe("BriefCard", () => {
   it("says when nothing needs the person", async () => {
     stubFetch({ body: { ...ready, brief: { ...ready.brief!, summary: "", points: [], unread: [] } } });
     renderWithProviders(<BriefCard />);
-    expect(await screen.findByText("Nothing needs you this morning")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing to summarise")).toBeInTheDocument();
+  });
+
+  it("does not claim a quiet day or an AI summary when sources failed", async () => {
+    stubFetch({
+      body: {
+        ...ready,
+        brief: { ...ready.brief!, summary: "", points: [], unread: ["calendar", "handbook"] },
+      },
+    });
+    renderWithProviders(<BriefCard />);
+    expect(
+      await screen.findByText(/Could not read all the data from Google Calendar, Handbook/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing to summarise|Written .* by AI|Gmail/)).toBeNull();
+  });
+
+  it("asks for sources instead of offering to write with none", async () => {
+    stubFetch({ body: { state: "no_sources", brief: null, scheduledAt: null } });
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByText(/Choose at least one source/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write it now" })).toBeNull();
   });
 
   it("says when the brief comes and writes it on request", async () => {

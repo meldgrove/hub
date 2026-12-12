@@ -28,6 +28,33 @@ export type Person = { id: string; timeZone: string | null; locale: Locale };
 
 const NAMES: Record<Provider, string> = { google: "Google", notion: "Notion" };
 
+/** Local access checks only. Settings never fetch calendar events, emails or tasks. */
+function access(
+  provider: Provider,
+  connection: StoredConnection | undefined,
+  permission: GooglePermission | null,
+): { state: Exclude<SourceState, "ok"> } | { state: "ok"; connection: StoredConnection } {
+  if (!providerAvailable(provider)) return { state: "unavailable" };
+  if (!connection) return { state: "not_connected" };
+  if (connection.status !== "active") return { state: "reconnect" };
+  if (permission && missingGooglePermissions(connection.scopes.split(" ")).includes(permission))
+    return { state: "missing_permission" };
+  return { state: "ok", connection };
+}
+
+export async function accountSourceStates(userId: string) {
+  const db = getDb();
+  const [google, notion] = await Promise.all([
+    getConnection(db, userId, "google"),
+    getConnection(db, userId, "notion"),
+  ]);
+  return {
+    calendar: access("google", google, "calendar").state,
+    gmail: access("google", google, "email").state,
+    notion: access("notion", notion, null).state,
+  };
+}
+
 /**
  * Reads one source of the person's day: the connection's state when it
  * cannot be read, or the result. A provider that does not answer is a 502.
@@ -38,13 +65,9 @@ async function read<T>(
   permission: GooglePermission | null,
   call: (connection: StoredConnection, token: string) => Promise<T>,
 ): Promise<{ state: Exclude<SourceState, "ok"> } | { state: "ok"; value: T }> {
-  if (!providerAvailable(provider)) return { state: "unavailable" };
-  const connection = await getConnection(getDb(), person.id, provider);
-  if (!connection) return { state: "not_connected" };
-  if (connection.status !== "active") return { state: "reconnect" };
-  if (permission && missingGooglePermissions(connection.scopes.split(" ")).includes(permission)) {
-    return { state: "missing_permission" };
-  }
+  const result = access(provider, await getConnection(getDb(), person.id, provider), permission);
+  if (result.state !== "ok") return result;
+  const { connection } = result;
   try {
     return { state: "ok", value: await withAccessToken(connection, (token) => call(connection, token)) };
   } catch (error) {
@@ -117,8 +140,8 @@ const EMAILS_SHOWN = 10;
 const EMAIL_CANDIDATES = 30;
 
 /**
- * The person's important emails of the last day. For people who use the
- * morning brief, the AI model picks them from their unread emails (the brief's
+ * The person's important emails of the last day. For people who include
+ * Gmail in the morning brief, the AI model picks them from their unread emails (the brief's
  * module decides who may); for everyone else Gmail's marker does, and also
  * when the model fails or, unless `waitForAi`, takes too long.
  */

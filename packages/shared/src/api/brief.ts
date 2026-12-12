@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sourceStateSchema } from "./overview";
 import { nullableText } from "./common";
 
 /**
@@ -62,9 +63,21 @@ export type AiSettingsUpdate = z.infer<typeof aiSettingsUpdateSchema>;
 /** ISO weekday: 1 is Monday, 7 is Sunday. */
 export const weekdaySchema = z.number().int().min(1).max(7);
 
+/** Only these agenda sources can contribute to the brief. */
+export const BRIEF_SOURCES = ["calendar", "gmail", "notion", "logbook", "handbook"] as const;
+const briefSourceSchema = z.enum(BRIEF_SOURCES);
+export type BriefSource = z.infer<typeof briefSourceSchema>;
+const selectedSources = z
+  .array(briefSourceSchema)
+  .max(BRIEF_SOURCES.length)
+  .transform((sources) => BRIEF_SOURCES.filter((source) => sources.includes(source)));
+
 /** When the person's brief is written: on these days, from this time on, in their time zone. */
 export const briefPreferencesSchema = z.object({
   enabled: z.boolean(),
+  /** Null preserves the original automatic schedule, which requires a connected account. */
+  sources: selectedSources.nullable(),
+  emailPreviews: z.boolean(),
   /** HH:MM, in quarter hours. */
   time: z.string().regex(/^([01]\d|2[0-3]):(00|15|30|45)$/, "Pick a time in quarter hours"),
   days: z
@@ -74,8 +87,17 @@ export const briefPreferencesSchema = z.object({
 });
 export type BriefPreferences = z.infer<typeof briefPreferencesSchema>;
 
+/** A schedule-only update from an older client leaves both choices untouched. */
+export const briefPreferencesUpdateSchema = briefPreferencesSchema.extend({
+  sources: selectedSources.optional(),
+  emailPreviews: z.boolean().optional(),
+});
+export type BriefPreferencesUpdate = z.infer<typeof briefPreferencesUpdateSchema>;
+
 export const DEFAULT_BRIEF_PREFERENCES: BriefPreferences = {
   enabled: true,
+  sources: null,
+  emailPreviews: true,
   time: "07:30",
   days: [1, 2, 3, 4, 5],
 };
@@ -90,9 +112,8 @@ export const briefPointSchema = z.object({
 });
 export type BriefPoint = z.infer<typeof briefPointSchema>;
 
-/** Sources that could not be read for the brief. */
-export const BRIEF_SOURCES = ["google", "notion"] as const;
-export type BriefSource = (typeof BRIEF_SOURCES)[number];
+/** Older briefs recorded Calendar and Gmail failures together. */
+export const unreadSourceSchema = z.union([briefSourceSchema, z.literal("google")]);
 
 export const briefSchema = z.object({
   /** The day it is for (YYYY-MM-DD), in the person's time zone. */
@@ -100,7 +121,7 @@ export const briefSchema = z.object({
   createdAt: z.string(),
   summary: z.string(),
   points: z.array(briefPointSchema),
-  unread: z.array(z.enum(BRIEF_SOURCES)),
+  unread: z.array(unreadSourceSchema),
 });
 export type Brief = z.infer<typeof briefSchema>;
 
@@ -108,6 +129,9 @@ export type Brief = z.infer<typeof briefSchema>;
 export const briefSettingsSchema = z.object({
   available: z.boolean(),
   preferences: briefPreferencesSchema,
+  sourceStates: z.record(briefSourceSchema, sourceStateSchema),
+  /** Without an account, confirm the sources to start automatic briefs. */
+  needsSetup: z.boolean(),
 });
 export type BriefSettings = z.infer<typeof briefSettingsSchema>;
 
@@ -115,6 +139,7 @@ export type BriefSettings = z.infer<typeof briefSettingsSchema>;
  * Today's brief:
  * - unavailable: the installation has no AI model
  * - off: the person turned it off
+ * - no_sources: all sources turned off
  * - scheduled: it will be written at `scheduledAt` (in the past: in the next minutes);
  *   null: not today. A button writes it now.
  * - writing: being written
@@ -122,7 +147,7 @@ export type BriefSettings = z.infer<typeof briefSettingsSchema>;
  * - failed: writing it failed; the person can try again
  */
 export const briefStateSchema = z.object({
-  state: z.enum(["unavailable", "off", "scheduled", "writing", "ready", "failed"]),
+  state: z.enum(["unavailable", "off", "no_sources", "scheduled", "writing", "ready", "failed"]),
   brief: briefSchema.nullable(),
   scheduledAt: z.string().nullable(),
 });

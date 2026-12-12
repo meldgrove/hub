@@ -9,10 +9,7 @@ export const moduleIdSchema = z.enum(MODULES);
 export type ModuleId = z.infer<typeof moduleIdSchema>;
 
 /** What a module needs: it is off while one of these is off. */
-export const MODULE_REQUIRES: Partial<Record<ModuleId, readonly ModuleId[]>> = {
-  // The brief is written for people with a connected account, from their day.
-  brief: ["connections"],
-};
+export const MODULE_REQUIRES: Partial<Record<ModuleId, readonly ModuleId[]>> = {};
 
 export const moduleStateSchema = z.object({
   id: moduleIdSchema,

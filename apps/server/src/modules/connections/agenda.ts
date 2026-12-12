@@ -14,6 +14,8 @@ export const notionAgenda: AgendaSource = {
   async read(person, window) {
     const tasks = await tasksOf(person);
     if (tasks.state !== "ok") return { state: tasks.state, items: [], rest: 0 };
+    // With no readable task database we cannot tell whether anything is due.
+    if (!tasks.sources) return { state: "unavailable", items: [], rest: 0 };
     const items = tasks.items.flatMap((task) => {
       const due = task.due ? dayOf(task.due, window.timeZone) : null;
       if (due === null || due > window.until) return [];

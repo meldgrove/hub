@@ -9,7 +9,15 @@ afterEach(() => vi.unstubAllGlobals());
 
 const settings: BriefSettings = {
   available: true,
-  preferences: { enabled: true, time: "07:30", days: [1, 2, 3, 4, 5] },
+  needsSetup: false,
+  sourceStates: {
+    calendar: "ok",
+    gmail: "missing_permission",
+    notion: "not_connected",
+    logbook: "ok",
+    handbook: "unavailable",
+  },
+  preferences: { enabled: true, sources: null, emailPreviews: true, time: "07:30", days: [1, 2, 3, 4, 5] },
 };
 
 describe("BriefSettingsCard", () => {
@@ -17,6 +25,34 @@ describe("BriefSettingsCard", () => {
     stubFetch({ body: { ...settings, available: false } });
     renderWithProviders(<BriefSettingsCard />);
     expect(await screen.findByText(/No AI model is set up for this Hub/)).toBeInTheDocument();
+  });
+
+  it("saves previews separately by keyboard and flags unavailable sources only while selected", async () => {
+    const preferences = { ...settings.preferences, emailPreviews: false };
+    const sources = ["calendar", "notion", "logbook", "handbook"];
+    const fetch = stubFetch(
+      { body: settings },
+      { body: { ...settings, preferences } },
+      { body: { ...settings, preferences: { ...preferences, sources } } },
+    );
+    renderWithProviders(<BriefSettingsCard />);
+    const gmail = await screen.findByRole("switch", { name: "Gmail" });
+    expect(gmail).toHaveAccessibleDescription(/Permission missing/);
+    expect(screen.getByRole("switch", { name: "Notion" })).toHaveAccessibleDescription(
+      /Account not connected/,
+    );
+    const previews = screen.getByRole("switch", { name: "Let AI read Gmail previews" });
+    previews.focus();
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(previews).not.toBeChecked());
+    expect(previews).toHaveFocus();
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toMatchObject({ emailPreviews: false });
+    await userEvent.click(gmail);
+    await waitFor(() => expect(gmail).not.toBeChecked());
+    expect(JSON.parse(String(fetch.mock.calls[2]![1]?.body)).sources).toEqual(sources);
+    expect(screen.queryByText("Permission missing")).toBeNull();
+    expect(screen.getByText(/AI receives no email data/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Google Calendar" })).toBeChecked();
   });
 
   it("saves the time and the days", async () => {

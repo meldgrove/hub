@@ -6,6 +6,7 @@ import { AiError, setAiClientFactoryForTests, type AiClient, type JsonRequest } 
 import { dueBriefs, runBriefs } from "./schedule";
 import { claimBrief, failBrief, finishBrief } from "./store";
 import { newDecisions, settleBriefs } from "./write";
+import type * as sources from "../connections/sources";
 import { saveConnection } from "../connections/store";
 import { enableModule } from "../../core/modules";
 import { getSetting } from "../../core/settings";
@@ -13,6 +14,8 @@ import { dateIn } from "../../core/time";
 import { getDb } from "../../db/client";
 import { auditLog, teams, users, userTeams } from "../../db/schema";
 import { briefs } from "./schema";
+import { createSpace } from "../../test/handbook";
+import { changeSets } from "../handbook/schema";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 import { logDecision } from "../logbook/entries";
 
@@ -24,7 +27,8 @@ const day = vi.hoisted(() => ({
   emails: null as unknown,
   tasks: null as unknown,
 }));
-vi.mock("../connections/sources", () => ({
+vi.mock("../connections/sources", async (original) => ({
+  ...(await original<typeof sources>()),
   meetingsOf: async () => {
     if (day.meetings instanceof Error) throw day.meetings;
     return day.meetings;
@@ -207,9 +211,15 @@ describe("the morning brief", () => {
       scheduledAt: null,
     });
     expect((await request("POST", "/api/v1/brief", { userId: user.id })).status).toBe(409);
-    expect((await request("GET", "/api/v1/brief/settings", { userId: user.id })).body).toEqual({
+    expect((await request("GET", "/api/v1/brief/settings", { userId: user.id })).body).toMatchObject({
       available: false,
-      preferences: { enabled: true, time: "07:30", days: [1, 2, 3, 4, 5] },
+      preferences: {
+        enabled: true,
+        time: "07:30",
+        days: [1, 2, 3, 4, 5],
+        sources: null,
+        emailPreviews: true,
+      },
     });
   });
 
@@ -220,9 +230,9 @@ describe("the morning brief", () => {
       userId: user.id,
       body: { enabled: true, time: "08:15", days: [5, 1, 1] },
     });
-    expect(saved.body).toEqual({
+    expect(saved.body).toMatchObject({
       available: true,
-      preferences: { enabled: true, time: "08:15", days: [1, 5] },
+      preferences: { enabled: true, time: "08:15", days: [1, 5], sources: null, emailPreviews: true },
     });
     const bad = await request("PUT", "/api/v1/brief/settings", {
       userId: user.id,
@@ -236,6 +246,74 @@ describe("the morning brief", () => {
     expect((await request("GET", "/api/v1/brief", { userId: user.id })).body.state).toBe("off");
     expect((await request("POST", "/api/v1/brief", { userId: user.id })).status).toBe(409);
   });
+
+  it("isolates source choices and keeps them through older schedule-only updates", async () => {
+    const { id: userId } = await connectedMember();
+    const other = await connectedMember();
+    const path = "/api/v1/brief/settings";
+    const schedule = { enabled: true, time: "08:15", days: [1, 3] };
+    const choices = { sources: ["calendar", "logbook"], emailPreviews: false };
+    const saved = await request("PUT", path, { userId, body: { ...schedule, ...choices } });
+    expect(saved.body.preferences).toEqual({ ...schedule, ...choices });
+    await request("PUT", path, { userId, body: { ...schedule, time: "09:00" } });
+    expect((await request("GET", path, { userId })).body.preferences).toEqual({
+      ...schedule,
+      ...choices,
+      time: "09:00",
+    });
+    expect((await request("GET", path, { userId: other.id })).body.preferences).toMatchObject({
+      time: "07:30",
+      sources: null,
+      emailPreviews: true,
+    });
+    for (const invalid of [{ sources: ["crm"] }, { emailPreviews: "false" }]) {
+      expect((await request("PUT", path, { userId, body: { ...schedule, ...invalid } })).status).toBe(422);
+    }
+  });
+
+  it("does not claim a brief with every source off", async () => {
+    await setUpModel();
+    const { id: userId } = await connectedMember();
+    const calls = fakeModel();
+    await request("PUT", "/api/v1/brief/settings", {
+      userId,
+      body: { enabled: true, time: "07:30", days: [4], sources: [] },
+    });
+    expect((await request("GET", "/api/v1/brief", { userId })).body.state).toBe("no_sources");
+    expect((await request("POST", "/api/v1/brief", { userId })).status).toBe(409);
+    expect(await dueBriefs(getDb(), new Date("2026-12-10T09:00:00Z"))).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each(["not_connected", "ok"])(
+    "flags Notion without a readable task database (%s) and keeps working parts of Google",
+    async (state) => {
+      await setUpModel();
+      const { id: userId } = await connectedMember();
+      await enableModule(getDb(), "handbook", false);
+      day.emails = { state: "missing_permission", items: [], pickedBy: "gmail" };
+      day.tasks = { state, items: [], sources: 0 };
+      const calls = fakeModel('{"summary":"Prepare for the review.","points":[]}');
+      await request("PUT", "/api/v1/brief/settings", {
+        userId,
+        body: {
+          enabled: true,
+          time: "07:30",
+          days: [4],
+          sources: ["calendar", "gmail", "notion", "handbook"],
+        },
+      });
+      await request("POST", "/api/v1/brief", { userId });
+      await settleBriefs();
+      expect((await request("GET", "/api/v1/brief", { userId })).body.brief.unread).toEqual([
+        "gmail",
+        "notion",
+        "handbook",
+      ]);
+      expect(calls[0]!.prompt).toContain("Budget review");
+      expect(calls[0]!.prompt).not.toContain("section 3");
+    },
+  );
 
   it("says when today's brief comes", async () => {
     await setUpModel();
@@ -327,7 +405,7 @@ describe("the morning brief", () => {
     await request("POST", "/api/v1/brief", { userId: user.id });
     await settleBriefs();
     const { body } = await request("GET", "/api/v1/brief", { userId: user.id });
-    expect(body.brief).toMatchObject({ summary: "", points: [], unread: ["google"] });
+    expect(body.brief).toMatchObject({ summary: "", points: [], unread: ["calendar"] });
     expect(calls).toHaveLength(0);
   });
 });
@@ -493,12 +571,17 @@ describe("decisions in the brief", () => {
     ]);
   });
 
-  it("leaves out decisions while the Logbook is off", async () => {
+  it.each(["off", "excluded"])("leaves out decisions when the Logbook is %s", async (mode) => {
     await setUpModel();
-    await connectedMember();
+    const { id: userId } = await connectedMember();
     const log = await decisionLogger();
     await log("Travel policy", "large", "2026-12-09T10:00:00Z");
-    await enableModule(getDb(), "logbook", false);
+    if (mode === "off") await enableModule(getDb(), "logbook", false);
+    else
+      await request("PUT", "/api/v1/brief/settings", {
+        userId,
+        body: { enabled: true, time: "07:30", days: [4], sources: ["calendar"] },
+      });
     day.meetings = meetings;
     day.emails = { state: "ok", items: [], pickedBy: "gmail" };
     day.tasks = { state: "ok", items: [], sources: 1 };
@@ -510,6 +593,8 @@ describe("decisions in the brief", () => {
       decisions: unknown[];
     };
     expect(data.decisions).toEqual([]);
+    const [row] = await getDb().select().from(briefs);
+    expect(row!.unread).toEqual(mode === "off" ? ["logbook"] : []);
   });
 
   it("takes the last three days before the first brief, and leaves out replaced decisions", async () => {
@@ -528,6 +613,38 @@ describe("decisions in the brief", () => {
 });
 
 describe("the worker", () => {
+  it("schedules a Handbook-only brief without any accounts, even with Connections off", async () => {
+    await setUpModel();
+    const { id: userId } = await createUser("member");
+    const space = await createSpace({ members: { [userId]: "editor" } });
+    await getDb()
+      .insert(changeSets)
+      .values({ spaceId: space.id, title: "Laptop fixes", status: "in_review", channel: "web" });
+    await enableModule(getDb(), "connections", false);
+    const now = new Date("2026-12-10T09:00:00Z");
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    const path = "/api/v1/brief/settings";
+    expect((await request("GET", path, { userId })).body.needsSetup).toBe(true);
+    const settings = await request("PUT", path, {
+      userId,
+      body: { enabled: true, time: "07:30", days: [4], sources: ["handbook"] },
+    });
+    expect(settings.body).toMatchObject({
+      needsSetup: false,
+      sourceStates: { gmail: "unavailable", handbook: "ok" },
+    });
+    expect((await request("GET", "/api/v1/brief", { userId })).body.scheduledAt).toBe(
+      "2026-12-10T07:30:00.000Z",
+    );
+    const calls = fakeModel('{"summary":"Review the laptop changes.","points":[]}');
+    expect(await runBriefs(now)).toEqual({ written: 1, failed: 0, removed: 0 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.prompt).toContain("Laptop fixes");
+    expect(calls[0]!.prompt).not.toMatch(/Budget review|section 3/);
+    expect((await request("GET", "/api/v1/brief", { userId })).body.brief.unread).toEqual([]);
+    expect(await dueBriefs(getDb(), now)).toEqual([]);
+  });
+
   it("writes the briefs that are due", async () => {
     await setUpModel();
     const berlin = await connectedMember("Europe/Berlin");

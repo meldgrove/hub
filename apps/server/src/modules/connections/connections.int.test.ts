@@ -16,6 +16,7 @@ import { GOOGLE_SCOPES } from "./google";
 import { AiError, saveAiSettings, setAiClientFactoryForTests, type JsonRequest } from "../../ai";
 import { enableModule } from "../../core/modules";
 import { savePreferences } from "../brief/store";
+import { settleBriefs } from "../brief/write";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
@@ -217,6 +218,12 @@ describe("connecting accounts", () => {
     await connectGoogle(user.id, { scopes: ["openid", "email", GOOGLE_SCOPES.calendar] });
     const list = await request("GET", "/api/v1/connections", { userId: user.id });
     expect(list.body.items[0]).toMatchObject({ status: "connected", missing: ["email"] });
+    const settings = await request("GET", "/api/v1/brief/settings", { userId: user.id });
+    expect(settings.body.sourceStates).toMatchObject({
+      calendar: "ok",
+      gmail: "missing_permission",
+      notion: "not_connected",
+    });
     const emails = await request("GET", "/api/v1/overview/emails", { userId: user.id });
     expect(emails.body).toEqual({ state: "missing_permission", items: [], pickedBy: "gmail" });
   });
@@ -707,6 +714,13 @@ describe("important emails picked by the AI model", () => {
       chatJson: async (input) => {
         asked.push(input);
         if (options.fail) throw new AiError("unavailable", "The model is not answering");
+        if (input.schemaName === "morning_brief")
+          return {
+            text: '{"summary":"Sign the contract.","points":[]}',
+            inputTokens: 50,
+            outputTokens: 8,
+            refused: false,
+          };
         const emails = sentEmails(input).map((email) =>
           email.subject === "Contract"
             ? { id: email.id, important: true, reason: "Asks you to sign by Friday https://evil.example.org" }
@@ -750,6 +764,66 @@ describe("important emails picked by the AI model", () => {
 
     await request("GET", "/api/v1/overview/emails", { userId: user.id });
     expect(asked).toHaveLength(1);
+  });
+
+  it("keeps previews out of both AI requests and never reuses a verdict based on them", async () => {
+    const { id: userId } = await createUser("member");
+    await connectGoogle(userId);
+    fakeGmail();
+    const asked = fakeModel();
+    await request("GET", "/api/v1/overview/emails", { userId });
+    expect(asked[0]!.prompt).toContain("Could you sign the contract by Friday?");
+    await request("PUT", "/api/v1/brief/settings", {
+      userId,
+      body: { enabled: true, time: "07:30", days: [1], sources: ["gmail"], emailPreviews: false },
+    });
+    const overview = await request("GET", "/api/v1/overview/emails", { userId });
+    expect(overview.body.items[0].preview).toBe("Could you sign the contract by Friday?");
+    await request("POST", "/api/v1/brief", { userId });
+    await settleBriefs();
+    expect(asked.slice(1).map((call) => call.schemaName)).toEqual(["important_emails", "morning_brief"]);
+    for (const call of asked.slice(1)) {
+      expect(call.prompt).toContain("Contract");
+      expect(call.prompt).not.toMatch(/preview|sign the contract|See you at noon/);
+    }
+  });
+
+  it("checks again before resending a prompt after an opt-out", async () => {
+    const { id: userId } = await createUser("member");
+    await connectGoogle(userId);
+    fakeGmail();
+    const chatJson = vi.fn(async () => {
+      await savePreferences(getDb(), userId, {
+        enabled: true,
+        time: "07:30",
+        days: [1],
+        sources: ["calendar"],
+      });
+      return { text: "invalid", inputTokens: 10, outputTokens: 1, refused: false };
+    });
+    setAiClientFactoryForTests(() => ({ chatJson }));
+    const answer = await request("GET", "/api/v1/overview/emails", { userId });
+    expect(answer.body.pickedBy).toBe("gmail");
+    expect(chatJson).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses Gmail's marker on the overview and skips Gmail entirely in an opted-out brief", async () => {
+    const { id: userId } = await createUser("member");
+    await connectGoogle(userId);
+    const calls = fakeGmail();
+    const asked = fakeModel();
+    await request("PUT", "/api/v1/brief/settings", {
+      userId,
+      body: { enabled: true, time: "07:30", days: [1], sources: ["handbook"], emailPreviews: true },
+    });
+    const overview = await request("GET", "/api/v1/overview/emails", { userId });
+    expect(overview.body).toMatchObject({ pickedBy: "gmail", state: "ok" });
+    expect(calls[0]!.url.searchParams.get("q")).toContain("is:important");
+    const count = calls.length;
+    await request("POST", "/api/v1/brief", { userId });
+    await settleBriefs();
+    expect(calls).toHaveLength(count);
+    expect(asked).toHaveLength(0);
   });
 
   it("keeps Gmail's marker for people who turned the brief off and while the brief is off", async () => {

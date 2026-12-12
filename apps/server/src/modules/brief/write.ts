@@ -1,13 +1,14 @@
-import { orderAgenda, type AgendaItem } from "@hub/shared/api/agenda";
-import type { BriefSource } from "@hub/shared/api/brief";
-import { aiClient, aiConnection, AiError, generateJson, type AiConnection } from "../../ai";
+import { AGENDA_SOURCE_MODULES, orderAgenda } from "@hub/shared/api/agenda";
+import { BRIEF_SOURCES, type BriefSource } from "@hub/shared/api/brief";
+import { aiConnection, AiError, generateJson, type AiConnection } from "../../ai";
 import { formatEntryRef } from "@hub/shared/api/logbook";
-import { agendaWindow, readAgenda } from "../../agenda/read";
+import { agendaWindow, readAgendaPart } from "../../agenda/read";
 import { emailsOf, meetingsOf } from "../connections";
-import { moduleActive } from "../../core/modules";
+import { activeModules } from "../../core/modules";
 import { dateIn, zoneOrUtc } from "../../core/time";
 import { getDb } from "../../db/client";
 import { logger } from "../../logger";
+import { briefClient } from "./model";
 import { listDecisionsSince } from "../logbook";
 import {
   briefData,
@@ -22,6 +23,7 @@ import {
   failBrief,
   finishBrief,
   lastBriefBefore,
+  preferencesOf,
   type BriefClaim,
   type BriefPerson,
 } from "./store";
@@ -47,71 +49,43 @@ export async function newDecisions(person: BriefPerson, now: Date): Promise<Brie
   }));
 }
 
-/** States in which a source counts as unread: the person has it, but it could not be read. */
-const UNREAD_STATES = new Set(["reconnect", "missing_permission"]);
-
-/**
- * What waits for the person today, as "Needs you today" shows it: steps,
- * reviews and tasks due today or overdue. Emails come on their own. Notion
- * failing leaves its tasks out (unread); the Hub's own sources failing
- * fails the brief, which is tried again.
- */
-async function agendaToday(person: BriefPerson, now: Date, unread: Set<BriefSource>): Promise<AgendaItem[]> {
-  const window = agendaWindow(person, now, 0);
-  // Emails and meetings it reads itself; invitations of later days are not today's.
-  const { parts, failed } = await readAgenda(person, window, ["gmail", "calendar"]);
-  for (const { source, error } of failed) {
-    if (source !== "notion") throw error;
-    logger.warn({ err: error, source }, "a brief source could not be read");
-    unread.add("notion");
-  }
-  for (const part of parts)
-    if (part.source === "notion" && UNREAD_STATES.has(part.state)) unread.add("notion");
-  return orderAgenda(
-    parts.flatMap((part) => part.items),
-    window.today,
-  );
-}
-
-/** Reads the person's day for the brief. An account that fails is left out and listed as unread. */
-export async function collectSources(
-  person: BriefPerson,
-  now: Date,
-): Promise<{ sources: BriefSources; unread: BriefSource[] }> {
+/** Never read excluded sources. Only selected sources that failed are reported. */
+async function collectSources(person: BriefPerson, now: Date, selected: readonly BriefSource[]) {
+  const active = await activeModules(getDb());
+  if (!active.has("brief")) throw new AiError("unavailable", "Morning brief is off");
   const unread = new Set<BriefSource>();
-  const attempt = async <T extends { state: string; items: unknown[] }>(
+  const used = new Set<BriefSource>();
+  async function read<T>(
     source: BriefSource,
-    read: () => Promise<T>,
-    empty: T,
-  ): Promise<T> => {
-    try {
-      const result = await read();
-      if (UNREAD_STATES.has(result.state)) unread.add(source);
-      return result;
-    } catch (error) {
-      logger.warn({ err: error, source }, "a brief source could not be read");
-      unread.add(source);
-      return empty;
+    load: () => Promise<{ state: string; items: T[] }>,
+  ): Promise<T[]> {
+    if (!selected.includes(source)) return [];
+    if (active.has(AGENDA_SOURCE_MODULES[source])) {
+      try {
+        const part = await load();
+        if (part.state === "ok") {
+          if (part.items.length) used.add(source);
+          return part.items;
+        }
+      } catch {
+        logger.warn({ source }, "a brief source could not be read");
+      }
     }
-  };
-  // Decisions only while the Logbook is active (the brief itself needs Connections).
-  const logbook = await moduleActive(getDb(), "logbook");
-  const [meetings, emails, agenda, decisions] = await Promise.all([
-    attempt("google", () => meetingsOf(person, now), { state: "ok", items: [] }),
-    // The worker can wait for the model to pick the important emails.
-    attempt("google", () => emailsOf(person, { waitForAi: true }), {
-      state: "ok",
-      items: [],
-      pickedBy: "gmail",
-    }),
-    agendaToday(person, now, unread),
-    // The Hub's own database: a failure fails the brief, which is tried again.
-    logbook ? newDecisions(person, now) : [],
+    unread.add(source);
+    return [];
+  }
+  const window = agendaWindow(person, now, 0);
+  const [meetings, emails, tasks, steps, reviews, decisions] = await Promise.all([
+    read("calendar", () => meetingsOf(person, now)),
+    read("gmail", () => emailsOf(person, { waitForAi: true })),
+    read("notion", () => readAgendaPart("notion", person, window)),
+    read("logbook", () => readAgendaPart("logbook", person, window)),
+    read("handbook", () => readAgendaPart("handbook", person, window)),
+    read("logbook", async () => ({ state: "ok", items: await newDecisions(person, now) })),
   ]);
-  return {
-    sources: { meetings: meetings.items, emails: emails.items, agenda, decisions },
-    unread: [...unread],
-  };
+  const agenda = orderAgenda([...tasks, ...steps, ...reviews], window.today);
+  const sources: BriefSources = { meetings, emails, agenda, decisions };
+  return { sources, unread: BRIEF_SOURCES.filter((source) => unread.has(source)), used: [...used] };
 }
 
 /** Writes a claimed brief. Never throws: a failure is stored with its reason. */
@@ -125,8 +99,11 @@ export async function fillBrief(
   try {
     const timeZone = zoneOrUtc(person.timeZone);
     const context = { locale: person.locale, timeZone, now };
-    const { sources, unread } = await collectSources(person, now);
-    const { data, refs, empty } = briefData(sources, context);
+    const preferences = await preferencesOf(db, person.id);
+    const selected = preferences.sources ?? BRIEF_SOURCES;
+    if (!preferences.enabled || !selected.length) throw new AiError("unavailable", "Brief settings changed");
+    const { sources, unread, used } = await collectSources(person, now, selected);
+    const { data, refs, empty } = briefData(sources, context, preferences.emailPreviews);
     if (empty) {
       // Nothing to write about: no model call.
       await finishBrief(db, claim, {
@@ -140,7 +117,7 @@ export async function fillBrief(
       return "written" as const;
     }
     const reply = await generateJson(
-      aiClient(connection),
+      briefClient(connection, person.id, used, preferences.emailPreviews),
       briefRequest(data, context, connection.model),
       briefReplySchema,
     );

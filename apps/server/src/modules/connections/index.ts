@@ -22,7 +22,15 @@ export const connectionsModule: ServerModule = {
 
 // For other modules.
 export { crmPermission } from "./crm-search";
-export { calendarEventOf, calendarOf, emailsOf, meetingsOf, tasksOf, type Person } from "./sources";
+export {
+  accountSourceStates,
+  calendarEventOf,
+  calendarOf,
+  emailsOf,
+  meetingsOf,
+  tasksOf,
+  type Person,
+} from "./sources";
 export type { CalendarEvent, EmailCandidate } from "./google";
 export { hasActiveConnection, withActiveConnection } from "./store";
 

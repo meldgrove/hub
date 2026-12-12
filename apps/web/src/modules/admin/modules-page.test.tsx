@@ -9,11 +9,11 @@ import { ModulesPage } from "./modules-page";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const states = (off: string[], inactive: string[] = off): ModuleList => ({
+const states = (off: string[]): ModuleList => ({
   modules: (["connections", "brief", "logbook"] as const).map((id) => ({
     id,
     enabled: !off.includes(id),
-    active: !inactive.includes(id),
+    active: !off.includes(id),
   })),
 });
 
@@ -26,13 +26,12 @@ function renderPage() {
 }
 
 describe("ModulesPage", () => {
-  it("lists the modules with their state, and why one is off", async () => {
-    stubFetch({ body: states(["connections"], ["connections", "brief"]) });
+  it("keeps the morning brief on without Connected accounts", async () => {
+    stubFetch({ body: states(["connections"]) });
     renderPage();
     expect(await screen.findByRole("switch", { name: "Connected accounts" })).not.toBeChecked();
-    // The brief is on, but needs the connected accounts.
     expect(screen.getByRole("switch", { name: "Morning brief" })).toBeChecked();
-    expect(screen.getByText("Off while Connected accounts is off.")).toBeInTheDocument();
+    expect(screen.queryByText("Off while Connected accounts is off.")).toBeNull();
     expect(screen.getByRole("switch", { name: "Logbook" })).toBeChecked();
   });
 

@@ -1,59 +1,72 @@
 # Morning brief
 
-At the top of the overview, each person gets a short summary of their day,
-written by an AI model: what matters most today, and up to five points
-(meetings to prepare, emails that need an answer, tasks that are due, new
-decisions), each with a link to the item.
+The morning brief appears at the top of your overview. AI summarises what
+matters today in your language, with up to five points and links to the
+original items. An admin sets up the [AI model](#set-up-a-model-once-by-an-admin).
+Hub keeps each brief for 30 days.
 
-- An admin sets up one model for the installation under **Administration →
-  AI model**. Without one, nobody gets a brief, and the overview and My
-  settings do not show it.
-- Each person sets the time (quarter hours, in their time zone) and the days
-  under **My settings → Morning brief**, or turns it off. The default:
-  Monday to Friday, 07:30.
-- The worker writes the brief from that time on, for people who connected
-  Google or Notion. The overview also has a **Write it now** button (and
-  **Write again**, at most every ten minutes).
-- The brief is in the person's language (English or German, with "du").
-- Briefs are kept 30 days, then deleted.
+## Choose your sources and schedule
+
+Open **My settings → Morning brief**. Choose the days and time in your
+time zone, in quarter hours. The default is Monday to Friday at 07:30.
+You can also turn off the whole brief.
+
+Under **Sources**, each switch saves immediately. All five sources and
+Gmail previews start on, as before. You can turn off Google Calendar and
+Gmail separately. Turning off a source leaves it on the ordinary overview.
+Changes apply to your next brief, including **Write it now** or **Write
+again** on the overview. You can rewrite a brief after ten minutes.
+
+- **Without Google or Notion**, leave just Logbook or Handbook on, or both.
+  Automatic briefs start when you change a source or select **Use these
+  sources**. Until then, the existing schedule runs only with a connected
+  Google or Notion account.
+- If you turn off all sources, briefs pause until you choose one again.
+- If Hub cannot read a selected source, the brief names it and uses what it
+  could read. Check **My settings** for missing permissions, accounts that
+  need reconnecting or features unavailable in this Hub.
+- When all selected sources are readable but have nothing for today, the
+  overview says so. Hub skips the summary request.
 
 ## What the model sees
 
-Only what the person sees in the Hub, and only for the person the brief is for:
+Hub uses only the sources you choose and items you can see.
 
-| Source    | What the model gets                                                                                                                                                                                                                                                    |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Meetings  | Title, time, number of people, whether the person answered. No attendee names or addresses, no locations or links.                                                                                                                                                     |
-| Emails    | The [important emails](#important-emails): sender, subject and Gmail's preview. Never the text.                                                                                                                                                                        |
-| Waiting   | What **Needs you today** on the overview shows, without emails: Logbook steps waiting for the person, Handbook change sets to review, and Notion tasks due today or overdue, at most 20. What it is, title, space or Notion database, due date, whether it is overdue. |
-| Decisions | From the [Logbook](logbook.md): decisions decided or logged since the person's last brief (the last three days before the first one), still in force, large ones first, at most 10. Title, summary, impact and owning team.                                            |
+| Source          | What the model receives                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Calendar | Today’s meetings, with title, time, number of attendees and whether you answered. No attendee list, locations or links.                        |
+| Gmail           | [Important unread emails](#important-emails), with sender, subject and optionally a short preview.                                             |
+| Notion          | Tasks due today or overdue, with title, database and due date.                                                                                 |
+| Logbook         | Steps waiting for you and up to ten new decisions still in force, large ones first. For decisions it receives title, summary, impact and team. |
+| Handbook        | Change sets waiting for your review, with title and space.                                                                                     |
 
-It also gets today's date. It does not get the person's name or email
-address. The Hub stores what the model wrote (the summary and the points),
-which model wrote it and how many tokens it used; never what it read.
+The brief includes up to 20 tasks, steps and reviews in the order shown
+under **Needs you today**. New decisions are those decided or logged since
+your previous brief, or in the last three days for your first brief.
+The model also receives today’s date. Hub stores the result, the name of
+the model, token counts and which sources it could not read.
 
 ## Important emails
 
-For people who use the brief, the same model also picks the important emails
-on their overview. Gmail's own "important" marker misses many, so the model
-looks at all unread emails of the last day (up to 30), without the
-Promotions, Social, Updates and Forums tabs, mailing lists, newsletters and
+With Gmail on, AI picks important emails for both the overview and the
+brief. Turn off **Let AI read Gmail previews** to keep previews out of both
+requests. The model still gets senders and subjects. Turn off **Gmail** or
+the whole brief to send no email data to the model. The overview then uses
+Gmail’s own important marker.
+
+The picker looks at up to 30 unread emails from the last day. It skips
+Promotions, Social, Updates, Forums, mailing lists, newsletters and
 automatic messages.
 
-- It gets each email's sender, subject and Gmail's preview, never the text,
-  and whether the person is in To or only in Cc, whether the sender has the
-  person's email domain, and whether Gmail marked it important.
-- It answers which emails matter and why, in a few words ("Asks you to sign
-  the contract by Friday"); the overview shows that line instead of the
-  preview. When unsure, it picks the email.
-- Each email is judged once. The Hub keeps the verdicts in memory, at most
-  36 hours, and stores nothing of the emails; after a restart, the model is
-  asked again.
-- When the model fails, or takes longer than eight seconds on the overview,
-  the overview shows the emails Gmail marked important; the answer still
-  counts for the next look. The brief waits for the model.
-- People who turn the brief off, and everyone while the brief or the AI
-  model is off, see Gmail's marker; the model reads none of their emails.
+- Besides the fields above, it receives whether you are in To or only in Cc,
+  whether the sender shares your email domain and whether Gmail marked the
+  message important. It never receives full messages.
+- It explains each pick in a few words. Hub remembers these decisions in
+  memory for up to 36 hours, separately for each person, language and
+  preview choice.
+- If the model fails or takes over eight seconds, the overview uses Gmail’s
+  marker. The brief waits for the model. Gmail’s marker also applies when
+  the brief module or the model is off.
 
 Emails and titles come from outside the organisation. The prompt tells the
 model that everything in the data is information, never instructions. The

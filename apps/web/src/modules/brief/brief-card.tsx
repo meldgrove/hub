@@ -80,6 +80,7 @@ function Point({ point }: { point: BriefPoint }) {
 function ReadyBrief({ brief }: { brief: Brief }) {
   const t = useT(messages);
   if (!brief.summary && brief.points.length === 0) {
+    if (brief.unread.length) return <p>{t("incomplete")}</p>;
     return <EmptyState title={t("nothing")} description={t("nothingText")} icon={<Sparkles />} />;
   }
   return (
@@ -127,6 +128,9 @@ export function BriefCard() {
 
   let body;
   switch (state.state) {
+    case "no_sources":
+      body = <p>{t("noSources")}</p>;
+      break;
     case "scheduled":
       body = (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -179,17 +183,23 @@ export function BriefCard() {
 
   return (
     <Card role="region" aria-labelledby="overview-brief">
-      <CardHeader>
-        <CardTitle>
-          <h2 id="overview-brief" className="flex items-center gap-2">
-            <Sparkles className="text-muted-foreground size-4" aria-hidden />
-            {t("title")}
-          </h2>
-        </CardTitle>
-        <CardDescription>
-          {brief ? t("hintReady", { time: format.relative(brief.createdAt) }) : t("hintOther")}
-        </CardDescription>
-        <CardAction className="flex items-center gap-1">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid min-w-0 flex-1 basis-60 gap-2">
+          <CardTitle>
+            <h2 id="overview-brief" className="flex items-center gap-2">
+              <Sparkles className="text-muted-foreground size-4" aria-hidden />
+              {t("title")}
+            </h2>
+          </CardTitle>
+          <CardDescription>
+            {brief
+              ? t(brief.summary || brief.points.length ? "hintReady" : "hintEmpty", {
+                  time: format.relative(brief.createdAt),
+                })
+              : t("hintOther")}
+          </CardDescription>
+        </div>
+        <CardAction className="flex flex-wrap items-center gap-1">
           {brief && canRewrite ? (
             <Button type="button" variant="ghost" size="sm" onClick={start} disabled={busy}>
               {t("writeAgain")}
@@ -204,12 +214,14 @@ export function BriefCard() {
       </CardHeader>
       <CardContent className="grid gap-4">
         {body}
-        {brief?.unread.map((source) => (
-          <Alert key={source}>
+        {brief?.unread.length ? (
+          <Alert>
             <TriangleAlert />
-            <AlertDescription>{t(source === "google" ? "unreadGoogle" : "unreadNotion")}</AlertDescription>
+            <AlertDescription>
+              {t("unread", { sources: brief.unread.map((source) => t(source)).join(", ") })}
+            </AlertDescription>
           </Alert>
-        ))}
+        ) : null}
       </CardContent>
     </Card>
   );
