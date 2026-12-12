@@ -14,6 +14,10 @@ Every environment variable. Blank values count as unset.
 | `OIDC_CLIENT_ID`     | The client registered there.                                                    |
 | `OIDC_CLIENT_SECRET` | Its secret.                                                                     |
 
+The app refuses to start with the example values of `AUTH_SECRET` and
+`ENCRYPTION_KEY` from `.env.example` unless `APP_URL` is on `localhost`
+(and `NODE_ENV` is not `production`).
+
 ## Sign-in, roles and teams
 
 See [Identity and access](identity-and-access.md).
