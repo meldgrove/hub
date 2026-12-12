@@ -1,7 +1,7 @@
 import { hasRole, type Role } from "@hub/shared/roles";
 import type { Locale } from "@/i18n";
 import { defineMessages } from "@/i18n";
-import type { NavGroup, NavItem } from "@/ui/components/app-frame";
+import type { NavGroup, NavItem } from "@meldgrove/ui/app-frame";
 import type { ModuleLink, WebModule } from "./modules";
 
 export const navMessages = defineMessages({

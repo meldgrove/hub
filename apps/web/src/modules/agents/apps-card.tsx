@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import type { ConnectedApp } from "@hub/shared/api/agents";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { CopyButton } from "@/ui/components/copy-button";
-import { Skeleton } from "@/ui/components/skeleton";
-import { ErrorState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { CopyButton } from "@meldgrove/ui/copy-button";
+import { Skeleton } from "@meldgrove/ui/skeleton";
+import { ErrorState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";

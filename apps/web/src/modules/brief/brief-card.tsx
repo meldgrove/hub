@@ -12,12 +12,12 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { Brief, BriefPoint } from "@hub/shared/api/brief";
-import { Alert, AlertDescription } from "@/ui/components/alert";
-import { Button } from "@/ui/components/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { Skeleton } from "@/ui/components/skeleton";
-import { Spinner } from "@/ui/components/spinner";
-import { EmptyState } from "@/ui/components/states";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Skeleton } from "@meldgrove/ui/skeleton";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { EmptyState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";

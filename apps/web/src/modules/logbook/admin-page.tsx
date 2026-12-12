@@ -10,16 +10,16 @@ import {
   type ProcessSettings,
   type TagList,
 } from "@hub/shared/api/logbook";
-import { Alert, AlertDescription } from "@/ui/components/alert";
-import { Badge } from "@/ui/components/badge";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { Field, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Spinner } from "@/ui/components/spinner";
-import { ErrorState, LoadingState } from "@/ui/components/states";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/components/table";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Field, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";

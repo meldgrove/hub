@@ -1,8 +1,8 @@
 import { CircleCheck, CircleDot, CircleSlash, GitMerge } from "lucide-react";
 import type { ChangeSetStatus } from "@hub/shared/api/handbook/changes";
-import { Badge } from "@/ui/components/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { defineMessages, useT } from "@/i18n";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 
 const messages = defineMessages({
   en: { open: "Open", in_review: "In review", merged: "Merged", closed: "Closed" },

@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { formatEntryRef, type EntryHistory, type EventDetails } from "@hub/shared/api/logbook";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent } from "@/ui/components/card";
-import { Page, PageHeader } from "@/ui/components/page";
-import { ErrorState, LoadingState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useFormatter } from "@/lib/format";

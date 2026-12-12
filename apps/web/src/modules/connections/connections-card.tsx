@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Connection, ConnectResult, Provider } from "@hub/shared/api/connections";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Skeleton } from "@/ui/components/skeleton";
-import { ErrorState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Skeleton } from "@meldgrove/ui/skeleton";
+import { ErrorState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useConnect, useConnections, useDisconnect } from "./api";

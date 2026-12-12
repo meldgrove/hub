@@ -1,6 +1,6 @@
 import { ListChecks } from "lucide-react";
-import { Page, PageHeader } from "@/ui/components/page";
-import { EmptyState } from "@/ui/components/states";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { EmptyState } from "@meldgrove/ui/states";
 import { useModules } from "@/app/modules";
 import { useT } from "@/i18n";
 import { messages } from "./messages";

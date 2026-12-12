@@ -1,7 +1,7 @@
 import { orderAgenda, standingOf, type AgendaItem } from "@hub/shared/api/agenda";
-import { Card, CardContent } from "@/ui/components/card";
-import { Skeleton } from "@/ui/components/skeleton";
-import { EmptyState } from "@/ui/components/states";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { Skeleton } from "@meldgrove/ui/skeleton";
+import { EmptyState } from "@meldgrove/ui/states";
 import { useLocale, useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { AGENDA_DAYS, useAgenda, useAgendaParts } from "./agenda-api";

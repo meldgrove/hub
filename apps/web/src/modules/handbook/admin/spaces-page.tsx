@@ -20,13 +20,13 @@ import {
   SPACE_TEMPLATES,
   type SpaceTemplateKey,
 } from "@hub/shared/handbook/space-templates";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Page, PageHeader } from "@/ui/components/page";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Alert, AlertDescription } from "@/ui/components/alert";
-import { Badge } from "@/ui/components/badge";
-import { Button } from "@/ui/components/button";
-import { Card } from "@/ui/components/card";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card } from "@meldgrove/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +34,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/ui/components/dialog";
+} from "@meldgrove/ui/dialog";
 import {
   Field,
   FieldContent,
@@ -44,12 +44,12 @@ import {
   FieldLegend,
   FieldSet,
   FieldTitle,
-} from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { OptionPicker } from "@/ui/components/option-picker";
-import { RadioGroup, RadioGroupItem } from "@/ui/components/radio-group";
-import { Spinner } from "@/ui/components/spinner";
-import { Textarea } from "@/ui/components/textarea";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { OptionPicker } from "@/components/option-picker";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

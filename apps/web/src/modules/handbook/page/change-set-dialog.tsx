@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
-import { Button } from "@/ui/components/button";
+import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -8,11 +8,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/ui/components/dialog";
-import { Field, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { Spinner } from "@/ui/components/spinner";
-import { Textarea } from "@/ui/components/textarea";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { api } from "../api";
 import { defineMessages, useT } from "@/i18n";
 import { common } from "@/i18n/common";

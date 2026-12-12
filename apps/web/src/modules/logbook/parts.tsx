@@ -2,9 +2,9 @@ import { Fragment, useId, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Star } from "lucide-react";
 import { formatEntryRef, type EntryStatus, type EntryType, type Impact } from "@hub/shared/api/logbook";
-import { Badge } from "@/ui/components/badge";
-import { Checkbox } from "@/ui/components/checkbox";
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
+import { Badge } from "@meldgrove/ui/badge";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 

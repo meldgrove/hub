@@ -9,16 +9,16 @@ import {
   type AiSettings,
 } from "@hub/shared/api/brief";
 import type { CheckResult } from "@hub/shared/api/common";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/components/card";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { NativeSelect, NativeSelectOption } from "@/ui/components/native-select";
-import { initialSecret, SecretField, secretPayload, type SecretValue } from "@/ui/components/secret-field";
-import { Spinner } from "@/ui/components/spinner";
-import { ErrorState, LoadingState } from "@/ui/components/states";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
+import { initialSecret, SecretField, secretPayload, type SecretValue } from "@meldgrove/ui/secret-field";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";

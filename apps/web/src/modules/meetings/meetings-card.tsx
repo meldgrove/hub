@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { NotebookPen } from "lucide-react";
-import { Button } from "@/ui/components/button";
-import { Skeleton } from "@/ui/components/skeleton";
-import { EmptyState, ErrorState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Skeleton } from "@meldgrove/ui/skeleton";
+import { EmptyState, ErrorState } from "@meldgrove/ui/states";
 import { OverviewCard } from "@/components/overview-card";
 import { useT } from "@/i18n";
 import { useMeetingsOverview } from "./api";

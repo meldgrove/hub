@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { MODULE_REQUIRES, type ModuleId, type ModuleState } from "@hub/shared/api/modules";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Card, CardContent } from "@/ui/components/card";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/ui/components/item";
-import { ErrorState, LoadingState } from "@/ui/components/states";
-import { Switch } from "@/ui/components/switch";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@meldgrove/ui/item";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Switch } from "@meldgrove/ui/switch";
 import { useAllModules, type SwitchableModule } from "@/app/modules";
 import { useLocale, useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";

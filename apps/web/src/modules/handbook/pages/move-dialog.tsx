@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Page } from "@hub/shared/api/handbook/pages";
 import { isWithin, lastSegment, parentPath } from "@hub/shared/handbook/paths";
-import { Button } from "@/ui/components/button";
+import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,11 +11,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/components/select";
-import { Spinner } from "@/ui/components/spinner";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { treeQuery } from "../page/queries";
 import { buildTree, flattenTree } from "../page/tree";
 import { ApiError, api, errorMessage } from "../api";

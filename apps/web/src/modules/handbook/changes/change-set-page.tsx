@@ -16,13 +16,13 @@ import {
 } from "lucide-react";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
 import { ChangeSetStatusBadge } from "./status-badge";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Page } from "@/ui/components/page";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Page } from "@meldgrove/ui/page";
 import { MarkdownView } from "../markdown/markdown";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Alert, AlertDescription, AlertTitle } from "@/ui/components/alert";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/ui/components/card";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -30,11 +30,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
-import { Spinner } from "@/ui/components/spinner";
-import { Textarea } from "@/ui/components/textarea";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "../api";

@@ -1,15 +1,8 @@
 import { Plus, X } from "lucide-react";
 import { MAX_GIT_RULES } from "@hub/shared/api/handbook/git";
-import { Button } from "@/ui/components/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/ui/components/field";
-import { Input } from "@/ui/components/input";
+import { Button } from "@meldgrove/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 import { ruleRow, ruleValues, type GitForm, type RuleRow } from "./rules";

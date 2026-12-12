@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { Archive, FolderGit2 } from "lucide-react";
-import { Button } from "@/ui/components/button";
-import { Page as PageLayout } from "@/ui/components/page";
-import { EmptyState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Page as PageLayout } from "@meldgrove/ui/page";
+import { EmptyState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 

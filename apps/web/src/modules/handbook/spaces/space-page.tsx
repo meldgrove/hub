@@ -10,20 +10,20 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { Page as PageLayout, PageHeader } from "@/ui/components/page";
+import { Page as PageLayout, PageHeader } from "@meldgrove/ui/page";
 import { PageTree } from "../page/tree-view";
 import { spaceQuery, treeQuery } from "../page/queries";
 import { RecentChanges } from "../page/recent-changes";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
-import { Alert, AlertDescription } from "@/ui/components/alert";
-import { Button } from "@/ui/components/button";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/ui/components/dropdown-menu";
+} from "@meldgrove/ui/dropdown-menu";
 import { ApiError, apiUrl } from "../api";
 import { syncPoll } from "../git/api";
 import { GitSourceNotice, useFollowSync } from "../git/git-notice";

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, FileText } from "lucide-react";
 import type { PageSummary } from "@hub/shared/api/handbook/pages";
-import { Button } from "@/ui/components/button";
+import { Button } from "@meldgrove/ui/button";
 import { defineMessages, useT } from "@/i18n";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { StatusBadge } from "./status-badge";
 import { buildTree, type TreeNode } from "./tree";
 

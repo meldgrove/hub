@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Info, Lightbulb, MessageSquareWarning, OctagonAlert } from "lucide-react";
 import { markdownProblem } from "@hub/shared/handbook/markdown";
 import { resolveLink } from "@hub/shared/handbook/paths";
-import { cn } from "@/ui/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { defineMessages, useT } from "@/i18n";
 import { remarkCallouts, remarkHeadingIds, type CalloutType } from "../page/markdown-plugins";
 import "../article.css";

@@ -11,18 +11,18 @@ import {
   type MeetingLog,
   type Suggestions,
 } from "@hub/shared/api/meetings";
-import { Alert, AlertDescription } from "@/ui/components/alert";
-import { Badge } from "@/ui/components/badge";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/components/collapsible";
-import { ConfirmDialog } from "@/ui/components/confirm-dialog";
-import { Input } from "@/ui/components/input";
-import { Label } from "@/ui/components/label";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Spinner } from "@/ui/components/spinner";
-import { ErrorState, LoadingState } from "@/ui/components/states";
-import { Textarea } from "@/ui/components/textarea";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@meldgrove/ui/collapsible";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Input } from "@meldgrove/ui/input";
+import { Label } from "@meldgrove/ui/label";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";

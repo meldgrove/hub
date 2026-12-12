@@ -1,5 +1,5 @@
 import type { PageStatus } from "@hub/shared/handbook/page";
-import { Badge } from "@/ui/components/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { defineMessages, useT } from "@/i18n";
 
 const messages = defineMessages({

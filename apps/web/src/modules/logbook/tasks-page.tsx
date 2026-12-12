@@ -1,9 +1,9 @@
 import { CheckCircle2 } from "lucide-react";
 import type { AgendaItem } from "@hub/shared/api/agenda";
 import { TASK_KINDS, type Task } from "@hub/shared/api/proposals";
-import { Badge } from "@/ui/components/badge";
-import { Card, CardContent } from "@/ui/components/card";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
+import { Badge } from "@meldgrove/ui/badge";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { TasksSection } from "@/components/tasks-section";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";

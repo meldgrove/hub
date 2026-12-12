@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { NotebookPen, Plus } from "lucide-react";
 import type { LogSummary } from "@hub/shared/api/meetings";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/components/card";
-import { Page, PageHeader } from "@/ui/components/page";
-import { Spinner } from "@/ui/components/spinner";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { useLogs, useUnlogged } from "./api";
 import { messages } from "./messages";

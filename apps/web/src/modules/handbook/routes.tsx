@@ -15,7 +15,7 @@ import { useAuthConfig } from "@/lib/auth-config";
 import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireModule } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
-import { TooltipProvider } from "@/ui/components/tooltip";
+import { TooltipProvider } from "@meldgrove/ui/tooltip";
 
 /*
  * The Handbook's pages. Every page component loads on demand (its own

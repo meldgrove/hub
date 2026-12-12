@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { GitPullRequestArrow } from "lucide-react";
-import { Button } from "@/ui/components/button";
-import { Card, CardContent } from "@/ui/components/card";
-import { EmptyState, ErrorState, LoadingState } from "@/ui/components/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { TasksSection } from "@/components/tasks-section";
 import { defineMessages, useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";

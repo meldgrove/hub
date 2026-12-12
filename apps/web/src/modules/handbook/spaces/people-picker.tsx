@@ -2,7 +2,7 @@ import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { PeopleList } from "@hub/shared/api/users";
 import { api } from "@/lib/api";
-import { OptionPicker } from "@/ui/components/option-picker";
+import { OptionPicker } from "@/components/option-picker";
 import { useDebounced } from "@/hooks/use-debounced";
 import { defineMessages, useT } from "@/i18n";
 

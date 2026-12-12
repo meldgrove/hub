@@ -23,8 +23,8 @@ export {
   type Catalog,
   type Locale,
   type Messages,
-} from "@/ui/lib/i18n";
-import type { Locale } from "@/ui/lib/i18n";
+} from "@meldgrove/ui/i18n";
+import type { Locale } from "@meldgrove/ui/i18n";
 
 /** The language tag for dates and numbers. */
 export const INTL_LOCALE: Record<Locale, string> = { en: "en-GB", de: "de-DE" };
