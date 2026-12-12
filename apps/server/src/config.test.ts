@@ -9,18 +9,20 @@ function withEnv(name: string, value: string | undefined) {
   return config;
 }
 
-describe("ADMIN_EMAILS", () => {
-  afterEach(() => withEnv("ADMIN_EMAILS", undefined));
-
-  it("is a lowercase list", () => {
-    expect(withEnv("ADMIN_EMAILS", " Ada@Example.org, bob@example.org ,")().adminEmails).toEqual([
-      "ada@example.org",
-      "bob@example.org",
-    ]);
+describe("staff sign-in", () => {
+  const initial = { ...process.env };
+  afterEach(() => {
+    process.env = { ...initial };
+    resetConfigForTests();
   });
-
-  it("refuses entries that are not email addresses", () => {
-    expect(withEnv("ADMIN_EMAILS", "ada")).toThrow(/ADMIN_EMAILS/);
+  it("allows explicit local assignments without groups but always requires an issuer", () => {
+    process.env.DIRECTORY = "local";
+    process.env.GROUP_MEMBERS = "-";
+    process.env.GROUP_ADMINS = "-";
+    expect(withEnv("ADMIN_EMAILS", "someone@example.org")().DIRECTORY).toBe("local");
+    expect(config()).not.toHaveProperty("adminEmails");
+    expect(withEnv("OIDC_ISSUER", undefined)).toThrow(/OIDC_ISSUER/);
+    expect(withEnv("OIDC_ISSUER", "http://id.example.org")).toThrow(/OIDC_ISSUER/);
   });
 });
 

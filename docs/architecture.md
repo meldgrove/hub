@@ -165,16 +165,14 @@ PostgreSQL holds everything. The core tables are in
 
 ## Sign-in, roles and teams
 
-Better Auth runs the OpenID Connect flow (generic OAuth, PKCE). Before a
-session starts, the directory module (`directory/index.ts`) decides the role
-and the teams: from the Keycloak Admin API (`DIRECTORY=keycloak`) or from the
-groups claim of the verified ID token or the userinfo response
-(`DIRECTORY=oidc`), with `ADMIN_EMAILS` first. No role, no session. With
-Keycloak, it also syncs everyone in the groups, and every team, on a
-schedule; people who left every group lose their role, and accounts bound
-to another Keycloak user are skipped, never taken over. Only this module reads
-`DIRECTORY`. `auth/resolve.ts` turns a session into the request's principal
-and checks the role on every request.
+Better Auth runs the OpenID Connect flow with PKCE. The directory checks
+the verified token against the configured issuer, client and subject.
+`directory/access.ts` checks the pinned authority, role source and freshness
+for sessions, connected apps, CRM and scheduled briefs. Keycloak syncs on
+a schedule and checks the person's groups at sign-in. Claim mode reads
+groups on each sign-in. Local mode reads explicit admin assignments.
+Losing access ends sessions and grants in the same transaction. The
+`people` commands handle [reviewed identity changes](identity-and-access.md#review-staff-identities).
 
 ## Connected accounts
 
@@ -345,8 +343,8 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   endpoint is rate-limited per client address.
 - **Tokens** (`agents/credentials.ts`): `hub_at_…` and `hub_rt_…`, stored as
   SHA-256 hashes. An access token acts as its person with the role they have
-  now: it stops when the person has no role, and, with `DIRECTORY=oidc`,
-  when their last sign-in is older than a session may rely on (7 days).
+  now. Access and refresh stop when the role expires, after seven days
+  or two Keycloak sync intervals.
   Disconnecting (My settings) ends the consent and every token.
 - **MCP endpoint** (`agents/mcp/`, `/mcp`): stateless Streamable HTTP, JSON
   answers, bearer tokens only (no cookies, so outside `/api/v1` and its

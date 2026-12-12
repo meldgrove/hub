@@ -79,12 +79,11 @@ all existing AI approvals for CRM, even after turning it back on.
 
 An app's access token acts as its person, with the role they have now:
 
-- When the person loses access (no role), their apps stop at once, and work
-  again if the role comes back.
-- With `DIRECTORY=oidc`, roles come from the sign-in, so apps work only as
-  long as a session could rely on the last sign-in (7 days); then the app
-  says to sign in to the Hub again. With `DIRECTORY=keycloak`, the sync
-  keeps roles current and there is no such limit.
+- Losing a role ends personal app grants. Restoring the role requires new consent.
+- Access, code exchange and token refresh require a current role. OIDC
+  claims and local roles require signing in again after seven days.
+  Keycloak roles expire after two sync intervals without a successful
+  check. A temporary outage never selects another role source.
 - Disconnecting the app in My settings ends its consent and every token.
 
 ## Sign-in details

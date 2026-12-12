@@ -1,106 +1,113 @@
-import { and, eq, isNull, ne, or, sql, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { roleSchema, type Role } from "@hub/shared/roles";
+import { config } from "../config";
 import { getDb } from "../db/client";
 import { users } from "../db/schema";
 import { logger } from "../logger";
 import { jwtClaims } from "./claims";
 import { roleFromGroups, teamsFromGroups } from "./groups";
-import { grantedRole, isEnvironmentAdmin } from "./admins";
-import { setClaimTeams } from "./teams";
+import { requireAuthority, revokeStaff } from "./access";
+import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
 
 export type SignInTokens = { idToken?: string | null; accessToken?: string | null };
 
-/** Where the groups of a person signing in come from: one adapter per DIRECTORY mode. */
 export type SignInGroups = {
-  /** Recorded as the source of a role from these groups. */
   source: "directory" | "sign_in";
-  read(claims: Record<string, unknown>, subject: string, tokens: SignInTokens): Promise<string[]>;
-  /** When the groups cannot be read, a person already bound to the subject keeps their last role. */
-  keepRoleWhenUnreadable: boolean;
+  read(
+    claims: Record<string, unknown>,
+    subject: string,
+    tokens: SignInTokens,
+  ): Promise<{ paths: string[]; teams?: { id: string; name: string }[] }>;
 };
 
-/** A person stays bound to the first provider subject they signed in with. */
-const boundToOther = (directoryId: string | null, subject: string) =>
-  Boolean(directoryId) && directoryId !== subject;
-
-/** Whether a person is bound to this provider subject, to another one, or to none yet. */
 export type SubjectBinding = "this" | "other" | "none";
 
 export async function subjectBinding(userId: string, subject: string): Promise<SubjectBinding> {
   const [existing] = await getDb()
-    .select({ directoryId: users.directoryId })
+    .select({ directoryId: users.directoryId, disabled: users.staffDisabled })
     .from(users)
     .where(eq(users.id, userId));
-  const bound = existing?.directoryId ?? null;
-  if (!bound) return "none";
-  return boundToOther(bound, subject) ? "other" : "this";
+  if (!existing || existing.disabled) return "other";
+  if (!existing.directoryId) return "none";
+  return existing.directoryId === subject ? "this" : "other";
 }
 
-/**
- * Decides a person's role at sign-in from their groups, stores it, and
- * returns it (null: no access, no session). ADMIN_EMAILS come first. With
- * DIRECTORY=oidc, the same groups also set the person's teams.
- */
+/** Better Auth verifies the signature, nonce, expiry and discovered issuer. Pin the configured issuer too. */
+export function identityClaims(token: string | null | undefined) {
+  const claims = jwtClaims(token);
+  const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: client } = config();
+  if (
+    !claims ||
+    claims.iss !== issuer ||
+    typeof claims.sub !== "string" ||
+    !claims.sub ||
+    claims.sub.trim() !== claims.sub ||
+    claims.sub.includes("\0") ||
+    claims.sub.length > 255
+  )
+    return null;
+  const audiences: unknown[] = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!audiences.every((a) => typeof a === "string") || !audiences.includes(client)) return null;
+  if ((audiences.length > 1 || claims.azp !== undefined) && claims.azp !== client) return null;
+  return { subject: claims.sub, claims };
+}
+
+/** A sign-in never transfers an existing subject to a different person. */
 export async function admit(
-  groups: SignInGroups,
+  groups: SignInGroups | null,
   userId: string,
   tokens: SignInTokens,
 ): Promise<Role | null> {
-  const claims = jwtClaims(tokens.idToken);
-  const subject = claims?.sub;
-  // Better Auth verifies an ID token when it is present. Require one in
-  // this exchange so roles cannot follow a stale token or a different account.
-  if (!claims || typeof subject !== "string" || !subject) return null;
-
-  const db = getDb();
-  const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user || boundToOther(user.directoryId, subject)) return null;
-
-  const environmentAdmin = isEnvironmentAdmin(user.email);
-  let memberOf: string[] | null = null;
-  try {
-    memberOf = await groups.read(claims, subject, tokens);
-  } catch {
-    // Request errors can include an invalid Authorization header value.
-    logger.warn({ userId }, "could not read the groups at sign-in");
-    if (!environmentAdmin) {
-      return groups.keepRoleWhenUnreadable && user.directoryId === subject
-        ? (roleSchema.safeParse(user.role).data ?? null)
-        : null;
+  const identity = identityClaims(tokens.idToken);
+  if (!identity) return null;
+  const { claims, subject } = identity;
+  const checkedAt = new Date();
+  let memberOf: string[] = [];
+  let keycloakTeams: { id: string; name: string }[] | undefined;
+  if (groups) {
+    try {
+      ({ paths: memberOf, teams: keycloakTeams } = await groups.read(claims, subject, tokens));
+    } catch {
+      logger.warn({ userId }, "could not read the groups at sign-in");
+      return null;
     }
   }
-  const fromGroups = memberOf && !environmentAdmin ? roleFromGroups(memberOf) : null;
-  const { role, roleSource } = grantedRole(user.email, fromGroups, groups.source);
-
-  const updated = await db
-    .transaction(async (tx) => {
-      // The provider's subject moved to this person (e.g. their email changed):
-      // the older entry loses the binding and its role.
-      await tx
-        .update(users)
-        .set({ directoryId: null, role: null, roleSource: null, updatedAt: sql`now()` })
+  return getDb().transaction(async (tx) => {
+    await requireAuthority(tx);
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    if (!user || user.staffDisabled || (user.directoryId && user.directoryId !== subject)) return null;
+    if (user.roleCheckedAt && user.roleCheckedAt > checkedAt) return null;
+    if (!user.directoryId) {
+      const [owner] = await tx
+        .select({ id: users.id })
+        .from(users)
         .where(and(eq(users.directoryId, subject), ne(users.id, userId)));
-      // Do not let concurrent sign-ins bind one local user to different subjects.
-      const [row] = await tx
-        .update(users)
-        .set({
-          role,
-          roleSource,
-          roleCheckedAt: sql`now()`,
-          directoryId: subject,
-          updatedAt: sql`now()`,
-        })
-        .where(and(eq(users.id, userId), or(isNull(users.directoryId), eq(users.directoryId, subject))))
-        .returning({ id: users.id });
-      if (!row) tx.rollback();
-      if (groups.source === "sign_in" && memberOf) await setClaimTeams(tx, userId, teamsFromGroups(memberOf));
-      return row;
-    })
-    .catch((error: unknown) => {
-      if (error instanceof TransactionRollbackError) return undefined;
-      throw error;
-    });
-  if (!updated) return null;
-  logger.info({ userId, role: role ?? "none" }, "access checked at sign-in");
-  return role;
+      if (owner) return null;
+    }
+    const role = groups
+      ? roleFromGroups(memberOf)
+      : user.roleSource === "local" && user.directoryId === subject
+        ? (roleSchema.safeParse(user.role).data ?? null)
+        : null;
+    if (user.role && user.role !== role) await revokeStaff(tx, [userId]);
+    await tx
+      .update(users)
+      .set({
+        directoryId: subject,
+        role,
+        roleSource: role ? (groups?.source ?? "local") : null,
+        roleCheckedAt: checkedAt,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(users.id, userId));
+    if (!role) await setUserTeams(tx, userId, []);
+    else if (groups?.source === "sign_in") await setClaimTeams(tx, userId, teamsFromGroups(memberOf));
+    else if (keycloakTeams) {
+      const ids: string[] = [];
+      for (const team of keycloakTeams) ids.push(await upsertTeam(tx, team.id, team.name));
+      await setUserTeams(tx, userId, ids);
+    }
+    logger.info({ userId, role: role ?? "none" }, "access checked at sign-in");
+    return role;
+  });
 }

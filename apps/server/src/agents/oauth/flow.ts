@@ -4,7 +4,8 @@ import type { OauthRequest } from "@hub/shared/api/agents";
 import { config } from "../../config";
 import type { Db, DbOrTx } from "../../db/client";
 import { credentials, oauthClients, oauthGrants, oauthRequests, users } from "../../db/schema";
-import { agentAccess, hashToken, issueCredential } from "../credentials";
+import { currentStaff } from "../../directory/access";
+import { hashToken, issueCredential } from "../credentials";
 import type { UserPrincipal } from "../../auth/principal";
 import { conflict, notFound } from "../../http/errors";
 import { logger } from "../../logger";
@@ -291,13 +292,18 @@ export async function revokeGrantTokens(tx: DbOrTx, grantId: string, options: { 
 async function activeGrant(tx: DbOrTx, grantId: string | null, clientId: string) {
   if (!grantId) return null;
   const [row] = await tx
-    .select({ grant: oauthGrants, role: users.role, roleCheckedAt: users.roleCheckedAt })
+    .select({ grant: oauthGrants })
     .from(oauthGrants)
     .innerJoin(users, eq(users.id, oauthGrants.userId))
     .where(
-      and(eq(oauthGrants.id, grantId), eq(oauthGrants.clientId, clientId), isNull(oauthGrants.revokedAt)),
+      and(
+        currentStaff(),
+        eq(oauthGrants.id, grantId),
+        eq(oauthGrants.clientId, clientId),
+        isNull(oauthGrants.revokedAt),
+      ),
     );
-  if (!row || agentAccess(row) !== "allowed") return null;
+  if (!row) return null;
   return row.grant;
 }
 

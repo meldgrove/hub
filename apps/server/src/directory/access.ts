@@ -1,0 +1,118 @@
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { config } from "../config";
+import type { Db, DbOrTx, Tx } from "../db/client";
+import { credentials, oauthGrants, oauthRequests, sessions, settings, users } from "../db/schema";
+import { conflict } from "../http/errors";
+
+export const AUTHORITY = "staff_authority";
+
+/** An OIDC subject is unique only within its issuer. A source change also needs review. */
+export function configuredAuthority() {
+  const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: client, DIRECTORY: mode } = config();
+  return { issuer, client, mode };
+}
+
+export function configuredSource() {
+  switch (config().DIRECTORY) {
+    case "keycloak":
+      return "directory";
+    case "oidc":
+      return "sign_in";
+    case "local":
+      return "local";
+  }
+}
+
+/** Only an empty installation can accept its initial configuration without a mapping. */
+export async function prepareDirectory(db: Db) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.directory_sync'))`);
+    const [existing] = await tx.select({ id: users.id }).from(users).limit(1);
+    if (!existing) {
+      await tx
+        .insert(settings)
+        .values({ key: AUTHORITY, value: configuredAuthority() })
+        .onConflictDoNothing();
+    }
+    await requireAuthority(tx);
+  });
+}
+
+function pinned() {
+  return and(eq(settings.key, AUTHORITY), eq(settings.value, configuredAuthority()));
+}
+
+/** The caller holds this shared lock through sign-in, sync or assignment. */
+export async function requireAuthority(tx: Tx) {
+  const [authority] = await tx.select({ key: settings.key }).from(settings).where(pinned()).for("share");
+  if (!authority)
+    throw conflict("Review and apply the staff identity mapping with people map before starting Hub");
+}
+
+/** Maximum age of a successful directory check. Keycloak may miss one scheduled sync. */
+export function roleMaxAgeSeconds() {
+  const { DIRECTORY, DIRECTORY_SYNC_MINUTES } = config();
+  return DIRECTORY === "keycloak" ? DIRECTORY_SYNC_MINUTES * 120 : 7 * 24 * 60 * 60;
+}
+
+/** All staff access paths use the same authority, role source and freshness checks. */
+export function assignedStaff() {
+  return and(
+    sql`exists (select 1 from ${settings} where ${pinned()})`,
+    eq(users.staffDisabled, false),
+    isNotNull(users.directoryId),
+    eq(users.roleSource, configuredSource()),
+    inArray(users.role, ["member", "admin"]),
+  );
+}
+
+export function freshRole(now: Date) {
+  return gt(users.roleCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000));
+}
+
+export function currentStaff(now = new Date()) {
+  return and(assignedStaff(), freshRole(now));
+}
+
+/** Both interactive requests and session-bound connections check the live session row. */
+export function currentStaffSession(now = new Date()) {
+  return and(
+    currentStaff(now),
+    gt(sessions.expiresAt, now),
+    config().DIRECTORY === "keycloak"
+      ? undefined
+      : gt(sessions.createdAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
+  );
+}
+
+type EndConnections = (tx: Tx, ids: string[]) => Promise<void>;
+let endConnections: EndConnections | undefined;
+
+/** The module registry supplies cleanup for personal grants owned by Connections. */
+export function setStaffCleanup(cleanup: EndConnections) {
+  endConnections = cleanup;
+}
+
+/** Never let a restored role revive an old session, OAuth code, app or refresh token. */
+export async function revokeStaff(tx: Tx, ids: string[]) {
+  if (!ids.length) return;
+  await tx.delete(sessions).where(inArray(sessions.userId, ids));
+  await tx.delete(oauthRequests).where(inArray(oauthRequests.userId, ids));
+  await tx
+    .update(credentials)
+    .set({ revokedAt: sql`now()` })
+    .where(and(inArray(credentials.userId, ids), isNull(credentials.revokedAt)));
+  await tx
+    .update(oauthGrants)
+    .set({ revokedAt: sql`now()`, crmBinding: null })
+    .where(and(inArray(oauthGrants.userId, ids), isNull(oauthGrants.revokedAt)));
+  await endConnections?.(tx, ids);
+}
+
+export async function currentMember(db: DbOrTx, id: string) {
+  const [person] = await db
+    .select({ id: users.id, role: users.role, email: users.email })
+    .from(users)
+    .where(and(eq(users.id, id), currentStaff()));
+  return person ?? null;
+}

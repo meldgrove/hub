@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "staff_disabled" boolean DEFAULT false NOT NULL;

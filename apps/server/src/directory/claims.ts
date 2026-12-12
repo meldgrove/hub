@@ -48,7 +48,7 @@ export function createClaimGroups() {
         issuer?: unknown;
         userinfo_endpoint?: unknown;
       } | null;
-      if (body?.issuer !== issuer && body?.issuer !== config().OIDC_ISSUER) {
+      if (body?.issuer !== config().OIDC_ISSUER) {
         throw new DirectoryError("The discovery document has a different issuer");
       }
       userInfoEndpoint = typeof body?.userinfo_endpoint === "string" ? body.userinfo_endpoint : null;

@@ -14,9 +14,8 @@ upgrades, backups and Sentry. Every environment variable is described in
   `compose.postgres.yaml` adds. For [search by meaning](#search-by-meaning)
   with pgvector 0.8 or later.
 - **Caddy** (or another reverse proxy on the server) that terminates HTTPS.
-- **An OpenID Connect provider** for sign-in whose groups decide the roles
-  and teams: Keycloak, or any provider that puts groups into the sign-in
-  ([Identity and access](identity-and-access.md)).
+- **An OpenID Connect provider** for staff. Choose groups or local role
+  assignments as described in [Identity and access](identity-and-access.md).
 
 ## What runs
 
@@ -64,8 +63,9 @@ run the commands as root (`sudo -i`).
    `chmod 600 .env`) and set production values: `HUB_VERSION` (the newest
    release, such as `0.1.0`), `APP_URL`, `DATABASE_URL`, new secrets
    (`openssl rand -base64 32` for `AUTH_SECRET` and `ENCRYPTION_KEY`), the
-   `OIDC_*` values, `DIRECTORY` and the groups, and an
-   address in `ADMIN_EMAILS`. Remove `NODE_ENV=development` and
+   `OIDC_*` values, `DIRECTORY` and any role groups. For local roles,
+   [bootstrap the admin](identity-and-access.md#local-assignments-directorylocal)
+   after startup. Remove `NODE_ENV=development` and
    `RUN_MIGRATIONS`. Without a database of its own, add
    `COMPOSE_FILE=compose.yaml:compose.postgres.yaml`, a `POSTGRES_PASSWORD`
    (`openssl rand -hex 32`) and
@@ -184,6 +184,11 @@ the database; the `qdrant` volume can then be deleted.
 
 ## Upgrades
 
+**Existing installations require review** on the first upgrade to pinned
+OIDC identities. Follow [Review staff identities](identity-and-access.md#review-staff-identities)
+with the new image before starting the web app and worker. Plan the same
+review for changes of issuer, client ID or directory mode.
+
 When upgrading from a version with Projects, first follow the
 [Projects upgrade instructions](retired-work.md). The migration deletes
 meeting actions and generated copies and retains independent work locally.
@@ -218,6 +223,28 @@ Back up together:
    `BACKUP_DATABASE_URL` with a dedicated login that can read all Hub tables
    and sequences, including schema migrations. The agent mounts the Handbook
    volume read-only at `/data/files` and opens no port.
+
+   After upgrading from Projects, include the optional
+   [private archive](retired-work.md#move-independent-work). A login with
+   read access only to `public` and `drizzle` cannot back up this table.
+   Run the following as its owner, replacing `hub_backup` with the dedicated
+   backup login. The block does nothing on installations without an archive.
+
+   ```sql
+   DO $$
+   BEGIN
+     IF to_regclass('hub_retired_work.records') IS NOT NULL THEN
+       GRANT USAGE ON SCHEMA hub_retired_work TO hub_backup;
+       GRANT SELECT ON TABLE hub_retired_work.records TO hub_backup;
+     END IF;
+   END
+   $$;
+   ```
+
+   Keep this access restricted to the backup login and trusted operators.
+   Include all schemas in the dump. Compare the archive row count and
+   ownership on an isolated restore before relying on that backup.
+
 3. Run `docker compose up -d backup-agent` and
    `docker compose run --rm --no-deps backup-agent check`. Confirm that
    Backups reports Hub, its database and the `files` volume.
@@ -268,11 +295,8 @@ rejected` (with the reason).
 
 - Serve the app over HTTPS only.
 - Use the organisation's own identity provider, where people cannot choose
-  their email address or groups themselves. The Hub links an `ADMIN_EMAILS`
-  entry only to a sign-in with a verified address
-  ([Identity and access](identity-and-access.md)).
-- Keep `ADMIN_EMAILS` to one or two people: they are always admins,
-  whatever their groups.
+  their email address or groups themselves. Verify issuer and subject before
+  assigning access. Email addresses never grant administration.
 - Set up back-channel logout, so that ending someone's sessions at the
   provider also ends them in the Hub.
 

@@ -97,8 +97,9 @@ const schema = z
      *   and at each sign-in; everyone in the groups is known before they sign in.
      * - oidc: the groups claim of the sign-in (any OpenID Connect provider);
      *   people appear after their first sign-in.
+     * - local: OIDC for identity, separate admin assignments in Hub.
      */
-    DIRECTORY: withDefault(z.enum(["keycloak", "oidc"]), "oidc"),
+    DIRECTORY: withDefault(z.enum(["keycloak", "oidc", "local"]), "oidc"),
     /** The claim with a person's groups (DIRECTORY=oidc). */
     OIDC_GROUPS_CLAIM: withDefault(z.string().min(1).max(100), "groups"),
     /** Groups (paths in Keycloak) that give each role; members of subgroups count. */
@@ -110,8 +111,6 @@ const schema = z
     KEYCLOAK_CLIENT_ID: optional(z.string().min(1)),
     KEYCLOAK_CLIENT_SECRET: optional(z.string().min(1)),
     DIRECTORY_SYNC_MINUTES: withDefault(z.coerce.number().int().min(1).max(1440), 15),
-    /** Comma-separated email addresses that are always admins (first setup and recovery). */
-    ADMIN_EMAILS: withDefault(z.string(), ""),
     /** OAuth client through which each person connects their own Google account; off when unset. */
     GOOGLE_CLIENT_ID: optional(z.string().min(1).max(255)),
     GOOGLE_CLIENT_SECRET: optional(z.string().min(1).max(255)),
@@ -207,14 +206,25 @@ const schema = z
     if (key.length !== 32) {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
-    for (const email of splitList(value.ADMIN_EMAILS)) {
-      if (!z.email().safeParse(email).success) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["ADMIN_EMAILS"],
-          message: "Each entry must be an email address",
-        });
-      }
+    const issuer = URL.parse(value.OIDC_ISSUER);
+    if (
+      !issuer ||
+      (issuer.protocol !== "https:" &&
+        !(
+          issuer.protocol === "http:" &&
+          isLocalAppUrl(value.OIDC_ISSUER) &&
+          value.NODE_ENV !== "production"
+        )) ||
+      issuer.username ||
+      issuer.password ||
+      issuer.search ||
+      issuer.hash
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OIDC_ISSUER"],
+        message: "Use an HTTPS issuer without credentials, query or fragment",
+      });
     }
     if (value.DIRECTORY === "keycloak" && !/\/realms\/[^/]+\/?$/.test(value.OIDC_ISSUER)) {
       ctx.addIssue({
@@ -223,7 +233,7 @@ const schema = z
         message: "DIRECTORY=keycloak needs a Keycloak realm URL (…/realms/<realm>)",
       });
     }
-    if (!value.GROUP_MEMBERS && !value.GROUP_ADMINS) {
+    if (value.DIRECTORY !== "local" && !value.GROUP_MEMBERS && !value.GROUP_ADMINS) {
       ctx.addIssue({ code: "custom", path: ["GROUP_MEMBERS"], message: "Set at least one group" });
     }
     for (const provider of ["GOOGLE", "NOTION"] as const) {
@@ -267,13 +277,6 @@ export function githubWebUrl(apiUrl: string): string {
   return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/api\/v3$/, "")}`;
 }
 
-function splitList(value: string): string[] {
-  return value
-    .split(",")
-    .map((item) => item.trim().toLowerCase())
-    .filter(Boolean);
-}
-
 /** Search by meaning (EMBEDDINGS_*). */
 export type SemanticConfig = {
   embeddingsUrl: string;
@@ -293,7 +296,6 @@ export type GitHubConfig = {
 };
 
 export type Config = z.infer<typeof schema> & {
-  adminEmails: string[];
   /** Null when the GitHub App is not set up. */
   github: GitHubConfig | null;
   /** Null when search by meaning is off. */
@@ -320,7 +322,6 @@ export function config(): Config {
   cached = {
     ...value,
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
-    adminEmails: splitList(value.ADMIN_EMAILS),
     github:
       value.GITHUB_APP_ID && value.GITHUB_APP_PRIVATE_KEY
         ? {

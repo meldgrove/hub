@@ -35,7 +35,7 @@ apps/server/src/
   config.ts        every environment variable (zod); read only via config()
   db/schema/       the core tables (auth.ts, app.ts, knowledge.ts, agents.ts); db/client.ts, db/migrate.ts
   auth/            Better Auth, session → principal, back-channel logout
-  directory/       roles and teams from groups (index.ts): Keycloak Admin API or groups claim, ADMIN_EMAILS
+  directory/       OIDC identities, group sources, local assignments and reviewed migrations
   ai/              the installation's AI model: provider clients, generateJson, settings (key encrypted)
   core/            crypto, settings, audit, time; modules.ts: ServerModule, which modules are active
   knowledge/       the shared index for search: source.ts (what modules add, collections, noteChanged), indexer.ts
@@ -75,8 +75,8 @@ packages/shared/src/  contracts, roles, locale
   with it (`jsonBody`, `queryOf`).
 - **Access:** every route calls `requireUser` or `requireAdmin` first; a
   module's `hooks` for other apps check the caller's signature or token
-  first instead. Roles and teams come from groups only; the app never
-  edits them.
+  first instead. Roles and teams come from the configured directory.
+  Only local mode accepts explicit admin assignments. Never map by email.
 - **Per-person accounts:** each person connects their own Google, Notion and CRM
   accounts. CRM lookup needs explicit consent for each AI client. Keep CRM
   names and queries out of shared search, logs, traces and briefs. Their tokens are stored with `encryptSecret`, never returned or

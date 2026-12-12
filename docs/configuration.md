@@ -4,15 +4,15 @@ Every environment variable. Blank values count as unset.
 
 ## Required
 
-| Variable             | Description                                                                     |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | PostgreSQL connection, e.g. `postgres://hub:secret@db:5432/hub`.                |
-| `APP_URL`            | The public address, e.g. `https://hub.example.org`.                             |
-| `AUTH_SECRET`        | Signs sessions; at least 32 characters (`openssl rand -base64 32`).             |
-| `ENCRYPTION_KEY`     | Encrypts stored tokens; 32 bytes, base64 (`openssl rand -base64 32`).           |
-| `OIDC_ISSUER`        | The sign-in provider's issuer URL, e.g. `https://auth.example.org/realms/acme`. |
-| `OIDC_CLIENT_ID`     | The client registered there.                                                    |
-| `OIDC_CLIENT_SECRET` | Its secret.                                                                     |
+| Variable             | Description                                                              |
+| -------------------- | ------------------------------------------------------------------------ |
+| `DATABASE_URL`       | PostgreSQL connection, e.g. `postgres://hub:secret@db:5432/hub`.         |
+| `APP_URL`            | The public address, e.g. `https://hub.example.org`.                      |
+| `AUTH_SECRET`        | Signs sessions; at least 32 characters (`openssl rand -base64 32`).      |
+| `ENCRYPTION_KEY`     | Encrypts stored tokens; 32 bytes, base64 (`openssl rand -base64 32`).    |
+| `OIDC_ISSUER`        | The exact HTTPS issuer URL, e.g. `https://auth.example.org/realms/acme`. |
+| `OIDC_CLIENT_ID`     | The client registered there.                                             |
+| `OIDC_CLIENT_SECRET` | Its secret.                                                              |
 
 The app refuses to start with the example values of `AUTH_SECRET` and
 `ENCRYPTION_KEY` from `.env.example` unless `APP_URL` is on `localhost`
@@ -24,11 +24,10 @@ See [Identity and access](identity-and-access.md).
 
 | Variable                 | Default                | Description                                                                                                    |
 | ------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `DIRECTORY`              | `oidc`                 | Where roles and teams come from: `keycloak` (Admin API) or `oidc` (the groups claim of the sign-in).           |
+| `DIRECTORY`              | `oidc`                 | Set `keycloak` for the Admin API, `oidc` for groups at sign-in or `local` for explicit Hub assignments.        |
 | `GROUP_MEMBERS`          | `/hub`                 | Members (and members of its subgroups) may use the Hub.                                                        |
 | `GROUP_ADMINS`           | `/hub-admins`          | Admins also see everyone's access, sync the directory and read the audit log.                                  |
 | `GROUP_TEAMS`            | `/teams`               | The parent group whose direct subgroups are the teams; members of deeper subgroups count. `-` turns teams off. |
-| `ADMIN_EMAILS`           |                        | Comma-separated addresses that are always admins: the first sign-in and the way back in.                       |
 | `OIDC_GROUPS_CLAIM`      | `groups`               | `DIRECTORY=oidc`: the claim with the groups (full paths); a dotted name reads a nested claim.                  |
 | `KEYCLOAK_CLIENT_ID`     | `OIDC_CLIENT_ID`       | `DIRECTORY=keycloak`: the client whose service account reads users and groups.                                 |
 | `KEYCLOAK_CLIENT_SECRET` | `OIDC_CLIENT_SECRET`   | Its secret.                                                                                                    |

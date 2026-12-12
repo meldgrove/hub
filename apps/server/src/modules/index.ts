@@ -4,7 +4,9 @@ import agenda from "./agenda";
 import agents from "./agents";
 import ai from "./ai";
 import { briefModule } from "./brief";
-import { connectionsModule } from "./connections";
+import { staffCommands } from "../directory/commands";
+import { setStaffCleanup } from "../directory/access";
+import { connectionsModule, clearStaffLinks } from "./connections";
 import { handbookModule } from "./handbook";
 import { logbookModule } from "./logbook";
 import { meetingsModule } from "./meetings";
@@ -19,7 +21,7 @@ import { switcherModule } from "./switcher";
  */
 export const MODULES: ServerModule[] = [
   { id: "meta", core: true, api: meta },
-  { id: "people", core: true, api: people },
+  { id: "people", core: true, api: people, commands: staffCommands },
   { id: "ai", core: true, api: ai },
   { id: "search", core: true, api: search },
   { id: "agents", core: true, api: agents },
@@ -34,3 +36,4 @@ export const MODULES: ServerModule[] = [
 
 // The agenda reads the modules' sources; core code does not import modules.
 setAgendaSources(MODULES);
+setStaffCleanup(clearStaffLinks);

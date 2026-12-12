@@ -27,7 +27,6 @@ const users: User[] = [
     email: "kim@example.org",
     name: "Kim Example",
     role: "member",
-    fromEnvironment: false,
     roleSource: "directory",
     roleCheckedAt: "2026-11-16T09:00:00.000Z",
     lastSignInAt: null,
@@ -39,7 +38,6 @@ const users: User[] = [
     email: "former@example.org",
     name: "",
     role: null,
-    fromEnvironment: false,
     roleSource: "sign_in",
     roleCheckedAt: null,
     lastSignInAt: "2026-10-01T10:00:00.000Z",
@@ -126,6 +124,30 @@ describe("AccessPage", () => {
     await waitFor(() =>
       expect(fetch.mock.calls.filter(([url]) => url.startsWith("/api/v1/users")).length).toBe(2),
     );
+  });
+
+  it("saves a reviewed local assignment with the exact subject", async () => {
+    const person = { ...users[1]!, localSubject: "idp-subject-12" };
+    const fetch = routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/users": { body: { items: [person] } },
+      "GET /api/v1/directory": { body: { ...keycloak, mode: "local", syncMinutes: null, lastSync: null } },
+      ["PUT /api/v1/users/" + person.id + "/access"]: { body: { ok: true } },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit access" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("idp-subject-12")).toBeInTheDocument();
+    await userEvent.selectOptions(dialog.getByRole("combobox"), "member");
+    await userEvent.type(dialog.getByLabelText("Teams, separated by commas"), "Operations, Support");
+    await userEvent.click(dialog.getByRole("button", { name: "Save access" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const update = fetch.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(String(update?.[1]?.body))).toEqual({
+      role: "member",
+      subject: "idp-subject-12",
+      teams: ["Operations", "Support"],
+    });
   });
 
   it("explains sign-in roles and hides the sync for OIDC", async () => {

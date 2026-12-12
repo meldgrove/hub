@@ -5,7 +5,7 @@ import { roleSchema } from "@hub/shared/roles";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { credentials, oauthClients, oauthGrants, users } from "../db/schema";
-import { directory } from "../directory";
+import { assignedStaff, freshRole } from "../directory/access";
 import { AppError } from "../http/errors";
 import type { AgentPrincipal } from "./principal";
 
@@ -82,26 +82,6 @@ export async function issueCredential(
 /** How often the last use of a token is written at most. */
 export const LAST_USED_RESOLUTION_MS = 60_000;
 
-/**
- * Whether a person's connected apps may act for them: only while the
- * person has a role, and, where roles come from the sign-in (DIRECTORY=oidc),
- * only as long as a session could rely on the role of their last sign-in.
- * So apps stop when the directory takes the role away, or some days after
- * the provider stops letting the person in.
- */
-export function agentAccess(
-  person: { role: string | null; roleCheckedAt: Date | null },
-  now = new Date(),
-): "allowed" | "no_access" | "sign_in_needed" {
-  if (!roleSchema.safeParse(person.role).success) return "no_access";
-  const maxAge = directory().roleMaxAgeSeconds;
-  if (maxAge === null) return "allowed";
-  if (!person.roleCheckedAt || now.getTime() - person.roleCheckedAt.getTime() > maxAge * 1000) {
-    return "sign_in_needed";
-  }
-  return "allowed";
-}
-
 /** The 401 for an app whose person has to sign in again. */
 export function signInNeeded() {
   const { APP_NAME } = config();
@@ -117,7 +97,7 @@ export function signInNeeded() {
  * (`Authorization: Bearer hub_at_…`), or null when the token is unknown,
  * expired, revoked, its app was disconnected, or its person has no role.
  * Throws `signInNeeded()` when its person has to sign in again
- * (`agentAccess`). Refresh tokens are not accepted here.
+ * after the role expires. Refresh tokens are not accepted here.
  */
 export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPrincipal | null> {
   if (!token.startsWith(CREDENTIAL_PREFIXES.oauth_access) || token.length > 200) return null;
@@ -132,11 +112,11 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
         email: users.email,
         name: users.name,
         role: users.role,
-        roleCheckedAt: users.roleCheckedAt,
         image: users.image,
         locale: users.locale,
         timeZone: users.timeZone,
       },
+      fresh: sql<boolean>`${freshRole(now)}`,
       clientName: oauthClients.name,
       crmBinding: oauthGrants.crmBinding,
       grantRevokedAt: oauthGrants.revokedAt,
@@ -147,6 +127,8 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
     .innerJoin(oauthClients, eq(oauthClients.id, oauthGrants.clientId))
     .where(
       and(
+        assignedStaff(),
+        eq(oauthGrants.userId, users.id),
         eq(credentials.tokenHash, hashToken(token)),
         eq(credentials.kind, "oauth_access"),
         isNull(credentials.revokedAt),
@@ -154,9 +136,7 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
       ),
     );
   if (!row || row.grantRevokedAt || !row.grantId) return null;
-  const access = agentAccess(row.user, now);
-  if (access === "no_access") return null;
-  if (access === "sign_in_needed") throw signInNeeded();
+  if (!row.fresh) throw signInNeeded();
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > LAST_USED_RESOLUTION_MS) {
     await db.update(credentials).set({ lastUsedAt: now }).where(eq(credentials.id, row.id));
     await db.update(oauthGrants).set({ lastUsedAt: now }).where(eq(oauthGrants.id, row.grantId));

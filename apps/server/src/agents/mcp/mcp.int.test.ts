@@ -272,10 +272,13 @@ describe("the MCP endpoint", () => {
       message: expect.stringContaining("Sign in to Hub again"),
       data: { code: "sign_in_needed" },
     });
-    // The directory sync keeps roles current (DIRECTORY=keycloak): no expiry.
+    // A changed source cannot authorize the old session, even with fresh claims.
     process.env.DIRECTORY = "keycloak";
     resetConfigForTests();
-    expect((await rpc(claude.token, "tools/list")).status).toBe(200);
+    await db.update(users).set({ roleCheckedAt: new Date() }).where(eq(users.id, ada.id));
+    expect((await rpc(claude.token, "tools/list")).status).toBe(401);
+    delete process.env.DIRECTORY;
+    resetConfigForTests();
 
     // Disconnected in My settings.
     const apps = await request("GET", "/api/v1/agents/apps", { userId: ada.id });

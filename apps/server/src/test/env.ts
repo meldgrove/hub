@@ -15,4 +15,3 @@ process.env.LOG_LEVEL = "silent";
 process.env.OIDC_ISSUER ??= "http://localhost:8110/realms/hub";
 process.env.OIDC_CLIENT_ID ??= "hub";
 process.env.OIDC_CLIENT_SECRET ??= "test-client-secret";
-process.env.ADMIN_EMAILS ??= "root@example.org";

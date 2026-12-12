@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { highestRole, type Role } from "@hub/shared/roles";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
@@ -9,7 +9,7 @@ import { putSetting } from "../core/settings";
 import { logger } from "../logger";
 import { roleGroups } from "./groups";
 import { displayNameOf, type KeycloakClient, type KeycloakUser } from "./keycloak";
-import { grantedRole } from "./admins";
+import { requireAuthority, revokeStaff } from "./access";
 import { deactivateOtherTeams, setUserTeams, upsertTeam } from "./teams";
 
 const lastSyncSchema = z.object({
@@ -30,7 +30,10 @@ export async function directoryStatus(
   const groups = roleGroups();
   return {
     mode,
-    groups: { member: groups.member, admin: groups.admin, teams: config().GROUP_TEAMS },
+    groups:
+      mode === "local"
+        ? { member: null, admin: null, teams: null }
+        : { member: groups.member, admin: groups.admin, teams: config().GROUP_TEAMS },
     syncMinutes,
     lastSync: lastSync.success ? lastSync.data : null,
   };
@@ -45,13 +48,13 @@ type FoundTeam = { id: string; name: string; members: Set<string> };
  * teams, so people are known before they ever sign in. People who left every
  * group lose their role; teams that are gone become inactive. Runs in one
  * transaction under a lock, so two processes never sync at once. `skipped`
- * counts people whose Hub account belongs to another Keycloak user (a reused
- * email address), or who would claim an unbound account (ADMIN_EMAILS) with
- * an unverified address; they keep no role until an admin resolves it.
+ * counts disabled accounts and identity conflicts. Email can veto an update
+ * but it can never bind a new subject to an existing account.
  */
 export async function syncDirectory(client: KeycloakClient): Promise<{ people: number; skipped: number }> {
   const db = getDb();
   try {
+    const checkedAt = new Date();
     const found = new Map<string, Found>();
     for (const [role, path] of Object.entries(roleGroups()) as [Role, string | null][]) {
       if (!path) continue;
@@ -79,28 +82,41 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
         )
         .then((result) => result.rows);
       if (!lock?.locked) return null;
-      const admins = config().adminEmails;
+      await requireAuthority(tx);
+      const changed: string[] = [];
       const userIds = new Map<string, string>();
       let skipped = 0;
-      const skip = (userId: string, reason: "bound_to_other" | "email_unverified") => {
+      const skip = (userId: string, reason: "subject_conflict" | "disabled" | "stale") => {
         logger.warn({ userId, reason }, "directory sync: skipped an account");
         skipped += 1;
       };
       for (const { user, roles } of people) {
         const email = user.email!.trim().toLowerCase();
         const name = displayNameOf(user);
-        const columns = { id: users.id, email: users.email, directoryId: users.directoryId };
-        /** The person's entry: bound to this subject, or else the one with the email address. */
+        const columns = {
+          id: users.id,
+          email: users.email,
+          directoryId: users.directoryId,
+          disabled: users.staffDisabled,
+          role: users.role,
+          checkedAt: users.roleCheckedAt,
+        };
+        /** Only the exact subject may update the existing entry. */
         const find = async () => {
-          const [bySubject] = await tx.select(columns).from(users).where(eq(users.directoryId, user.id));
+          const [bySubject] = await tx
+            .select(columns)
+            .from(users)
+            .where(eq(users.directoryId, user.id))
+            .for("update");
           if (bySubject) return bySubject;
-          const [byEmail] = await tx.select(columns).from(users).where(eq(users.email, email));
+          const [byEmail] = await tx.select(columns).from(users).where(eq(users.email, email)).for("update");
           return byEmail;
         };
         const values = {
           name,
-          ...grantedRole(email, highestRole(roles), "directory"),
-          roleCheckedAt: new Date(),
+          role: highestRole(roles),
+          roleSource: "directory",
+          roleCheckedAt: checkedAt,
           directoryId: user.id,
           updatedAt: new Date(),
         };
@@ -119,62 +135,41 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
           existing = await find();
           if (!existing) throw new Error("directory sync: a new entry conflicts with one it cannot find");
         }
-        // The email address claims an entry only when no other subject is bound to it:
-        // a reused address must not take over the account (and sessions) of the person before.
-        if (existing.directoryId && existing.directoryId !== user.id) {
-          skip(existing.id, "bound_to_other");
+        if (existing.directoryId !== user.id || existing.disabled) {
+          skip(existing.id, existing.disabled ? "disabled" : "subject_conflict");
           continue;
         }
-        // An entry nobody is bound to yet (ADMIN_EMAILS) only by a verified address,
-        // as at sign-in: anyone may type any email into their own Keycloak profile.
-        if (!existing.directoryId && user.emailVerified !== true) {
-          skip(existing.id, "email_unverified");
+        if (existing.checkedAt && existing.checkedAt > checkedAt) {
+          skip(existing.id, "stale");
           continue;
         }
+        if (existing.role && existing.role !== values.role) changed.push(existing.id);
         // A new email address only when no one else has it.
         const [taken] =
           existing.email === email
             ? []
             : await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
-        // A sign-in may have bound the entry to another subject since it was read.
-        const [updated] = await tx
+        await tx
           .update(users)
           .set({ ...values, ...(taken ? {} : { email }) })
-          .where(
-            and(eq(users.id, existing.id), or(isNull(users.directoryId), eq(users.directoryId, user.id))),
-          )
-          .returning({ id: users.id });
-        if (!updated) {
-          skip(existing.id, "bound_to_other");
-          continue;
-        }
+          .where(eq(users.id, existing.id));
         userIds.set(user.id, existing.id);
       }
-      // Everyone else with a role from groups has left them. That includes roles
-      // from sign-ins under DIRECTORY=oidc before the switch to Keycloak.
-      const ids = people.map((entry) => entry.user.id);
-      await tx
+      // A newer sign-in must not be overwritten by this sync's older snapshot.
+      const ids = [...userIds.values()];
+      const removed = await tx
         .update(users)
-        .set({ role: null, roleSource: null, roleCheckedAt: new Date(), updatedAt: new Date() })
+        .set({ role: null, roleSource: null, roleCheckedAt: checkedAt, updatedAt: new Date() })
         .where(
           and(
-            inArray(users.roleSource, ["directory", "sign_in"]),
             isNotNull(users.role),
-            ids.length > 0 ? notInArray(users.directoryId, ids) : sql`true`,
-            admins.length > 0 ? notInArray(users.email, admins) : sql`true`,
+            or(isNull(users.roleCheckedAt), lte(users.roleCheckedAt, checkedAt)),
+            ids.length > 0 ? notInArray(users.id, ids) : undefined,
           ),
-        );
-
-      // ADMIN_EMAILS may be outside the role groups and still in teams.
-      if (admins.length > 0) {
-        const environmentAdmins = await tx
-          .select({ id: users.id, directoryId: users.directoryId })
-          .from(users)
-          .where(and(inArray(users.email, admins), isNotNull(users.directoryId)));
-        for (const admin of environmentAdmins) {
-          if (!userIds.has(admin.directoryId!)) userIds.set(admin.directoryId!, admin.id);
-        }
-      }
+        )
+        .returning({ id: users.id });
+      for (const { id } of removed) await setUserTeams(tx, id, []);
+      await revokeStaff(tx, [...changed, ...removed.map((person) => person.id)]);
 
       if (teamsGroup) {
         const teamIds = new Map<string, string>();
@@ -200,9 +195,7 @@ export async function syncDirectory(client: KeycloakClient): Promise<{ people: n
         ok: true,
         message:
           `Synced ${synced} people and ${foundTeams.length} teams` +
-          (skipped > 0
-            ? `; skipped ${skipped} whose account belongs to another Keycloak user or whose email is not verified`
-            : ""),
+          (skipped > 0 ? `; skipped ${skipped} disabled, conflicting or outdated entries` : ""),
         people: synced,
         skipped,
       });

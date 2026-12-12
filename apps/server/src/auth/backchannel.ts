@@ -40,6 +40,8 @@ async function signingKeys(issuer: string): Promise<JWTVerifyGetKey> {
   if (!response?.ok) throw new LogoutTokenError("Could not read the provider's discovery document");
   const discovery = discoverySchema.safeParse(await response.json().catch(() => null));
   if (!discovery.success) throw new LogoutTokenError("The provider's discovery document has no signing keys");
+  if (discovery.data.issuer !== config().OIDC_ISSUER)
+    throw new LogoutTokenError("The provider's discovery issuer does not match");
   providerKeys = { issuer, keys: createRemoteJWKSet(new URL(discovery.data.jwks_uri)) };
   return providerKeys.keys;
 }
@@ -54,7 +56,7 @@ export async function verifyLogoutToken(
   let payload: unknown;
   try {
     ({ payload } = await jwtVerify(token, keys ?? (await signingKeys(issuer)), {
-      issuer: [issuer, `${issuer}/`],
+      issuer: settings.OIDC_ISSUER,
       audience: settings.OIDC_CLIENT_ID,
       requiredClaims: ["iat", "jti"],
       maxTokenAge: "10m",

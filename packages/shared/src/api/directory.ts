@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Where roles and teams come from, and how the last sync went. */
 export const directoryStatusSchema = z.object({
-  mode: z.enum(["keycloak", "oidc"]),
+  mode: z.enum(["keycloak", "oidc", "local"]),
   groups: z.object({
     member: z.string().nullable(),
     admin: z.string().nullable(),

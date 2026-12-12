@@ -4,7 +4,7 @@ import { logger } from "./logger";
 import { closeDb, getDb } from "./db/client";
 import { assertCurrentData, runMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
-import { ensureEnvironmentAdmins } from "./directory";
+import { prepareDirectory } from "./directory/access";
 import { flushErrorReports } from "./error-reporting";
 import { startWorker, type Stop } from "./worker";
 
@@ -24,10 +24,10 @@ async function main() {
     await closeDb();
     return;
   }
+  await prepareDirectory(getDb());
   let server: ReturnType<typeof serve> | undefined;
   const stops: Stop[] = [];
   if (role === "all" || role === "web") {
-    await ensureEnvironmentAdmins(getDb());
     const app = createApp();
     server = serve({ fetch: app.fetch, port: settings.PORT, hostname: settings.HOST }, (info) => {
       logger.info({ port: info.port, url: settings.APP_URL }, "web app listening");

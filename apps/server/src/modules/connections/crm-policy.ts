@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { crmPolicyInput, type CrmPolicy, type CrmPolicyInput } from "@hub/shared/api/crm";
-import { agentAccess } from "../../agents/credentials";
+import { currentMember } from "../../directory/access";
 import { config } from "../../config";
 import { audit } from "../../core/audit";
 import type { Command } from "../../core/modules";
@@ -32,21 +32,7 @@ export async function publicPolicy(): Promise<CrmPolicy> {
   return { origin, enabled, ai };
 }
 
-/** Refuse stale directory roles for CRM even in sync mode. */
-export async function currentMember(db: DbOrTx, id: string) {
-  const [user] = await db
-    .select({ role: users.role, roleCheckedAt: users.roleCheckedAt, email: users.email, id: users.id })
-    .from(users)
-    .where(eq(users.id, id));
-  if (!user?.roleCheckedAt || agentAccess(user) !== "allowed") return null;
-  const settings = config();
-  if (
-    settings.DIRECTORY === "keycloak" &&
-    Date.now() - user.roleCheckedAt.getTime() > 2 * settings.DIRECTORY_SYNC_MINUTES * 60_000
-  )
-    return null;
-  return user;
-}
+export { currentMember };
 
 export async function saveCrmPolicy(userId: string, input: CrmPolicyInput) {
   const { enabled, ai } = parseWith(crmPolicyInput, input);

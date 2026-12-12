@@ -12,7 +12,7 @@ vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
 
 function idToken(claims: Record<string, unknown>) {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "RS256" })}.${encode({ sub: "subject-1", ...claims })}.signature`;
+  return `${encode({ alg: "RS256" })}.${encode({ sub: "subject-1", iss: process.env.OIDC_ISSUER, aud: process.env.OIDC_CLIENT_ID, ...claims })}.signature`;
 }
 
 async function signedIn(email: string, claims: Record<string, unknown>, subject = "subject-1") {
@@ -116,21 +116,36 @@ describe("roles and teams at sign-in from the groups claim (DIRECTORY=oidc)", ()
     expect((await roleOf(user.id)).role).toBe("member");
   });
 
-  it("moves the subject to the person who signs in with it", async () => {
+  it("refuses to transfer a subject to a different local account", async () => {
     const directory = createDirectory();
     const before = await signedIn("old@example.org", { groups: ["hub"] });
     expect(await directory.admit(before.id, before.tokens)).toBe("member");
-    // The provider changed the address: Better Auth creates a new entry.
-    const after = await signedIn("new@example.org", { groups: ["hub"] });
-    expect(await directory.admit(after.id, after.tokens)).toBe("member");
-    expect(await roleOf(after.id)).toMatchObject({ role: "member", directoryId: "subject-1" });
-    expect(await roleOf(before.id)).toMatchObject({ role: null, directoryId: null });
+    const after = await createUser(null, { email: "new@example.org" });
+    expect(await directory.admit(after.id, before.tokens)).toBeNull();
+    expect(await roleOf(after.id)).toMatchObject({ role: null, directoryId: null });
+    expect(await roleOf(before.id)).toMatchObject({ role: "member", directoryId: "subject-1" });
   });
 
-  it("always lets ADMIN_EMAILS in, with their teams", async () => {
-    const root = await signedIn("root@example.org", { groups: ["/teams/Board"] });
-    expect(await createDirectory().admit(root.id, root.tokens)).toBe("admin");
-    expect(await teamNames(root.id)).toEqual(["Board"]);
+  it("pins issuer, subject, audience and authorized party", async () => {
+    const person = await signedIn("root@example.org", {});
+    const directory = createDirectory();
+    for (const invalid of [
+      { iss: "https://other.invalid" },
+      { sub: "" },
+      { aud: "other" },
+      { aud: ["hub", "other"] },
+      { azp: "other" },
+    ]) {
+      expect(
+        await directory.admit(person.id, { idToken: idToken({ ...invalid, groups: ["hub-admins"] }) }),
+      ).toBeNull();
+    }
+    expect(await directory.admit(person.id, person.tokens)).toBeNull();
+    expect(
+      await directory.admit(person.id, {
+        idToken: idToken({ groups: ["hub"], aud: ["hub", "other"], azp: "hub" }),
+      }),
+    ).toBe("member");
   });
 
   it("matches groups and subgroups, reads the claim as a list, and skips turned-off groups", async () => {
@@ -202,9 +217,10 @@ function fakeKeycloak(
 }
 
 describe("Keycloak (DIRECTORY=keycloak)", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.DIRECTORY = "keycloak";
     resetConfigForTests();
+    await resetDatabase();
   });
 
   it("reads the person's groups at sign-in", async () => {
@@ -214,19 +230,20 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     expect((await roleOf(user.id)).roleSource).toBe("directory");
   });
 
-  it("keeps the last known role when Keycloak cannot be read", async () => {
+  it("refuses a session when Keycloak cannot be read", async () => {
     const directory = createDirectory({
       keycloak: { ...fakeKeycloak({}), userGroups: async () => Promise.reject(new Error("down")) },
     });
     const user = await signedIn("ada@example.org", {}, "kc-2");
     await getDb().update(users).set({ role: "member", directoryId: "kc-2" }).where(eq(users.id, user.id));
-    expect(await directory.admit(user.id, user.tokens)).toBe("member");
+    expect(await directory.admit(user.id, user.tokens)).toBeNull();
   });
 
   it("syncs everyone in the groups with their teams, and removes roles of people who left", async () => {
     const leaver = await createUser("member", { email: "leaver@example.org" });
     await getDb().update(users).set({ directoryId: "kc-old" }).where(eq(users.id, leaver.id));
     const known = await createUser(null, { email: "erin@example.org" });
+    await getDb().update(users).set({ directoryId: "kc-erin" }).where(eq(users.id, known.id));
     const erin = {
       id: "kc-erin",
       email: "Erin@example.org",
@@ -282,7 +299,7 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     ]);
   });
 
-  it("updates a person whom a first sign-in creates while the sync runs", async () => {
+  it("never takes over an unbound address created during a sync", async () => {
     const ada = { id: "kc-ada", email: "ada@example.org", emailVerified: true, firstName: "Ada" };
     const directory = createDirectory({ keycloak: fakeKeycloak({ "/hub-admins": [ada] }) });
     // The sign-in creates Ada in its own transaction and has not committed yet.
@@ -301,14 +318,14 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
         })
         .toBeGreaterThan(0);
       await signIn.query("commit");
-      expect(await sync).toEqual({ people: 1, skipped: 0 });
+      expect(await sync).toEqual({ people: 0, skipped: 1 });
     } finally {
       // After a failure the sync must not stay blocked; after the commit this does nothing.
       await signIn.query("rollback");
       signIn.release();
     }
     const [row] = await getDb().select().from(users).where(eq(users.email, "ada@example.org"));
-    expect(row).toMatchObject({ role: "admin", roleSource: "directory", directoryId: "kc-ada", name: "Ada" });
+    expect(row).toMatchObject({ role: null, roleSource: null, directoryId: null, name: "ada" });
   });
 
   it("removes the role of the last person who left the groups", async () => {
@@ -338,13 +355,12 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     expect((await directory.status()).lastSync).toMatchObject({
       people: 0,
       skipped: 1,
-      message:
-        "Synced 0 people and 0 teams; skipped 1 whose account belongs to another Keycloak user or whose email is not verified",
+      message: "Synced 0 people and 0 teams; skipped 1 disabled, conflicting or outdated entries",
     });
   });
 
-  it("binds an account nobody signed in to only by a verified email address", async () => {
-    const root = await createUser(null, { email: "root@example.org" }); // ADMIN_EMAILS in test/env.ts
+  it("refuses to bind an unclaimed account even by a verified email address", async () => {
+    const root = await createUser(null, { email: "root@example.org" });
     const claimant = { id: "kc-claimant", email: "root@example.org", emailVerified: false };
     const directory = createDirectory({ keycloak: fakeKeycloak({ "/hub": [claimant] }) });
     expect(await directory.sync!.run()).toEqual({ people: 0, skipped: 1 });
@@ -353,8 +369,8 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     const verified = createDirectory({
       keycloak: fakeKeycloak({ "/hub": [{ ...claimant, id: "kc-root", emailVerified: true }] }),
     });
-    expect(await verified.sync!.run()).toEqual({ people: 1, skipped: 0 });
-    expect(await roleOf(root.id)).toMatchObject({ role: "admin", directoryId: "kc-root" });
+    expect(await verified.sync!.run()).toEqual({ people: 0, skipped: 1 });
+    expect(await roleOf(root.id)).toMatchObject({ role: null, directoryId: null });
   });
 
   it("skips an account that a sign-in binds to another subject while the sync runs", async () => {
@@ -397,23 +413,24 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     expect(await roleOf(kim.id)).toMatchObject({ role: null, directoryId: "kc-signed-in" });
   });
 
-  it("sets the teams of ADMIN_EMAILS outside the role groups", async () => {
-    const root = await createUser(null, { email: "root@example.org" }); // ADMIN_EMAILS in test/env.ts
-    await getDb().update(users).set({ directoryId: "kc-root" }).where(eq(users.id, root.id));
-    const rootInKeycloak = { id: "kc-root", email: "root@example.org" };
-    await createDirectory({
-      keycloak: fakeKeycloak({ "/hub": [{ id: "kc-erin", email: "erin@example.org" }] }, {}, [
-        { id: "g-fin", name: "Finance", members: [rootInKeycloak] },
-      ]),
-    }).sync!.run();
-    expect(await teamNames(root.id)).toEqual(["Finance"]);
+  it("rechecks team membership as well as roles at sign-in", async () => {
+    const person = await signedIn("staff@example.org", {}, "kc-1");
+    const groups = { "kc-1": ["/hub", "/teams/Finance/Accounts"] };
+    const directory = createDirectory({
+      keycloak: fakeKeycloak({}, groups, [{ id: "kc-fin", name: "Finance", members: [] }]),
+    });
+    expect(await directory.admit(person.id, person.tokens)).toBe("member");
+    expect(await teamNames(person.id)).toEqual(["Finance"]);
+    groups["kc-1"] = ["/hub"];
+    expect(await directory.admit(person.id, person.tokens)).toBe("member");
+    expect(await teamNames(person.id)).toEqual([]);
   });
 
   it("reports the sync interval and the last sync, also a failed one", async () => {
     const directory = createDirectory({
       keycloak: fakeKeycloak({ "/hub": [{ id: "kc-oscar", email: "oscar@example.org" }] }),
     });
-    expect(directory.roleMaxAgeSeconds).toBeNull();
+    expect(directory.roleMaxAgeSeconds).toBe(1800);
     expect(await directory.status()).toMatchObject({ mode: "keycloak", syncMinutes: 15, lastSync: null });
     await directory.sync!.run();
     expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 1, skipped: 0 });

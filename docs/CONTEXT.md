@@ -141,12 +141,12 @@ set (or the Hub's people's). Everyone else is **external**.
 ### People and access
 
 **Person**: someone the sign-in or the directory sync knows (`users`). With
-a role, they have access. _Avoid_: user, for people in the domain.
+a current role, they have access. _Avoid_: user, for people in the domain.
 
-**Role**: member or admin, from groups at the identity provider. The Hub
-never edits roles.
+**Role**: member or admin, assigned by provider groups or explicitly by an
+admin when local assignments are enabled.
 
-**Team**: a subgroup of the teams group at the identity provider.
+**Team**: a subgroup at the identity provider or a local team in local mode.
 
 ### The day
 

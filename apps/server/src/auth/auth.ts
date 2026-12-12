@@ -9,14 +9,14 @@ import { accounts, authRateLimits, sessions, users, verifications } from "../db/
 import { CLIENT_IP_HEADER } from "../http/client-ip";
 import { logger } from "../logger";
 import { directory, type SignInTokens } from "../directory";
-import { jwtClaims } from "../directory/claims";
+import { identityClaims } from "../directory/sign-in";
 
 const SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 7;
 
 /**
  * Sign-in only through the OpenID Connect provider. Anyone the provider
  * knows may try; a session starts only when the person has a role, which
- * the directory decides from their groups at every sign-in.
+ * the directory checks at every sign-in.
  */
 function createAuth() {
   const settings = config();
@@ -24,7 +24,11 @@ function createAuth() {
   const callbackTokens = new WeakMap<Request, SignInTokens>();
   const rememberTokens = async (tokens: SignInTokens, context: { request?: Request } | null) => {
     const request = context?.request;
-    if (!request || new URL(request.url).pathname !== "/api/auth/callback/oidc" || !tokens.idToken) {
+    if (
+      !request ||
+      new URL(request.url).pathname !== "/api/auth/callback/oidc" ||
+      !identityClaims(tokens.idToken)
+    ) {
       return false;
     }
     callbackTokens.set(request, tokens);
@@ -76,13 +80,8 @@ function createAuth() {
         // Better Auth calls this before writing the account link or profile.
         const binding = await directory().subjectBinding(user.id, subject);
         if (binding === "other") return { error: "oidc_subject_mismatch" };
-        // An entry nobody has signed in to yet (ADMIN_EMAILS, or one whose
-        // subject moved on) is linked by its email address. Only when the
-        // provider verified that address: otherwise whoever may set their own
-        // email at the provider would take the entry over, with its role.
-        if (binding === "none" && source.action === "link-account" && user.emailVerified !== true) {
-          return { error: "oidc_email_unverified" };
-        }
+        // A pre-synced subject may link on first use. Matching email alone never proves ownership.
+        if (binding === "none" && source.action === "link-account") return { error: "oidc_subject_required" };
       },
     },
     session: {
@@ -90,15 +89,13 @@ function createAuth() {
       // The provider's session ID, so a back-channel logout ends this session.
       additionalFields: { oidcSid: { type: "string", required: false, input: false } },
       // Claim-based roles can only be refreshed by signing in again.
-      disableSessionRefresh: directory().roleMaxAgeSeconds !== null,
+      disableSessionRefresh: !directory().sync,
       updateAge: 60 * 60 * 24,
       // Protected routes check the current session and role in the database.
       cookieCache: { enabled: true, maxAge: 60 },
     },
     account: {
-      // The directory sync (or ADMIN_EMAILS) may know a person by email
-      // before their first sign-in, which links the provider's account to
-      // that entry. The organization's own provider vouches for the address.
+      // Keycloak may know the exact subject before its first sign-in. The validator above checks it.
       accountLinking: {
         enabled: true,
         trustedProviders: ["oidc"],
@@ -145,13 +142,13 @@ function createAuth() {
       },
       session: {
         create: {
-          // Roles follow the groups at every sign-in; no role, no session.
+          // Every sign-in requires a role from the configured source.
           before: async (session, context) => {
             const tokens = context?.request && callbackTokens.get(context.request);
             if (!tokens) return false;
             const role = await directory().admit(session.userId, tokens);
             if (!role) return false;
-            const sid = jwtClaims(tokens.idToken)?.sid;
+            const sid = identityClaims(tokens.idToken)?.claims.sid;
             return { data: { ...session, oidcSid: typeof sid === "string" && sid ? sid : null } };
           },
           after: async (session) => {

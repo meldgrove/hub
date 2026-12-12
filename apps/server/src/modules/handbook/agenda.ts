@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { SPACE_ROLES } from "@hub/shared/handbook/roles";
 import type { AgendaSource } from "../../agenda/source";
 import { getDb } from "../../db/client";
+import { currentStaff } from "../../directory/access";
 import { users } from "../../db/schema";
 import type { Principal } from "./principal";
 import { changeSets, spaceMembers, spaces } from "./schema";
@@ -18,7 +19,7 @@ export const handbookAgenda: AgendaSource = {
     const [user] = await db
       .select({ email: users.email, name: users.name, role: users.role })
       .from(users)
-      .where(eq(users.id, person.id));
+      .where(and(currentStaff(), eq(users.id, person.id)));
     if (!user?.role) return { state: "ok", items: [], rest: 0 };
     const principal: Principal = {
       kind: "user",

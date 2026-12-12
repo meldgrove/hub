@@ -43,10 +43,11 @@ it("accepts the existing subject and rejects a changed subject before account li
   });
 });
 
-it("links an account nobody signed in to only with an email address the provider verified", async () => {
-  // ADMIN_EMAILS creates this entry before anyone signs in (test/env.ts).
+it("never links unbound accounts by email alone", async () => {
   const root = await createUser(null, { email: "root@example.org" });
   const validate = auth().options.user.validateUserInfo;
-  await expect(validate(linking(root.id, "someone"))).resolves.toEqual({ error: "oidc_email_unverified" });
-  await expect(validate(linking(root.id, "root-subject", true))).resolves.toBeUndefined();
+  await expect(validate(linking(root.id, "someone"))).resolves.toEqual({ error: "oidc_subject_required" });
+  await expect(validate(linking(root.id, "root-subject", true))).resolves.toEqual({
+    error: "oidc_subject_required",
+  });
 });
