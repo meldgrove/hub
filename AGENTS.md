@@ -13,8 +13,8 @@ domain language is in `docs/CONTEXT.md` (use its words).
 
 ## Stack
 
-npm workspaces, Node.js 26, strict TypeScript, Oxlint (`.oxlintrc.json`) and
-Prettier.
+npm workspaces, Node.js 26, strict TypeScript 7, Oxlint (`.oxlintrc.json`)
+and Prettier.
 
 - `apps/server`: Hono (API under `/api/v1`), Better Auth (OIDC sign-in under
   `/api/auth`), jose (back-channel logout tokens), Drizzle ORM on PostgreSQL,
