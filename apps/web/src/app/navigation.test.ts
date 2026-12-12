@@ -75,6 +75,7 @@ describe("adminNavigationFor", () => {
       "Logbook settings",
       "Meetings settings",
       "Handbook spaces",
+      "CRM contacts",
       "AI activity",
       "Audit log",
     ]);
@@ -83,7 +84,9 @@ describe("adminNavigationFor", () => {
   });
 
   it("leaves out the entries of modules that are off", () => {
-    const active = MODULES.filter((module) => !["logbook", "meetings", "handbook"].includes(module.id));
+    const active = MODULES.filter(
+      (module) => !["logbook", "meetings", "handbook", "connections"].includes(module.id),
+    );
     expect(labels(adminNavigationFor(active, "admin", "de"))).toEqual([
       "Zugriff",
       "KI-Modell",

@@ -40,6 +40,7 @@ export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPr
   return {
     kind: "user",
     id: row.id,
+    sessionId: session.session.id,
     email: row.email,
     name: row.name,
     role: role.data,

@@ -3,8 +3,7 @@ import { defineMessages } from "@/i18n";
 export const messages = defineMessages({
   en: {
     title: "Connected accounts",
-    description:
-      "Your own accounts, for your overview. The Hub only reads, only for you, and keeps no emails, meetings or tasks.",
+    description: "The Hub reads from your own accounts. It keeps no emails, meetings, tasks or CRM results.",
     google: "Google",
     googleHint: "Today's meetings from your calendar and important emails from Gmail.",
     notion: "Notion",
@@ -32,7 +31,7 @@ export const messages = defineMessages({
   de: {
     title: "Verbundene Konten",
     description:
-      "Deine eigenen Konten, für deine Übersicht. Der Hub liest nur, nur für dich, und speichert keine E-Mails, Termine oder Aufgaben.",
+      "Der Hub liest aus deinen eigenen Konten. Er speichert keine E-Mails, Termine, Aufgaben oder CRM-Treffer.",
     google: "Google",
     googleHint: "Heutige Termine aus deinem Kalender und wichtige E-Mails aus Gmail.",
     notion: "Notion",

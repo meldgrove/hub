@@ -4,6 +4,8 @@ import type { Role } from "@hub/shared/roles";
 /** The signed-in person of a request (someone with access: a role). */
 export type UserPrincipal = {
   kind: "user";
+  /** Session row ID for a browser request. Never the session token. */
+  sessionId?: string;
   id: string;
   email: string;
   name: string;

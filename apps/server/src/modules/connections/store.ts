@@ -1,4 +1,4 @@
-import { and, eq, exists, lt, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, lt, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Provider } from "@hub/shared/api/connections";
 import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
@@ -20,11 +20,11 @@ export function providerAvailable(provider: Provider): boolean {
 }
 
 /** Where the provider sends the person back after they granted access. */
-export function redirectUri(provider: Provider): string {
+export function redirectUri(provider: Provider | "crm"): string {
   return `${config().APP_URL}/api/v1/connections/${provider}/callback`;
 }
 
-export async function getConnection(db: DbOrTx, userId: string, provider: Provider) {
+export async function getConnection(db: DbOrTx, userId: string, provider: Provider | "crm") {
   const [row] = await db
     .select()
     .from(connections)
@@ -32,12 +32,18 @@ export async function getConnection(db: DbOrTx, userId: string, provider: Provid
   return row;
 }
 
-/** The person has an account that can be read. */
+/** Only accounts used in the brief can start one. */
 export async function hasActiveConnection(db: DbOrTx, userId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: connections.id })
     .from(connections)
-    .where(and(eq(connections.userId, userId), eq(connections.status, "active")))
+    .where(
+      and(
+        eq(connections.userId, userId),
+        eq(connections.status, "active"),
+        inArray(connections.provider, ["google", "notion"]),
+      ),
+    )
     .limit(1);
   return row !== undefined;
 }
@@ -48,7 +54,13 @@ export function withActiveConnection(db: DbOrTx, userId: AnyColumn): SQL {
     db
       .select({ id: connections.id })
       .from(connections)
-      .where(and(eq(connections.userId, userId), eq(connections.status, "active"))),
+      .where(
+        and(
+          eq(connections.userId, userId),
+          eq(connections.status, "active"),
+          inArray(connections.provider, ["google", "notion"]),
+        ),
+      ),
   );
 }
 
@@ -61,7 +73,7 @@ export async function saveConnection(
   db: DbOrTx,
   input: {
     userId: string;
-    provider: Provider;
+    provider: Provider | "crm";
     accountId: string;
     accountName: string;
     tokens: TokenSet;

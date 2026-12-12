@@ -8,7 +8,7 @@ import { logger } from "../logger";
 import { revokeGrantTokens } from "./oauth/flow";
 
 /** The apps a person connected and has not disconnected, newest first. */
-export async function connectedApps(db: Db, userId: string): Promise<ConnectedApp[]> {
+export async function connectedApps(db: Db, userId: string, crmBinding?: string): Promise<ConnectedApp[]> {
   const rows = await db
     .select({ grant: oauthGrants, client: oauthClients })
     .from(oauthGrants)
@@ -17,6 +17,7 @@ export async function connectedApps(db: Db, userId: string): Promise<ConnectedAp
     .orderBy(desc(oauthGrants.createdAt));
   return rows.map(({ grant, client }) => ({
     id: grant.id,
+    crm: crmBinding && crmBinding === grant.crmBinding ? true : undefined,
     name: client.name,
     clientHost: client.registration === "metadata_document" ? new URL(client.clientId).host : null,
     connectedAt: isoRequired(grant.createdAt),

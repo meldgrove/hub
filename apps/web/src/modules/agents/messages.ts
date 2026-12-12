@@ -16,6 +16,9 @@ export const consentMessages = defineMessages({
     mayNot: "never delete anything, and never act with more rights than you have",
     disconnect: "You can disconnect it at any time in My settings.",
     logged: "Admins can see what the app searches for, opens and changes in the Hub.",
+    crm: "Also let {app} look up CRM contacts by name",
+    crmHint:
+      "The AI provider receives names and links visible to {account} at {origin}. The Hub logs no CRM search text or results. Connecting replaces earlier permissions for this app.",
     approve: "Connect",
     deny: "Cancel",
     failed: "That did not work. Try again.",
@@ -40,6 +43,9 @@ export const consentMessages = defineMessages({
     mayNot: "nie etwas löschen und nie mehr Rechte nutzen, als du hast",
     disconnect: "Du kannst sie jederzeit unter Meine Einstellungen trennen.",
     logged: "Admins sehen, wonach die App im Hub sucht, was sie öffnet und was sie ändert.",
+    crm: "{app} darf auch nach CRM-Kontakten suchen",
+    crmHint:
+      "Der KI-Anbieter erhält die Namen und Links, die {account} auf {origin} sehen darf. Der Hub protokolliert weder CRM-Suchbegriffe noch Treffer. Die Verbindung ersetzt frühere Freigaben für diese App.",
     approve: "Verbinden",
     deny: "Abbrechen",
     failed: "Das hat nicht geklappt. Versuche es noch einmal.",
@@ -52,6 +58,7 @@ export const consentMessages = defineMessages({
 export const appsMessages = defineMessages({
   en: {
     title: "AI apps",
+    crm: "CRM contact lookup allowed",
     description: "Use the Hub in Claude, Le Chat or ChatGPT: they search and read it for you.",
     howTitle: "Connect an app",
     how: "Add a custom connector (Claude, Le Chat) or an app (ChatGPT, developer mode) with this address, then sign in when the app asks.",
@@ -67,6 +74,7 @@ export const appsMessages = defineMessages({
   },
   de: {
     title: "KI-Apps",
+    crm: "CRM-Kontaktsuche erlaubt",
     description: "Nutze den Hub in Claude, Le Chat oder ChatGPT: Sie durchsuchen und lesen ihn für dich.",
     howTitle: "App verbinden",
     how: "Füge mit dieser Adresse einen eigenen Connector (Claude, Le Chat) oder eine App (ChatGPT, Entwicklermodus) hinzu und melde dich an, wenn die App fragt.",
@@ -222,6 +230,7 @@ export const activityMessages = defineMessages({
     search: "Search",
     fetch: "Opened",
     find_people: "Looked up people",
+    find_crm_contacts: "Looked up CRM contacts",
     list_projects: "Listed projects",
     get_project: "Opened a project",
     list_tasks: "Listed tasks",
@@ -250,6 +259,7 @@ export const activityMessages = defineMessages({
     search: "Suche",
     fetch: "Geöffnet",
     find_people: "Personen gesucht",
+    find_crm_contacts: "CRM-Kontakte gesucht",
     list_projects: "Projekte aufgelistet",
     get_project: "Projekt geöffnet",
     list_tasks: "Aufgaben aufgelistet",

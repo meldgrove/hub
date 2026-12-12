@@ -19,6 +19,7 @@ export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPr
   return {
     kind: "user",
     id: user.id,
+    sessionId: headers.get("x-test-session") ?? user.id,
     email: user.email,
     name: user.name,
     role: role.data,

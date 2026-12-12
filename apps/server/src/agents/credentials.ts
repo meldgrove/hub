@@ -138,6 +138,7 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
         timeZone: users.timeZone,
       },
       clientName: oauthClients.name,
+      crmBinding: oauthGrants.crmBinding,
       grantRevokedAt: oauthGrants.revokedAt,
     })
     .from(credentials)
@@ -165,6 +166,7 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
     credentialId: row.id,
     grantId: row.grantId,
     clientName: row.clientName,
+    crmBinding: row.crmBinding,
     user: {
       kind: "user",
       id: row.user.id,

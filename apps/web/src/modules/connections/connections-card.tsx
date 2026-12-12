@@ -9,6 +9,7 @@ import { ErrorState } from "@/ui/components/states";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useConnect, useConnections, useDisconnect } from "./api";
+import { CrmRow } from "./crm-account";
 import { messages } from "./messages";
 
 const NAMES: Record<Provider, string> = { google: "Google", notion: "Notion" };
@@ -114,6 +115,7 @@ export function ConnectionsCard() {
             {connections.data.items.map((connection) => (
               <ConnectionRow key={connection.provider} connection={connection} />
             ))}
+            {connections.data.crm ? <CrmRow crm={connections.data.crm} /> : null}
           </ul>
         )}
       </CardContent>
@@ -123,7 +125,7 @@ export function ConnectionsCard() {
 
 /** Tells the person how connecting went, once, when the provider sent them back. */
 export function useConnectResult(
-  result: { provider?: Provider; connection?: ConnectResult },
+  result: { provider?: Provider | "crm"; connection?: ConnectResult },
   clear: () => void,
 ) {
   const t = useT(messages);
@@ -131,7 +133,7 @@ export function useConnectResult(
   useEffect(() => {
     if (!result.provider || !result.connection || shown.current) return;
     shown.current = true;
-    const provider = NAMES[result.provider];
+    const provider = result.provider === "crm" ? "CRM" : NAMES[result.provider];
     if (result.connection === "connected") toast.success(t("connected", { provider }));
     else if (result.connection === "cancelled") toast.info(t("cancelled", { provider }));
     else toast.error(t("failed", { provider }));

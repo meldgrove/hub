@@ -126,3 +126,29 @@ describe("ConsentPage", () => {
     expect(screen.queryByRole("button", { name: "Connect" })).not.toBeInTheDocument();
   });
 });
+
+describe("Optional CRM access", () => {
+  it.each([false, true])("sends a CRM approval only on an explicit opt-in (%s)", async (approve) => {
+    const binding = "a".repeat(64);
+    const route = "/api/v1/agents/requests/" + REQUEST_ID;
+    const fetch = routeFetch({
+      "GET /api/v1/auth-config": authConfig,
+      ["GET " + route]: {
+        body: { ...request, crm: { origin: "https://crm.example.org", account: "Alex", binding } },
+      },
+      ["POST " + route]: { body: { redirectUrl: "https://claude.example.org/return" } },
+    });
+    const onRedirect = vi.fn();
+    renderWithProviders(<ConsentPage requestId={REQUEST_ID} onRedirect={onRedirect} />);
+    const checkbox = await screen.findByRole("checkbox");
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText(/AI provider receives names and links visible to Alex/)).toBeInTheDocument();
+    if (approve) await userEvent.click(checkbox);
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await vi.waitFor(() => expect(onRedirect).toHaveBeenCalled());
+    const post = fetch.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post![1]!.body))).toStrictEqual(
+      approve ? { approve: true, crmBinding: binding } : { approve: true },
+    );
+  });
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { crmAccountSchema } from "./crm";
 
 /** Accounts each person connects for themselves. */
 export const PROVIDERS = ["google", "notion"] as const;
@@ -27,7 +28,10 @@ export const connectionSchema = z.object({
 });
 export type Connection = z.infer<typeof connectionSchema>;
 
-export const connectionListSchema = z.object({ items: z.array(connectionSchema) });
+export const connectionListSchema = z.object({
+  items: z.array(connectionSchema),
+  crm: crmAccountSchema.optional(),
+});
 export type ConnectionList = z.infer<typeof connectionListSchema>;
 
 /** Where the browser goes to grant access. */

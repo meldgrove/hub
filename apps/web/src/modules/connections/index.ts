@@ -1,5 +1,7 @@
 import { CalendarDays, CheckSquare, Mail } from "lucide-react";
 import type { WebModule } from "@/app/modules";
+import { CrmLink } from "./crm-account";
+import { routes, adminRoutes } from "./routes";
 import { ConnectionsCard } from "./connections-card";
 import {
   EmailTitle,
@@ -15,15 +17,19 @@ import { MeetingDetails } from "./prep";
 /** Like the meetings: the overview reads the person's accounts at most every two minutes. */
 const FRESH = 2 * 60_000;
 
-/** Each person's own Google and Notion accounts, read for the overview. */
+/** Each person's own Google, Notion and CRM accounts. */
 export const connectionsModule: WebModule = {
   id: "connections",
   name: { en: "Connected accounts", de: "Verbundene Konten" },
   description: {
-    en: "Each person connects their own Google and Notion accounts and sees today's meetings, important emails and Notion tasks that are due on the overview.",
-    de: "Alle verbinden ihre eigenen Google- und Notion-Konten und sehen auf der Übersicht die heutigen Termine, wichtige E-Mails und fällige Notion-Aufgaben.",
+    en: "Each person connects their own Google and Notion accounts and sees today's meetings, important emails and Notion tasks that are due on the overview. Admins can also offer CRM contact lookup.",
+    de: "Alle verbinden ihre eigenen Google- und Notion-Konten und sehen auf der Übersicht die heutigen Termine, wichtige E-Mails und fällige Notion-Aufgaben. Admins können auch die CRM-Kontaktsuche freigeben.",
   },
+  routes,
+  adminRoutes,
+  admin: [{ to: "/admin/crm", label: { en: "CRM contacts", de: "CRM-Kontakte" }, order: 46 }],
   overview: [
+    { id: "crm-search", place: "header", Component: CrmLink },
     { id: "connections-link", place: "header", Component: ManageAccountsLink },
     { id: "meetings", place: "today", Component: MeetingsCard },
   ],

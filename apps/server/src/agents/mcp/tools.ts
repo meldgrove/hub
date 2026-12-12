@@ -41,6 +41,8 @@ export type ToolContext = {
 export type ModuleTools = {
   /** A paragraph for the server's instructions: what the tools are for. */
   instructions: string;
+  /** Personal tools may require a separate, live connection permission. */
+  available?(context: ToolContext, request: Request): Promise<boolean>;
   register(server: McpServer, context: ToolContext): void;
 };
 

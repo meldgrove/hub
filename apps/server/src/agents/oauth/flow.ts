@@ -179,6 +179,7 @@ export async function decideRequest(
   principal: UserPrincipal,
   id: string,
   approve: boolean,
+  crmBinding: string | null = null,
 ): Promise<string> {
   return db.transaction(async (tx) => {
     const { request, client } = await pendingRequest(tx, principal, id);
@@ -187,7 +188,10 @@ export async function decideRequest(
       await tx.delete(oauthRequests).where(eq(oauthRequests.id, id));
       return errorRedirect(request.redirectUri, "access_denied", "The person did not allow access", state);
     }
-    const [existing] = await tx
+    // A grant's authority is immutable. Serialize consent changes even when
+    // this user and client have never had a grant before.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${principal.id + ":" + client.id}))`);
+    const previous = await tx
       .select()
       .from(oauthGrants)
       .where(
@@ -197,12 +201,21 @@ export async function decideRequest(
           isNull(oauthGrants.revokedAt),
         ),
       );
+    // Never let an earlier code, refresh token or access token inherit CRM access.
+    const replace = crmBinding !== null || previous.some((grant) => grant.crmBinding !== null);
+    if (replace) for (const grant of previous) await revokeGrantTokens(tx, grant.id, { grant: true });
+    const existing = replace ? undefined : previous[0];
     const grantId = existing
       ? existing.id
       : (
           await tx
             .insert(oauthGrants)
-            .values({ clientId: client.id, userId: principal.id, redirectUri: request.redirectUri })
+            .values({
+              clientId: client.id,
+              userId: principal.id,
+              redirectUri: request.redirectUri,
+              crmBinding,
+            })
             .returning({ id: oauthGrants.id })
         )[0]!.id;
     if (existing)

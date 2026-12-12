@@ -115,6 +115,16 @@ const schema = z
     /** OAuth client through which each person connects their own Google account; off when unset. */
     GOOGLE_CLIENT_ID: optional(z.string().min(1).max(255)),
     GOOGLE_CLIENT_SECRET: optional(z.string().min(1).max(255)),
+    /** The only permitted target for contact lookup. Never supplied by a user or an AI app. */
+    CRM_ORIGIN: optional(
+      z
+        .url()
+        .refine((value) => {
+          const url = URL.parse(value);
+          return url?.protocol === "https:" && (value === url.origin || value === url.origin + "/");
+        }, "Use an HTTPS origin without a path")
+        .transform((value) => new URL(value).origin),
+    ),
     /** Public Notion integration through which each person connects their own Notion; off when unset. */
     NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
     NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),
@@ -178,6 +188,18 @@ const schema = z
           });
         }
       }
+    }
+    if (
+      value.CRM_ORIGIN &&
+      value.NODE_ENV !== "test" &&
+      (new URL(value.APP_URL).protocol !== "https:" ||
+        value.APP_URL.replace(/\/$/, "") !== new URL(value.APP_URL).origin)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["APP_URL"],
+        message: "Connecting CRM needs an HTTPS Hub origin without a path",
+      });
     }
     const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
     if (key.length !== 32) {

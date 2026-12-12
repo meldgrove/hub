@@ -40,6 +40,7 @@ export function mcpRoutes(modules: readonly ServerModule[]) {
   mcp.use("*", publicCors);
 
   mcp.post("/", bodyLimit({ maxSize: 512 * 1024 }), async (c) => {
+    c.header("cache-control", "private, no-store");
     const token = bearerToken(c.req.raw.headers);
     let agent: AgentPrincipal | null = null;
     let refusal = { message: "Sign in: connect this app to the Hub", code: "unauthorized" };
@@ -57,10 +58,15 @@ export function mcpRoutes(modules: readonly ServerModule[]) {
       });
     }
     const active = await activeModules(getDb());
-    const tools = modules.flatMap((module) =>
+    const candidates = modules.flatMap((module) =>
       module.mcp && (module.core || active.has(module.id)) ? [module.mcp] : [],
     );
-    const server = createMcpServer({ agent, signal: c.req.raw.signal }, tools);
+    const context = { agent, signal: c.req.raw.signal };
+    const tools = [];
+    for (const group of candidates) {
+      if (!group.available || (await group.available(context, c.req.raw))) tools.push(group);
+    }
+    const server = createMcpServer(context, tools);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
