@@ -9,14 +9,20 @@ import { getDb, type DbOrTx } from "../../db/client";
 import { conflict, forbidden } from "../../http/errors";
 import { connectionRequests, connections } from "./schema";
 import { crmPolicy, currentMember, sameInstallation } from "./crm-policy";
-import { authorizationUrl, issue, revoke, type Issued } from "./crm-provider";
+import { COMBINED, SCOPE, authorizationUrl, issue, revoke, type Issued } from "./crm-provider";
 import { getConnection, removeExpiredRequests, saveConnection, type StoredConnection } from "./store";
 
 const PENDING = "crm-confirm";
 const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 const nonce = () => randomBytes(32).toString("base64url");
 const pendingKey = (session: string) => hashToken(PENDING + session);
-type Attempt = { verifier: string; session: string; installation: string; previous: string | null };
+type Attempt = {
+  scope: string;
+  verifier: string;
+  session: string;
+  installation: string;
+  previous: string | null;
+};
 type Pending = { id: string; installation: string; previous: string | null; tokens: Issued };
 
 async function enabled(db: DbOrTx, userId: string) {
@@ -27,7 +33,7 @@ async function enabled(db: DbOrTx, userId: string) {
 }
 
 /** Session-bound PKCE, with the original installation and link revision encrypted alongside the verifier. */
-export async function begin(user: UserPrincipal) {
+export async function begin(user: UserPrincipal, followUps = false) {
   const db = getDb();
   const { installation, origin } = await enabled(db, user.id);
   const session = user.sessionId;
@@ -36,7 +42,7 @@ export async function begin(user: UserPrincipal) {
   const state = nonce();
   const verifier = nonce();
   await removeExpiredRequests(db);
-  const attempt: Attempt = { verifier, session, installation, previous };
+  const attempt: Attempt = { scope: followUps ? COMBINED : SCOPE, verifier, session, installation, previous };
   await db.insert(connectionRequests).values({
     state: hashToken(state),
     userId: user.id,
@@ -44,7 +50,12 @@ export async function begin(user: UserPrincipal) {
     codeVerifier: encryptSecret(JSON.stringify(attempt)),
     expiresAt: minutesFromNow(10),
   });
-  return authorizationUrl(origin, state, createHash("sha256").update(verifier).digest("base64url"));
+  return authorizationUrl(
+    origin,
+    state,
+    createHash("sha256").update(verifier).digest("base64url"),
+    attempt.scope,
+  );
 }
 
 /** One-time callback. Hold the credentials privately until the person confirms the displayed CRM account. */
@@ -67,6 +78,10 @@ export async function callback(user: UserPrincipal, state: string, code: string 
   if (attempt.session !== user.sessionId || installation !== attempt.installation) return "failed";
   if (!code) return "cancelled";
   const tokens = await issue(origin, { code, verifier: attempt.verifier }, AbortSignal.timeout(10_000));
+  if (tokens.scope !== (attempt.scope ?? SCOPE)) {
+    await revoke(origin, tokens.refresh_token);
+    return "failed";
+  }
   const pending: Pending = { id: randomUUID(), previous: attempt.previous, installation, tokens };
   const values = { codeVerifier: encryptSecret(JSON.stringify(pending)), expiresAt: minutesFromNow(5) };
   await db
@@ -109,10 +124,11 @@ export async function accountStatus(
     origin: policy.enabled ? policy.origin : null,
     account: row?.accountName ?? null,
     connected: !!active,
+    followUps: !!active && row.scopes === COMBINED,
     binding: active ? binding(row, policy.installation!) : null,
     pending:
       pending && pending.installation === policy.installation && pending.previous === (row?.id ?? null)
-        ? { id: pending.id, name: pending.tokens.account.name }
+        ? { id: pending.id, name: pending.tokens.account.name, followUps: pending.tokens.scope === COMBINED }
         : null,
   };
 }
@@ -149,7 +165,7 @@ export async function confirm(user: UserPrincipal, id: string, approve: boolean)
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         expiresAt: new Date(tokens.expiresAt),
-        scopes: [tokens.scope],
+        scopes: tokens.scope.split(" "),
       },
       details: { installation, origin, hub: config().APP_URL },
     });

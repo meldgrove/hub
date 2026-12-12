@@ -3,12 +3,31 @@ import { defineMessages } from "@/i18n";
 export const crmMessages = defineMessages({
   en: {
     title: "CRM contacts",
+    connectBoth: "Connect with follow-ups",
+    optIn:
+      "Optionally include your CRM follow-ups in Overview and My tasks. Reconnecting resets AI approvals.",
+    permission:
+      "Hub can also show, complete and reschedule follow-ups on records you own. AI apps cannot access follow-ups.",
+    followUps: "CRM follow-ups",
+    overviewHint: "Due today or overdue on records you own.",
+    done: "Done",
+    reschedule: "Reschedule",
+    due: "Due date",
+    overdue: "Overdue",
+    today: "Today",
+    completed: "Follow-up completed",
+    moved: "Follow-up rescheduled",
+    changed: "The follow-up or your access changed. Check the latest list.",
+    none: "No open CRM follow-ups.",
+    problem: "Could not load CRM follow-ups. Check your connection in My settings.",
+    retry: "Try again",
     hint: "Look up contacts by name at {origin}. Give each AI app separate permission when connecting it.",
     confirm: "Connect the CRM account {name} at {origin}?",
     approve: "Connect account",
     cancel: "Cancel",
     disconnect: "Disconnect CRM?",
-    stops: "This immediately stops contact searches in the Hub and in all your connected AI apps.",
+    stops:
+      "This immediately stops Hub access to CRM follow-ups and contact searches, including searches by connected AI apps.",
     settings: "Manage connected accounts",
     connectFirst: "Connect your CRM account in My settings to search contacts.",
     unavailable: "CRM lookup is temporarily unavailable. Try again later.",
@@ -25,7 +44,7 @@ export const crmMessages = defineMessages({
     configure: "Set CRM_ORIGIN to an HTTPS origin on the server first.",
     people: "Allow people to connect their own CRM accounts",
     peopleHint:
-      "Each person sees only contacts they may read in CRM. Turning this off requires everyone to reconnect.",
+      "People can look up visible contacts and optionally manage follow-ups on records they own. Turning this off requires everyone to reconnect.",
     ai: "Allow people to approve CRM searches by AI apps",
     aiHint:
       "The AI provider receives names and links only after the person approves that app. Turning this off cancels all existing AI approvals for CRM.",
@@ -34,12 +53,32 @@ export const crmMessages = defineMessages({
   },
   de: {
     title: "CRM-Kontakte",
+    connectBoth: "Mit Wiedervorlagen verbinden",
+    optIn:
+      "Zeige deine CRM-Wiedervorlagen auch auf der Übersicht und unter Meine Aufgaben an. Beim Neuverbinden verfallen KI-Freigaben.",
+    permission:
+      "Hub darf auch deine Wiedervorlagen anzeigen, erledigen und verschieben. KI-Apps haben darauf keinen Zugriff.",
+    followUps: "CRM-Wiedervorlagen",
+    overviewHint: "Heute fällig oder überfällig bei deinen Datensätzen.",
+    done: "Erledigt",
+    reschedule: "Verschieben",
+    due: "Fällig am",
+    overdue: "Überfällig",
+    today: "Heute",
+    completed: "Wiedervorlage erledigt",
+    moved: "Wiedervorlage verschoben",
+    changed: "Die Wiedervorlage oder dein Zugriff hat sich geändert. Prüfe die aktuelle Liste.",
+    none: "Keine offenen CRM-Wiedervorlagen.",
+    problem:
+      "CRM-Wiedervorlagen konnten nicht geladen werden. Prüfe die Verbindung unter Meine Einstellungen.",
+    retry: "Erneut versuchen",
     hint: "Suche Kontakte nach Namen auf {origin}. Gib jeder KI-App beim Verbinden einzeln Zugriff.",
     confirm: "Das CRM-Konto {name} auf {origin} verbinden?",
     approve: "Konto verbinden",
     cancel: "Abbrechen",
     disconnect: "CRM trennen?",
-    stops: "Du und deine verbundenen KI-Apps können im Hub ab sofort nicht mehr nach CRM-Kontakten suchen.",
+    stops:
+      "Hub verliert sofort den Zugriff auf CRM-Wiedervorlagen und die Kontaktsuche. Auch verbundene KI-Apps können nicht mehr nach Kontakten suchen.",
     settings: "Verbundene Konten verwalten",
     connectFirst: "Verbinde dein CRM-Konto unter Meine Einstellungen, um Kontakte zu suchen.",
     unavailable: "Die CRM-Suche ist vorübergehend nicht verfügbar. Versuche es später erneut.",
@@ -56,7 +95,7 @@ export const crmMessages = defineMessages({
     configure: "Setze auf dem Server zuerst CRM_ORIGIN auf eine HTTPS-Adresse.",
     people: "Eigene CRM-Konten erlauben",
     peopleHint:
-      "Jede Person sieht nur die Kontakte, die sie im CRM lesen darf. Wenn du das ausschaltest, müssen alle ihr Konto neu verbinden.",
+      "Alle können sichtbare Kontakte suchen und auf Wunsch eigene Wiedervorlagen verwalten. Wenn du das ausschaltest, müssen alle ihr Konto neu verbinden.",
     ai: "Freigaben für die CRM-Suche durch KI-Apps erlauben",
     aiHint:
       "Der KI-Anbieter erhält Namen und Links nur nach persönlicher Freigabe für diese App. Ausschalten beendet alle bisherigen CRM-Freigaben für KI-Apps.",

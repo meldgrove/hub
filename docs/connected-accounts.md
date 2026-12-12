@@ -29,7 +29,7 @@ tasks.
 
 ## CRM contact lookup
 
-The Hub also supports a separate, read-only connection to one Meldgrove
+The Hub also supports a personal connection to one Meldgrove
 CRM installation. It is off by default, including on upgrade. Neither
 ordinary search nor the overview needs a working CRM.
 
@@ -58,7 +58,8 @@ ordinary search nor the overview needs a working CRM.
    out of the index, embeddings, brief, activity log and bot API.
 
 The Hub uses the public OAuth client `meldgrove-hub`, authorization code
-with PKCE S256 and the single scope `contacts:lookup`. One-use state is
+with PKCE S256 and the scope `contacts:lookup`. **Connect with follow-ups**
+adds `follow-ups:manage` with explicit approval. One-use state is
 bound to the initiating Hub session, connection and installation. Access
 and rotating refresh tokens are encrypted with `ENCRYPTION_KEY`. The Hub
 stores the CRM account ID and display name. It refuses redirects and sets
@@ -71,6 +72,23 @@ Turning off lookup, changing either origin or replacing the connection
 invalidates earlier permissions. **Disconnect** deletes the local tokens
 first and asks CRM to revoke the grant. If CRM is offline, access can also
 be revoked in CRM's security settings.
+
+### CRM follow-ups
+
+Under **My settings → Connected accounts**, choose **Connect with follow-ups**.
+Review the permissions in CRM and confirm the account in Hub. Reconnecting
+replaces your previous connection and resets any AI approvals. Contact-only
+connections keep their existing permissions.
+
+**My tasks** shows one next action per contact, organization or deal you own.
+**Overview** shows those due today or overdue, using your CRM time zone.
+Use **Reschedule** or **Done** to update CRM directly. Viewers can only read.
+Open the record in CRM to set the next action or turn on the optional morning
+bell reminder. Ownership changes move the follow-up with the record.
+
+Hub reads these actions on demand. It keeps them out of shared search, AI
+apps and the morning brief. If you have an older CRM without follow-ups,
+use **Connect** for contact lookup.
 
 ## What the overview reads
 

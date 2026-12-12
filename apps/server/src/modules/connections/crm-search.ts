@@ -10,7 +10,7 @@ import { credentials, oauthGrants } from "../../db/schema";
 import { AppError, forbidden } from "../../http/errors";
 import { binding } from "./crm-account";
 import { crmPolicy, currentMember, sameInstallation } from "./crm-policy";
-import { issue, lookup, reconnect } from "./crm-provider";
+import { COMBINED, issue, lookup, reconnect } from "./crm-provider";
 import { connections } from "./schema";
 import { getConnection, type StoredConnection } from "./store";
 
@@ -69,7 +69,7 @@ async function refresh(row: StoredConnection, origin: string, signal: AbortSigna
     const token = decryptSecret(current.accessToken);
     if (!expired(current) && token !== rejected) return token;
     const tokens = await issue(origin, { refresh: decryptSecret(current.refreshToken) }, signal);
-    if (tokens.account.id !== row.accountId) throw reconnect();
+    if (tokens.account.id !== row.accountId || tokens.scope !== current.scopes) throw reconnect();
     await tx
       .update(connections)
       .set({
@@ -93,18 +93,40 @@ async function authorized({ userId, approval, agent }: Caller) {
   return account;
 }
 
-export async function searchCrm(caller: Caller, query: string | null, requestSignal: AbortSignal) {
+export function searchCrm(caller: Caller, query: string | null, requestSignal: AbortSignal) {
+  return requestCrm(caller, requestSignal, (origin, token, signal) => lookup(origin, token, query, signal));
+}
+
+type Operation<T> = (origin: string, token: string, signal: AbortSignal) => Promise<T>;
+
+/** Only the connected person may use the additional follow-up permission. */
+export function withFollowUps<T>(
+  userId: string,
+  approval: string,
+  signal: AbortSignal,
+  perform: Operation<T>,
+) {
+  return requestCrm({ userId, approval }, signal, perform, true);
+}
+
+async function requestCrm<T>(
+  caller: Caller,
+  requestSignal: AbortSignal,
+  perform: Operation<T>,
+  followUps = false,
+) {
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(2000)]);
   const { row, origin } = await authorized(caller);
+  if (followUps && (caller.agent || row.scopes !== COMBINED)) throw forbidden();
   try {
     const token = expired(row) ? await refresh(row, origin, signal) : decryptSecret(row.accessToken);
-    const result = await lookup(origin, token, query, signal).catch(async (error: unknown) => {
+    const result = await perform(origin, token, signal).catch(async (error: unknown) => {
       if (!(error instanceof AppError && error.code === "crm_reconnect")) throw error;
       const renewed = await refresh(row, origin, signal, token);
-      return lookup(origin, renewed, query, signal);
+      return perform(origin, renewed, signal);
     });
     await authorized(caller);
-    if (signal.aborted) throw new AppError(503, "crm_unavailable", "CRM lookup timed out");
+    if (signal.aborted) throw new AppError(503, "crm_unavailable", "CRM request timed out");
     return result;
   } catch (error) {
     if (error instanceof AppError && (error.code === "crm_reconnect" || error.code === "crm_denied")) {

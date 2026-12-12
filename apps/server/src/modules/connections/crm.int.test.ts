@@ -213,6 +213,88 @@ async function hidden(token: string) {
   expect(JSON.stringify(call.body)).not.toContain("Gray");
 }
 
+describe("personal CRM follow-ups", () => {
+  const listPath = path + "/follow-ups";
+  const url = "/api/v1/hub/follow-ups";
+  const scope = "contacts:lookup follow-ups:manage";
+  const item = {
+    entityType: "deal",
+    entityId: randomUUID(),
+    revision: randomUUID(),
+    label: "Garden",
+    action: "Call back",
+    dueDate: "2026-03-29",
+  };
+  const read = (binding: string) => request("POST", listPath, { userId, body: { binding } });
+  it("does not grant follow-up access to contact-only connections, including an unexpected broader token", async () => {
+    await policy();
+    const binding = await connect();
+    expect((await read(binding)).status).toBe(403);
+    expect(crm.calls.some((call) => call.url.pathname === url)).toBe(false);
+    const { callback } = await start();
+    crm.hooks["/oauth/hub/token"] = () =>
+      Response.json({
+        token_type: "Bearer",
+        scope,
+        access_token: "unexpected",
+        refresh_token: "other",
+        expires_in: 300,
+        account: { id: accounts.Alex, name: "Alex" },
+      });
+    const result = await request("GET", callback + "&code=Alex", { userId });
+    expect(result.headers.get("location")).toContain("failed");
+    expect((await status()).followUps).toBe(false);
+  });
+  it("binds changes to the confirmed person, strips extra fields and preserves contact search after stale edits", async () => {
+    await policy();
+    const startResult = await request("POST", listPath + "/start", { userId });
+    const params = new URL(startResult.body.url).searchParams;
+    expect(params.get("scope")).toBe(scope);
+    crm.hooks["/oauth/hub/token"] = () =>
+      Response.json({
+        token_type: "Bearer",
+        scope,
+        access_token: "combined",
+        refresh_token: "renew",
+        expires_in: 300,
+        account: { id: accounts.Alex, name: "Alex" },
+      });
+    await request("GET", path + "/callback?code=Alex&state=" + params.get("state"), { userId });
+    const pending = (await status()).pending!;
+    expect(pending.followUps).toBe(true);
+    await request("POST", path + "/confirm", { userId, body: { id: pending.id, approve: true } });
+    const binding = (await status()).binding!;
+    crm.hooks[url] = (call) => {
+      if (call.auth !== "Bearer combined") throw new Error("Wrong account");
+      return call.body
+        ? Response.json({ ok: true })
+        : Response.json({
+            today: item.dueDate,
+            canWrite: true,
+            items: [{ ...item, email: "hidden@example.org" }],
+          });
+    };
+    expect((await read(binding)).body).toEqual({ today: item.dueDate, canWrite: true, items: [item] });
+    const change = {
+      entityType: item.entityType,
+      entityId: item.entityId,
+      revision: item.revision,
+      dueDate: null,
+    };
+    const write = (edit: unknown, approval = binding) =>
+      request("POST", listPath + "/change", { userId, body: { binding: approval, change: edit } });
+    expect((await write({ ...change, action: "new text" })).status).toBe(422);
+    expect((await write(change, "f".repeat(64))).status).toBe(403);
+    expect((await write(change)).status).toBe(204);
+    expect(JSON.parse(crm.calls.at(-1)!.body)).toEqual(change);
+    crm.hooks[url] = () => new Response(null, { status: 404 });
+    expect((await write({ ...change, dueDate: "2026-04-04" })).status).toBe(409);
+    expect((await status()).connected).toBe(true);
+    await request("DELETE", path, { userId });
+    expect((await read(binding)).status).toBe(409);
+  });
+});
+
 describe("CRM contact lookup", () => {
   it("starts off with an origin, requires an admin, audits both interfaces and rejects supplied endpoints", async () => {
     expect((await request("GET", path + "/policy", { userId: admin.id })).body).toEqual({

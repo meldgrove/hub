@@ -1,5 +1,6 @@
 import { CalendarDays, CheckSquare, Mail } from "lucide-react";
 import type { WebModule } from "@/app/modules";
+import { CrmTasks, DueCrmTasks } from "./crm-follow-ups";
 import { CrmLink } from "./crm-account";
 import { routes, adminRoutes } from "./routes";
 import { ConnectionsCard } from "./connections-card";
@@ -31,6 +32,7 @@ export const connectionsModule: WebModule = {
   overview: [
     { id: "crm-search", place: "header", Component: CrmLink },
     { id: "connections-link", place: "header", Component: ManageAccountsLink },
+    { id: "crm-follow-ups", place: "today", Component: DueCrmTasks },
     { id: "meetings", place: "today", Component: MeetingsCard },
   ],
   agenda: [
@@ -59,7 +61,10 @@ export const connectionsModule: WebModule = {
       staleTime: FRESH,
     },
   ],
-  tasks: [{ id: "notion", Component: NotionTasks }],
+  tasks: [
+    { id: "notion", Component: NotionTasks },
+    { id: "crm-follow-ups", Component: CrmTasks },
+  ],
   settings: [{ id: "connections", Component: ConnectionsCard }],
 };
 

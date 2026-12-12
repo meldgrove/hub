@@ -17,7 +17,8 @@ export function useConnections() {
 /** Sends the browser to the provider's consent page; it comes back to My settings. */
 export function useConnect() {
   return useMutation({
-    mutationFn: (provider: Provider | "crm") => api.post<ConnectStart>(`/connections/${provider}/start`),
+    mutationFn: (provider: Provider | "crm" | "crm/follow-ups") =>
+      api.post<ConnectStart>(`/connections/${provider}/start`),
     onSuccess: ({ url }) => window.location.assign(url),
   });
 }

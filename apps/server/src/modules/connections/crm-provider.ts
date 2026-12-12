@@ -1,14 +1,15 @@
 import { z } from "zod";
-import { crmQuery, type CrmResults } from "@hub/shared/api/crm";
+import { crmFollowUps, type CrmFollowUpChange, crmQuery, type CrmResults } from "@hub/shared/api/crm";
 import { AppError } from "../../http/errors";
 import { logger } from "../../logger";
 import { redirectUri } from "./store";
 
 const CLIENT = "meldgrove-hub";
-const SCOPE = "contacts:lookup";
+export const SCOPE = "contacts:lookup";
+export const COMBINED = "contacts:lookup follow-ups:manage";
 const tokenSchema = z.object({
   token_type: z.literal("Bearer"),
-  scope: z.literal(SCOPE),
+  scope: z.enum([SCOPE, COMBINED]),
   access_token: z.string().min(1),
   refresh_token: z.string().min(1),
   expires_in: z.number().int().positive(),
@@ -19,14 +20,14 @@ const resultSchema = z.object({
 });
 export type Issued = z.infer<typeof tokenSchema> & { expiresAt: number };
 
-export function authorizationUrl(origin: string, state: string, challenge: string) {
+export function authorizationUrl(origin: string, state: string, challenge: string, scope: string) {
   const url = new URL("/oauth/hub/authorize", origin);
   url.search = new URLSearchParams({
     response_type: "code",
     client_id: CLIENT,
     redirect_uri: redirectUri("crm"),
     state,
-    scope: SCOPE,
+    scope,
     code_challenge: challenge,
     code_challenge_method: "S256",
   }).toString();
@@ -52,6 +53,12 @@ async function send<T>(origin: string, path: string, init: RequestInit, parse: (
       );
     }
     if (response.status === 401) throw reconnect();
+    if (
+      path === "/api/v1/hub/follow-ups" &&
+      init.method === "POST" &&
+      [403, 404, 409].includes(response.status)
+    )
+      throw new AppError(409, "crm_changed", "The follow-up or your access changed.");
     if (response.status === 403) throw new AppError(403, "crm_denied", "CRM refused access");
     if (response.status === 400 && path === "/oauth/hub/token") throw reconnect();
     if (!response.ok) throw unavailable();
@@ -140,6 +147,36 @@ export async function lookup(
       return {
         contacts: contacts.map(({ id, name }) => ({ name, url: new URL("/contacts/" + id, origin).href })),
       };
+    },
+  );
+}
+
+export function listFollowUps(origin: string, token: string, signal: AbortSignal) {
+  return send(
+    origin,
+    "/api/v1/hub/follow-ups",
+    { headers: { authorization: "Bearer " + token }, signal },
+    async (response) => crmFollowUps.parse(await response.json()),
+  );
+}
+
+export function changeFollowUp(
+  origin: string,
+  token: string,
+  signal: AbortSignal,
+  change: CrmFollowUpChange,
+) {
+  return send(
+    origin,
+    "/api/v1/hub/follow-ups",
+    {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      signal,
+      body: JSON.stringify(change),
+    },
+    async (response) => {
+      z.object({ ok: z.literal(true) }).parse(await response.json());
     },
   );
 }
