@@ -74,6 +74,9 @@ async function recordEvent(
 /** AI apps make at most AI_CHANGES_PER_HOUR changes per person per hour; people in the Hub have no limit. */
 async function checkAiLimit(tx: DbOrTx, who: Changer) {
   if (!who.app) return;
+  // One AI change per person at a time: without the lock, parallel calls each
+  // counted the changes committed before them and all went past the limit.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.projects.ai'), hashtext(${who.personId}))`);
   const [made] = await tx
     .select({ value: count() })
     .from(projectEvents)

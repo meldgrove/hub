@@ -696,4 +696,19 @@ describe("the projects' tools for AI apps", () => {
         .status,
     ).toBe(200);
   });
+
+  it("keep the hourly limit when an app sends changes in parallel", async () => {
+    const projectId = (await newProject()).id;
+    const token = await connectApp(dan, "Le Chat");
+    for (let i = 1; i < AI_CHANGES_PER_HOUR; i += 1) {
+      await db
+        .insert(projectEvents)
+        .values({ projectId, actorId: dan, app: "Le Chat", action: "comment.added" });
+    }
+    const results = await Promise.all(
+      // Inbox tasks: no project row to lock, so only the limit's own lock orders them.
+      Array.from({ length: 5 }, (_, i) => call(token, "create_task", { title: `Task ${i}` })),
+    );
+    expect(results.filter((result) => !result.isError)).toHaveLength(1);
+  });
 });
