@@ -139,7 +139,7 @@ export type BriefSettings = z.infer<typeof briefSettingsSchema>;
  * Today's brief:
  * - unavailable: the installation has no AI model
  * - off: the person turned it off
- * - no_sources: all sources turned off
+ * - no_sources: all sources turned off, today's finished brief stays visible
  * - scheduled: it will be written at `scheduledAt` (in the past: in the next minutes);
  *   null: not today. A button writes it now.
  * - writing: being written

@@ -12,20 +12,16 @@ export function briefClient(
   sources: readonly BriefSource[],
   emailPreviews: boolean,
 ): AiClient {
-  const client = aiClient(connection);
-  return {
-    async chatJson(request) {
-      const db = getDb();
-      const [active, preferences] = await Promise.all([activeModules(db), preferencesOf(db, userId)]);
-      const allowed = preferences.sources ?? BRIEF_SOURCES;
-      if (
-        !active.has("brief") ||
-        !preferences.enabled ||
-        sources.some((source) => !allowed.includes(source) || !active.has(AGENDA_SOURCE_MODULES[source])) ||
-        (sources.includes("gmail") && emailPreviews && !preferences.emailPreviews)
-      )
-        throw new AiError("unavailable", "Brief settings changed");
-      return client.chatJson(request);
-    },
-  };
+  return aiClient(connection, async () => {
+    const db = getDb();
+    const [active, preferences] = await Promise.all([activeModules(db), preferencesOf(db, userId)]);
+    const allowed = preferences.sources ?? BRIEF_SOURCES;
+    if (
+      !active.has("brief") ||
+      !preferences.enabled ||
+      sources.some((source) => !allowed.includes(source) || !active.has(AGENDA_SOURCE_MODULES[source])) ||
+      (sources.includes("gmail") && emailPreviews && !preferences.emailPreviews)
+    )
+      throw new AiError("unavailable", "Brief settings changed");
+  });
 }

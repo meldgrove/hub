@@ -22,6 +22,7 @@ again** on the overview. You can rewrite a brief after ten minutes.
   sources**. Until then, the existing schedule runs only with a connected
   Google or Notion account.
 - If you turn off all sources, briefs pause until you choose one again.
+  Today's brief stays visible if Hub has already written it.
 - If Hub cannot read a selected source, the brief names it and uses what it
   could read. Check **My settings** for missing permissions, accounts that
   need reconnecting or features unavailable in this Hub.

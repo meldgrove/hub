@@ -124,12 +124,17 @@ export function BriefCard() {
 
   const start = () => write.mutate(undefined, { onError: (error) => toast.error(errorMessage(error)) });
   const busy = write.isPending || state.state === "writing";
-  const brief = state.state === "ready" ? state.brief : null;
+  const brief = state.brief;
 
   let body;
   switch (state.state) {
     case "no_sources":
-      body = <p>{t("noSources")}</p>;
+      body = (
+        <>
+          {brief && <ReadyBrief brief={brief} />}
+          <p>{t("noSources")}</p>
+        </>
+      );
       break;
     case "scheduled":
       body = (

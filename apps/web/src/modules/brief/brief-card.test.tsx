@@ -105,6 +105,15 @@ describe("BriefCard", () => {
     expect(screen.queryByRole("button", { name: "Write it now" })).toBeNull();
   });
 
+  it("keeps the existing brief and hides Write again while all sources are off", async () => {
+    const createdAt = new Date(Date.now() - 2 * 3600_000).toISOString();
+    stubFetch({ body: { ...ready, state: "no_sources", brief: { ...ready.brief!, createdAt } } });
+    renderWithProviders(<BriefCard />);
+    expect(await screen.findByText(/Choose at least one source/)).toBeInTheDocument();
+    expect(screen.getByText("A calm day with one review.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write again" })).toBeNull();
+  });
+
   it("says when the brief comes and writes it on request", async () => {
     const fetch = stubFetch(
       // Later today: a fixed time would pass and break the test.

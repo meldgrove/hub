@@ -30,7 +30,7 @@ export const messages = defineMessages({
     days: "Days",
     timeHint: "In your time zone ({zone}). The brief is written from this time on.",
     sources: "Sources",
-    noSources: "Choose at least one source in Brief settings to get a brief.",
+    noSources: "Choose at least one source in Brief settings for your next brief.",
     setup: "To start automatic briefs without a connected account, change a source or confirm these choices.",
     confirm: "Use these sources",
     google: "Google",
@@ -82,7 +82,7 @@ export const messages = defineMessages({
     days: "Tage",
     timeHint: "In deiner Zeitzone ({zone}). Der Überblick wird ab dieser Uhrzeit geschrieben.",
     sources: "Quellen",
-    noSources: "Wähle in den Einstellungen mindestens eine Quelle für deinen Überblick.",
+    noSources: "Wähle in den Einstellungen mindestens eine Quelle für deinen nächsten Überblick.",
     setup:
       "Du kannst den Überblick auch ohne verbundenes Konto automatisch bekommen. Ändere eine Quelle oder bestätige die Auswahl.",
     confirm: "Diese Quellen verwenden",

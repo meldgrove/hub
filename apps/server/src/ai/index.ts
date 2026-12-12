@@ -76,19 +76,31 @@ export async function removeAiSettings(db: DbOrTx) {
   await db.delete(settings).where(eq(settings.key, SETTING));
 }
 
-function defaultFactory(connection: AiConnection): AiClient {
-  return connection.kind === "anthropic" ? anthropicClient(connection) : openAiClient(connection);
-}
+let testFactory: ((connection: AiConnection) => AiClient) | null = null;
 
-let factory = defaultFactory;
-
-export function aiClient(connection: AiConnection): AiClient {
-  return factory(connection);
+/** Check permission on each send, including SDK retries and format fallbacks. */
+export function aiClient(connection: AiConnection, beforeSend?: () => Promise<void>): AiClient {
+  if (testFactory) {
+    const client = testFactory(connection);
+    return {
+      async chatJson(request) {
+        await beforeSend?.();
+        return client.chatJson(request);
+      },
+    };
+  }
+  const send: typeof fetch | undefined =
+    beforeSend &&
+    (async (...args) => {
+      await beforeSend();
+      return fetch(...args);
+    });
+  return connection.kind === "anthropic" ? anthropicClient(connection, send) : openAiClient(connection, send);
 }
 
 /** Tests only: replace the provider clients; null restores the real ones. */
 export function setAiClientFactoryForTests(next: ((connection: AiConnection) => AiClient) | null) {
-  factory = next ?? defaultFactory;
+  testFactory = next;
 }
 
 /** Takes the JSON object out of a model reply (also inside ``` fences or surrounding text). */

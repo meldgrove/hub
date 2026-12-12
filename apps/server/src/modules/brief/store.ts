@@ -92,13 +92,13 @@ export async function briefStateOf(
   if (!available) return { state: "unavailable", brief: null, scheduledAt: null };
   const preferences = await preferencesOf(db, person.id);
   if (!preferences.enabled) return { state: "off", brief: null, scheduledAt: null };
-  if (preferences.sources?.length === 0) return { state: "no_sources", brief: null, scheduledAt: null };
+  const paused = preferences.sources?.length === 0;
   const timeZone = zoneOrUtc(person.timeZone);
   const date = dateIn(now, timeZone);
   const row = await briefOn(db, person.id, date);
   if (row?.status === "ready") {
     return {
-      state: "ready",
+      state: paused ? "no_sources" : "ready",
       scheduledAt: null,
       brief: {
         date,
@@ -112,6 +112,7 @@ export async function briefStateOf(
       },
     };
   }
+  if (paused) return { state: "no_sources", brief: null, scheduledAt: null };
   if (row?.status === "writing" && !isStale(row, now))
     return { state: "writing", brief: null, scheduledAt: null };
   if (row) return { state: "failed", brief: null, scheduledAt: null };

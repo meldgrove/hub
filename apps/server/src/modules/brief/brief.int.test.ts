@@ -4,7 +4,8 @@ import { decisionInputSchema, type Impact } from "@hub/shared/api/logbook";
 import type { EmailList, MeetingList, TaskList } from "@hub/shared/api/overview";
 import { AiError, setAiClientFactoryForTests, type AiClient, type JsonRequest } from "../../ai";
 import { dueBriefs, runBriefs } from "./schedule";
-import { claimBrief, failBrief, finishBrief } from "./store";
+import { briefClient } from "./model";
+import { claimBrief, failBrief, finishBrief, savePreferences } from "./store";
 import { newDecisions, settleBriefs } from "./write";
 import type * as sources from "../connections/sources";
 import { saveConnection } from "../connections/store";
@@ -130,6 +131,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   setAiClientFactoryForTests(null);
   modelHeld = null;
   vi.useRealTimers();
@@ -284,6 +286,49 @@ describe("the morning brief", () => {
     expect(await dueBriefs(getDb(), new Date("2026-12-10T09:00:00Z"))).toEqual([]);
     expect(calls).toHaveLength(0);
   });
+
+  it("keeps today's brief visible when the last source is switched off", async () => {
+    await setUpModel();
+    const { id: userId } = await connectedMember();
+    const calls = fakeModel(reply);
+    await request("POST", "/api/v1/brief", { userId });
+    await settleBriefs();
+    await savePreferences(getDb(), userId, { enabled: true, time: "07:30", days: [4], sources: [] });
+    expect((await request("GET", "/api/v1/brief", { userId })).body).toMatchObject({
+      state: "no_sources",
+      brief: { summary: "A calm day with one review." },
+    });
+    expect((await request("POST", "/api/v1/brief", { userId })).body.error.code).toBe("no_sources");
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["openai", 503],
+    ["anthropic", 400],
+  ] as const)(
+    "blocks %s retries or format fallbacks after a preview opt-out (HTTP %i)",
+    async (kind, status) => {
+      const { id } = await createUser("member");
+      // Stub the transport to exercise the SDK's own resends within a single chatJson call.
+      const send = vi.fn(async () => {
+        await savePreferences(getDb(), id, { enabled: true, time: "07:30", days: [4], emailPreviews: false });
+        return Response.json({ error: { message: "unsupported schema" } }, { status });
+      });
+      vi.stubGlobal("fetch", send);
+      const connection = { kind, model: "test", baseUrl: "https://model.example.org", apiKey: "test" };
+      const client = briefClient(connection, id, ["gmail"], true);
+      await expect(
+        client.chatJson({
+          model: connection.model,
+          prompt: "Gmail preview",
+          system: "Test",
+          schemaName: "test",
+          jsonSchema: {},
+        }),
+      ).rejects.toBeInstanceOf(AiError);
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each(["not_connected", "ok"])(
     "flags Notion without a readable task database (%s) and keeps working parts of Google",
