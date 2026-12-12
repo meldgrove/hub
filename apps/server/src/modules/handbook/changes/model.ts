@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { readFrontmatterValues, splitFrontmatter } from "@hub/shared/handbook/page";
 import type { ChangeSetEventKind, ChangeSetStatus } from "@hub/shared/api/handbook/changes";
@@ -144,6 +145,14 @@ export async function itemsOf(db: DbOrTx, changeSetId: string): Promise<ItemRow[
     .from(changeSetItems)
     .where(eq(changeSetItems.changeSetId, changeSetId))
     .orderBy(asc(changeSetItems.path));
+}
+
+/** A hash of what the items change: it differs as soon as any page's change in the set does. */
+export function itemsVersion(items: ItemRow[]): string {
+  const changes = items
+    .map((item) => [item.pageId, item.action, item.path, item.baseRevision, item.markdown] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return createHash("sha256").update(JSON.stringify(changes)).digest("base64url");
 }
 
 /** The pages (live or deleted) that items refer to, by id. */

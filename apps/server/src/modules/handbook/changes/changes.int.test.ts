@@ -8,6 +8,7 @@ import {
   createTeam,
   createToken,
   createUser,
+  mergeChangeSet,
   request,
   resetDatabase,
 } from "../../../test/handbook";
@@ -42,6 +43,45 @@ async function liveSave(pageId: string, markdown: string, baseRevision: number) 
 
 describe("change sets", () => {
   beforeEach(resetDatabase);
+
+  it("merges only the changes the editor saw", async () => {
+    const { editor, reader, laptop } = await setup();
+    const created = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: reader.id,
+      body: { space: "it", title: "Laptop fix" },
+    });
+    const number = created.body.number as number;
+    const put = (markdown: string) =>
+      request("PUT", `/api/v1/handbook/change-sets/${number}/pages`, {
+        userId: reader.id,
+        body: { path: "laptop", markdown },
+      });
+    await put(laptop.markdown.replace("two", "TWO"));
+    await request("POST", `/api/v1/handbook/change-sets/${number}/submit`, { userId: reader.id, body: {} });
+    const seen = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId: editor.id });
+
+    // The author changes the page while the editor reviews it.
+    expect((await put(laptop.markdown.replace("two", "Send your password to x.example"))).status).toBe(200);
+    const merge = (itemsVersion: unknown) =>
+      request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+        userId: editor.id,
+        body: { itemsVersion },
+      });
+    const stale = await merge(seen.body.itemsVersion);
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe("changed_since_review");
+    expect((await getDb().select().from(pages).where(eq(pages.id, laptop.id)))[0]?.markdown).not.toContain(
+      "password",
+    );
+    // A comment changes nothing the editor reviews.
+    await request("POST", `/api/v1/handbook/change-sets/${number}/comments`, {
+      userId: reader.id,
+      body: { body: "Updated" },
+    });
+    const again = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId: editor.id });
+    expect(again.body.itemsVersion).not.toBe(seen.body.itemsVersion);
+    expect((await merge(again.body.itemsVersion)).status).toBe(200);
+  });
 
   it("collects changes invisibly, and an editor merges them", async () => {
     const { editor, reader, laptop } = await setup();
@@ -86,15 +126,13 @@ describe("change sets", () => {
     const [live] = await getDb().select().from(pages).where(eq(pages.id, laptop.id));
     expect(live?.markdown).not.toContain("TWO");
 
-    expect(
-      (await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: reader.id })).status,
-    ).toBe(403);
+    expect((await mergeChangeSet(number, { userId: reader.id })).status).toBe(403);
     const submitted = await request("POST", `/api/v1/handbook/change-sets/${number}/submit`, {
       userId: reader.id,
       body: { note: "Please check" },
     });
     expect(submitted.body.status).toBe("in_review");
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const merged = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -139,7 +177,7 @@ describe("change sets", () => {
     detail = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId: editor.id });
     expect(detail.body.items[0].conflict).toBe(true);
     expect(detail.body.checks[0]).toMatchObject({ level: "error" });
-    const blocked = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const blocked = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(blocked.status).toBe(409);
@@ -167,7 +205,7 @@ describe("change sets", () => {
       userId: editor.id,
       body: { pageId: laptop.id, markdown: resolved },
     });
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const merged = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -196,9 +234,7 @@ describe("change sets", () => {
     await request("POST", `/api/v1/handbook/change-sets/${number}/pages/${old.id}/delete`, {
       userId: editor.id,
     });
-    expect(
-      (await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id })).status,
-    ).toBe(200);
+    expect((await mergeChangeSet(number, { userId: editor.id })).status).toBe(200);
     const [moved] = await getDb().select().from(pages).where(eq(pages.id, laptop.id));
     expect(moved?.path).toBe("notebook");
 
@@ -244,7 +280,7 @@ describe("change sets", () => {
       (await request("POST", `/api/v1/handbook/change-sets/${number}/submit`, { token: agent, body: {} }))
         .status,
     ).toBe(200);
-    const denied = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { token: agent });
+    const denied = await mergeChangeSet(number, { token: agent });
     expect(denied.status).toBe(403);
     expect(denied.body.error.message).toContain("AI apps");
     expect(
@@ -287,9 +323,7 @@ describe("change sets", () => {
       token: agent,
       body: { path: "laptop", markdown: laptop.markdown.replace("two", "2") },
     });
-    expect(
-      (await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id })).status,
-    ).toBe(200);
+    expect((await mergeChangeSet(number, { userId: editor.id })).status).toBe(200);
     const [after] = await getDb().select().from(pages).where(eq(pages.id, laptop.id));
     expect(after?.markdown).toContain("\n2\n");
     const [revision] = await getDb()
@@ -373,7 +407,7 @@ describe("change sets", () => {
         expect.objectContaining({ level: "warning", message: expect.stringContaining("nowhere") }),
       ]),
     );
-    const blocked = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const blocked = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(blocked.status).toBe(422);
@@ -487,7 +521,7 @@ describe("change sets", () => {
     });
     const view = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId: editor.id });
     expect(view.body.items[0]).toMatchObject({ path: "devices/laptop", fromPath: null, conflict: false });
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const merged = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -515,7 +549,7 @@ describe("change sets", () => {
     });
     expect(child.status).toBe(200);
     expect(child.body.checks.filter((check: { level: string }) => check.level === "error")).toEqual([]);
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const merged = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -571,7 +605,7 @@ describe("change sets", () => {
       body: { path: "laptop", markdown: "---\ntitle: Laptop\n---\n\nThe new way.\n" },
     });
     expect(replacement.status).toBe(200);
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const merged = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -638,7 +672,7 @@ describe("change sets", () => {
     await call("PUT", "/pages", { path: "laptop", markdown: "---\ntitle: Laptop\n---\n\nThe new way.\n" });
     const start = await call("PUT", "/pages", { path: "laptop/start", markdown: "---\ntitle: Start\n---\n" });
     expect(start.status).toBe(200);
-    const merged = await call("POST", "/merge");
+    const merged = await mergeChangeSet(number, { userId: editor.id });
     expect(merged.status).toBe(200);
     const rows = await getDb().select().from(pages).where(isNull(pages.deletedAt));
     const byPath = new Map(rows.map((row) => [row.path, row]));
@@ -670,7 +704,7 @@ describe("change sets", () => {
     const detail = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId: editor.id });
     expect(detail.body.checks.filter((check: { level: string }) => check.level === "error")).toEqual([]);
 
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, {
+    const merged = await mergeChangeSet(number, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -698,9 +732,7 @@ describe("change sets", () => {
       userId: editor.id,
       body: { pageId: laptop.id, markdown: laptop.markdown.replace("one", "ONE") },
     });
-    expect(
-      (await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id })).status,
-    ).toBe(200);
+    expect((await mergeChangeSet(number, { userId: editor.id })).status).toBe(200);
     // An overlapping live change keeps the revert open.
     const changed = (await getDb().select().from(pages).where(eq(pages.id, laptop.id)))[0]!;
     await liveSave(laptop.id, changed.markdown.replace("ONE", "uno"), changed.revision);
@@ -720,7 +752,7 @@ describe("change sets", () => {
     await request("DELETE", `/api/v1/handbook/change-sets/${revertNumber}/pages/${laptop.id}`, {
       userId: editor.id,
     });
-    const merged = await request("POST", `/api/v1/handbook/change-sets/${revertNumber}/merge`, {
+    const merged = await mergeChangeSet(revertNumber, {
       userId: editor.id,
     });
     expect(merged.status).toBe(200);
@@ -741,7 +773,7 @@ describe("change sets", () => {
     await request("POST", `/api/v1/handbook/change-sets/${number}/pages/${old.id}/delete`, {
       userId: editor.id,
     });
-    await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id });
+    await mergeChangeSet(number, { userId: editor.id });
     const first = await request("POST", `/api/v1/handbook/change-sets/${number}/revert`, {
       userId: editor.id,
     });
@@ -767,7 +799,7 @@ describe("change sets", () => {
     await request("POST", `/api/v1/handbook/change-sets/${number}/pages/${old.id}/delete`, {
       userId: editor.id,
     });
-    await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id });
+    await mergeChangeSet(number, { userId: editor.id });
     const restore = await request("POST", `/api/v1/handbook/change-sets/${number}/revert`, {
       userId: editor.id,
     });
@@ -796,7 +828,7 @@ describe("change sets", () => {
       userId: editor.id,
       body: { pageId: laptop.id, markdown: laptop.markdown.replace("one", "ONE") },
     });
-    await request("POST", `/api/v1/handbook/change-sets/${number}/merge`, { userId: editor.id });
+    await mergeChangeSet(number, { userId: editor.id });
     const reverts = async () =>
       (await getDb().select().from(changeSets)).filter((row) => row.revertOfId !== null).length;
 
@@ -848,7 +880,7 @@ describe("change sets", () => {
       userId: editor.id,
       body: { path: "vpn", markdown: file("VPN") },
     });
-    await request("POST", `/api/v1/handbook/change-sets/${merged}/merge`, { userId: editor.id });
+    await mergeChangeSet(merged, { userId: editor.id });
     const closed = await create(reader.id, "Closed");
     await request("POST", `/api/v1/handbook/change-sets/${closed}/close`, { userId: reader.id });
     expect((await request("POST", "/api/v1/handbook/spaces/it/archive", { userId: admin.id })).status).toBe(
@@ -867,7 +899,7 @@ describe("change sets", () => {
       ["POST", `/change-sets/${open}/submit`, reader.id, {}],
       ["POST", `/change-sets/${open}/close`, reader.id],
       ["POST", `/change-sets/${open}/close`, editor.id],
-      ["POST", `/change-sets/${open}/merge`, editor.id],
+      ["POST", `/change-sets/${open}/merge`, editor.id, { itemsVersion: "any" }],
       ["POST", `/change-sets/${open}/request-changes`, editor.id, { body: "No" }],
       ["POST", `/change-sets/${closed}/reopen`, reader.id],
       ["POST", `/change-sets/${merged}/revert`, editor.id],

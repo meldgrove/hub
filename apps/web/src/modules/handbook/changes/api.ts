@@ -71,12 +71,13 @@ export function useChangeSetPage(number: number, pageId: string, enabled: boolea
  * pages next to the error, which the shared client leaves out, so this
  * request reads the body itself.
  */
-export async function mergeChangeSet(number: number): Promise<ChangeSet> {
+export async function mergeChangeSet(number: number, itemsVersion: string): Promise<ChangeSet> {
   const response = await fetch(apiUrl(`/change-sets/${number}/merge`), {
     method: "POST",
     credentials: "same-origin",
     headers: { accept: "application/json", "content-type": "application/json" },
-    body: "{}",
+    // The changes the editor saw: the merge fails if the pages changed since.
+    body: JSON.stringify({ itemsVersion }),
   });
   const text = await response.text();
   let body: unknown;

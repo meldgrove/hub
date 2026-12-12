@@ -20,6 +20,7 @@ import {
   actorOf,
   actorsOf,
   itemsOf,
+  itemsVersion,
   moveConflictOf,
   pagesOf,
   revisionPath,
@@ -326,6 +327,7 @@ export async function changeSetDetail(db: DbOrTx, access: ChangeSetAccess): Prom
     ...summaryView(changeSet, { slug: context.space.slug, name: context.space.name }, items.length, actors),
     description: changeSet.description,
     items: states.map((state) => itemView(state, actors)),
+    itemsVersion: itemsVersion(items),
     checks,
     events: events.map((event) => ({
       id: event.id,

@@ -140,7 +140,9 @@ page lists them.
 4. **Merge** publishes every page of the change set at once. If a page
    changed live in the meantime, both changes are combined; if they overlap,
    **Update from live** brings the current version in with the overlapping
-   lines marked, to resolve before merging.
+   lines marked, to resolve before merging. It publishes only the changes
+   the editor has on screen: if the author changed a page since, the merge
+   stops and the editor looks again.
 5. **Revert** on a merged change set undoes all its pages at once, as a new
    change set.
 

@@ -3,6 +3,7 @@ import {
   changeSetCreateSchema,
   changeSetEditPageSchema,
   changeSetListQuerySchema,
+  changeSetMergeSchema,
   changeSetMovePageSchema,
   changeSetPutPageSchema,
   changeSetUpdateSchema,
@@ -199,7 +200,9 @@ router.post(
 
 router.post(
   "/change-sets/:number/merge",
-  mutation(async (_c, principal, number) => mergeChangeSet(getDb(), principal, number)),
+  mutation(async (c, principal, number) =>
+    mergeChangeSet(getDb(), principal, number, (await jsonBody(c, changeSetMergeSchema)).itemsVersion),
+  ),
 );
 
 router.post(
