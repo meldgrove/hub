@@ -44,6 +44,30 @@ describe("Hub updates", () => {
     expect(status.body.reachable).toBe(true);
     expect(status.headers.get("cache-control")).toContain("no-store");
   });
+  const channels = ["stable", "unstable", "main", "manual"] as const;
+  it.each(channels)("saves and audits the %s update mode", async (channel) => {
+    const status = updaterStatus({
+      channels: [...channels],
+      channel,
+      automatic: channel !== "manual",
+      available: null,
+    });
+    updater.respond(() => ({ body: status }));
+    const response = await request("POST", path + "/channel", { userId: admin, body: { channel } });
+    expect(response.status).toBe(200);
+    expect(response.body.updater).toEqual(status);
+    expect(updater.calls).toEqual([
+      { method: "POST", path: "/v1/channel", body: { channel }, authorization: `Bearer ${token}` },
+    ]);
+    expect(await getDb().select().from(auditLog)).toMatchObject([
+      { actorUserId: admin, action: "update.channel", entityId: channel },
+    ]);
+  });
+  it("skips the audit when an older updater still reports Stable", async () => {
+    const response = await request("POST", path + "/channel", { userId: admin, body: { channel: "manual" } });
+    expect(response.status).toBe(409);
+    expect(await getDb().select().from(auditLog)).toEqual([]);
+  });
   it("refuses Preview and incomplete offers, forwarding the confirmed digest only", async () => {
     const offer = { source: "main", version: "0.2.1-main.3", digest: "sha256:" + "a".repeat(64) };
     expect(

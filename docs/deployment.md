@@ -312,21 +312,29 @@ Only superadmins can check or install updates in the app. Existing admins
 keep their role on upgrade. Set `GROUP_SUPERADMINS` or assign the role
 [locally](identity-and-access.md#local-assignments-directorylocal).
 
-**Administration → Updates** shows the installed version and available
-updates. Leave automatic installation off until a compatible updater and
-host setup verify the exact image digest. Set `UPDATER_VERSION` to that
-release, keep `HUB_VERSION` in the server's environment file and follow
-the updater's host setup guide. Check backups and rehearse migrations
-first. Keep old Preview installations pinned and turn off external
-deployment hooks that track development tags.
+A superadmin selects one mode for the installation in **Administration → Updates**.
 
-Stable releases in the supported series are the only automatic choice.
-Set `UPDATE_COOLDOWN` (default three days), `UPDATE_WINDOW` and `TZ` on
-the host. Releases with manual upgrade steps wait for confirmation.
-A compatible host can install one specific Unstable release candidate or
-one checked main build after confirmation of its version and digest.
-These builds may be untested. Neither subscribes the server to future
-development builds. Never downgrade a migrated database.
+- **Stable** (default) installs final releases in the current series
+  after the configured delay (`UPDATE_COOLDOWN`, normally three days).
+- **Unstable** installs the newest eligible release candidate or final
+  release. Candidates may include experimental features.
+- **main** follows the latest verified build of the current main commit
+  for development. It may contain untested changes.
+- **Manual only** keeps checking. Each installation needs a click in the app.
+
+Unstable and main skip the delay and install at the next successful check,
+normally within an hour. All automatic modes respect `UPDATE_WINDOW` and
+`TZ`. Updates that need operator action wait for review. A one-time install
+does not change the mode. Changing modes never installs an older version.
+
+Compose defaults to [Meldgrove Updater 0.3.1](https://github.com/meldgrove/updater/releases/tag/v0.3.1).
+On an existing Linux installation, check the backup and pin the running
+image before leaving a moving tag. Update the Compose files and any
+`UPDATER_VERSION` override. Unstable and main require a host that pins
+the verified image digest. If the host lacks that support, refresh the
+[host setup](https://github.com/meldgrove/updater#debian-and-similar-systems)
+on active installations. A saved Preview setting becomes Stable. Disable
+external hooks that track development tags.
 
 CI publishes versioned development images for the updater. The separate
 manual Deploy workflow above uses a commit tag for its own server. Do
