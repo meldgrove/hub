@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OauthRequest } from "@hub/shared/api/agents";
-import { renderWithProviders } from "@/test-utils";
+import { renderWithProviders, routeFetch } from "@/test-utils";
 import { ConsentPage } from "./consent-page";
 
 const REQUEST_ID = "0b5a3e5e-3c1f-4d8e-9f3a-444444444444";
@@ -21,24 +21,6 @@ const request: OauthRequest = {
 function fact(label: string) {
   const term = screen.getByText(label, { selector: "dt" });
   return within(term.parentElement!).getByRole("definition");
-}
-
-type Reply = { status?: number; body?: unknown };
-
-/** Answers by method and path, whatever the order of the requests. */
-function routeFetch(routes: Record<string, Reply>) {
-  const mock = vi.fn(async (url: string, init?: RequestInit) => {
-    const reply = routes[`${init?.method ?? "GET"} ${url.split("?")[0]}`] ?? {
-      status: 500,
-      body: { error: { code: "internal_error", message: "No reply" } },
-    };
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-      status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
-    });
-  });
-  vi.stubGlobal("fetch", mock);
-  return mock;
 }
 
 const authConfig = { body: { appName: "Hub", providerName: "Keycloak" } };

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DirectoryStatus } from "@hub/shared/api/directory";
 import type { Me, User } from "@hub/shared/api/users";
-import { renderWithProviders } from "@/test-utils";
+import { renderWithProviders, routeFetch } from "@/test-utils";
 import { AccessPage } from "./access-page";
 
 const admin: Me = {
@@ -58,24 +58,6 @@ const keycloak: DirectoryStatus = {
     skipped: 0,
   },
 };
-
-type Reply = { status?: number; body?: unknown };
-
-/** Answers by method and path; records every request. */
-function routeFetch(routes: Record<string, Reply>) {
-  const mock = vi.fn(async (url: string, init?: RequestInit) => {
-    const reply = routes[`${init?.method ?? "GET"} ${url.split("?")[0]}`] ?? {
-      status: 500,
-      body: { error: { code: "internal_error", message: "No reply" } },
-    };
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-      status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
-    });
-  });
-  vi.stubGlobal("fetch", mock);
-  return mock;
-}
 
 afterEach(() => vi.unstubAllGlobals());
 

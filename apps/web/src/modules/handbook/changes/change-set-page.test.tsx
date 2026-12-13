@@ -10,6 +10,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
+import { routeFetch } from "@/test-utils";
 import { ChangeSetPage } from "./change-set-page";
 
 const PAGE_ID = "0b5a3e5e-3c1f-4d8e-9f3a-111111111111";
@@ -62,24 +63,6 @@ function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
     },
     ...overrides,
   };
-}
-
-type Reply = { status?: number; body?: unknown };
-
-/** Answers by method and path; records every request. */
-function routeFetch(routes: Record<string, Reply>) {
-  const mock = vi.fn(async (url: string, init?: RequestInit) => {
-    const reply = routes[`${init?.method ?? "GET"} ${url.split("?")[0]}`] ?? {
-      status: 500,
-      body: { error: { code: "internal_error", message: "No reply" } },
-    };
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-      status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
-    });
-  });
-  vi.stubGlobal("fetch", mock);
-  return mock;
 }
 
 function renderPage(

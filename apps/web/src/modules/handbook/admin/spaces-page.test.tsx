@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GitSource } from "@hub/shared/api/handbook/git";
 import type { AdminSpace, AdminSpaceList } from "@hub/shared/api/handbook/spaces";
 import type { Me, PeopleList } from "@hub/shared/api/users";
-import { renderWithProviders } from "@/test-utils";
+import { renderWithProviders, routeFetch } from "@/test-utils";
 import { AdminSpacesPage, spaceSlugFrom } from "./spaces-page";
 
 const engineering = { id: "9a1b2c3d-4e5f-4a6b-8c7d-000000000001", name: "Engineering" };
@@ -87,24 +87,6 @@ function gitSpace(overrides: Partial<AdminSpace> = {}): AdminSpace {
     git: gitSource(),
     ...overrides,
   });
-}
-
-type Reply = { status?: number; body?: unknown };
-
-/** Answers by method and path; records every request. */
-function routeFetch(routes: Record<string, Reply>) {
-  const mock = vi.fn(async (url: string, init?: RequestInit) => {
-    const reply = routes[`${init?.method ?? "GET"} ${url.split("?")[0]}`] ?? {
-      status: 500,
-      body: { error: { code: "internal_error", message: "No reply" } },
-    };
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-      status: reply.status ?? 200,
-      headers: { "content-type": "application/json" },
-    });
-  });
-  vi.stubGlobal("fetch", mock);
-  return mock;
 }
 
 const sent = (fetch: ReturnType<typeof routeFetch>, method: string) =>
