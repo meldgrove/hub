@@ -46,6 +46,16 @@ day at a glance and everyone shares decisions, meeting notes and pages.
 Hono server, React web app and PostgreSQL in one Docker image, with error
 reports and performance data for Sentry.
 
+## Install on Linux
+
+From a trusted release checkout on a new Docker server with systemd,
+follow the [guided installation](docs/deployment.md#guided-installation).
+It configures the app and verifies automatic Stable updates.
+
+```sh
+sudo ./meldgrove install hub
+```
+
 ## Try it
 
 Docker and Node.js 26 are needed.
