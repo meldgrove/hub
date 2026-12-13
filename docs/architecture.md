@@ -509,8 +509,9 @@ of the main bundle; its editors take the whole window (the module's
 redirect. The administration is an area of its own beside the Hub
 (`routes/admin.tsx`): its pages at `/admin/…` sit in their own frame with
 a sidebar of the modules' `admin` entries, and its route lets only admins
-in. Admins open it from the right of the Hub's header; the cross there
-leads back to the Hub page they came from (`components/layout/app-layout.tsx`).
+in. Admins open it from the right of the Hub's header. The first
+breadcrumb and the cross both return to the last Hub page with its query
+parameters, or to the overview on a direct visit (`components/layout/app-layout.tsx`).
 A page adds steps below its sidebar entry to the breadcrumbs
 with `usePageCrumbs` (`app/page-crumbs.ts`). Every action that changes
 pages follows the space's `abilities`, so a space from GitHub offers none;

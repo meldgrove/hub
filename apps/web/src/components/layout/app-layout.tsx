@@ -1,13 +1,14 @@
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LayoutDashboard, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, LayoutDashboard, ShieldCheck, X } from "lucide-react";
 import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@meldgrove/ui/app-frame";
 import { UpdateButton, UpdatesProvider } from "@meldgrove/ui/updates";
-import { Button } from "@meldgrove/ui/button";
+import { Button, buttonVariants } from "@meldgrove/ui/button";
+import { cn } from "@meldgrove/ui/utils";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
@@ -55,7 +56,7 @@ export function AppLayout() {
   return <HubFrame area="hub" />;
 }
 
-/** The administration: its own sidebar, and the way back to the Hub at the right of the header. */
+/** The administration: its own sidebar and two ways back to the Hub in the header. */
 export function AdminLayout() {
   return <HubFrame area="admin" />;
 }
@@ -153,7 +154,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       }
       nav={nav}
       pathname={pathname}
-      link={AppLink}
+      link={area === "admin" ? AdminLink : AppLink}
       navigate={(href) => {
         // A document from outside the Hub (search) opens its original; a person, an email to them.
         if (isExternalPath(href)) window.open(href, "_blank", "noopener,noreferrer");
@@ -165,7 +166,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       onThemeChange={setTheme}
       settingsHref="/settings"
       onSignOut={() => void signOut()}
-      breadcrumbs={breadcrumbs}
+      breadcrumbs={area === "admin" ? [{ label: appName, href: "/" }, ...breadcrumbs] : breadcrumbs}
       headerEnd={
         hasRole(me.role, "superadmin") ? (
           <>
@@ -198,6 +199,37 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
     </UpdatesProvider>
   ) : (
     frame
+  );
+}
+
+// The administration's home is /admin. Its root breadcrumb leads back to the Hub,
+// including on phones where the frame shows only the parent link.
+const AdminLink: FrameLink = ({ href, ...props }) => {
+  if (href !== "/") return <AppLink href={href} {...props} />;
+  return <BackToHub {...props} />;
+};
+
+function BackToHub(props: React.ComponentProps<"a">) {
+  const t = useT(navMessages);
+  const app = useAuthConfig()?.appName || DEFAULT_APP_NAME;
+  const label = app === DEFAULT_APP_NAME ? t("backToHub") : t("backToApp", { app });
+  return (
+    <Link
+      {...props}
+      to={lastHubPage.pathname}
+      search={lastHubPage.search}
+      activeOptions={{ exact: true }}
+      className={cn(
+        props.className,
+        buttonVariants({ variant: "outline", size: "sm" }),
+        "min-w-0 max-w-60 shrink text-foreground",
+      )}
+      title={label}
+      aria-label={label}
+    >
+      <ArrowLeft aria-hidden />
+      <span className="truncate">{label}</span>
+    </Link>
   );
 }
 
