@@ -30,7 +30,7 @@ pulling again. Disable any external deployment hook that follows builds.
 | File                    | Contains                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------ |
 | `Dockerfile`            | The image. Its command (`all`, `web`, `worker`, `migrate`) picks the role.     |
-| `compose.yaml`          | A one-off `migrate`, the web app (`web`) and the `worker`.                     |
+| `compose.yaml`          | A one-off `migrate`, `web`, `worker`, the updater and the backup agent.        |
 | `compose.postgres.yaml` | Adds PostgreSQL 18 with pgvector, for servers without a database of their own. |
 | `compose.semantic.yaml` | Adds an embedding service, for [search by meaning](#search-by-meaning).        |
 
@@ -45,7 +45,49 @@ Platforms that run a single image (no Compose) can use the command `all`
 with `RUN_MIGRATIONS=true`: the web app and the worker then share one
 process.
 
+## Guided installation
+
+For a fresh Linux installation, use a trusted release checkout that
+contains `meldgrove`. Start in its root folder, writable only by trusted
+operators. Install Docker Engine, Docker Compose 2.24 or newer, Git, curl
+and Python 3.10+ on a server with systemd. Have a domain and the sign-in
+provider's client registration page ready.
+
+```sh
+sudo ./meldgrove install hub
+```
+
+Choose the port and either bundled PostgreSQL or an empty external database.
+The installer shows the redirect URI, asks for OpenID Connect details,
+writes private settings to `.env` and starts the full stack. It enables
+**Stable** updates and tests the private updater from the running app.
+It reads the exact version from a release tag or asks for the version
+matching the checkout. Use only a reviewed, digest-pinned build before
+the first release. Keep automatic updates off for local source builds.
+
+Finish HTTPS, [assign the first local superadmin](identity-and-access.md#local-assignments-directorylocal).
+Back up `.env` privately. The following manual setup is an alternative.
+
+For an existing installation, run these from the active Compose folder.
+If the launcher is missing after an image update, copy `meldgrove` from
+the trusted checkout of the matching release and make it executable.
+The first command only checks. Use the second to restore a missing updater,
+token or server watcher. Repair can restart the web service. Keep the
+current version pinned and the updater volume intact to retain the selected
+mode. Stop separate deployment automation first.
+
+```sh
+sudo ./meldgrove check hub
+sudo ./meldgrove repair hub
+```
+
+The [shared installer](https://github.com/meldgrove/updater#guided-installation)
+checks the downloaded files against pinned hashes. The host setup runs as
+root. Platform deployments use their own deploy hook.
+
 ## Setup
+
+The following steps cover manual setup.
 
 On a server with Debian 12 or later, or a similar system such as Ubuntu,
 run the commands as root (`sudo -i`).
@@ -84,6 +126,7 @@ run the commands as root (`sudo -i`).
    `HUB_PORT` set, use that port instead of 3000.
 
 7. Open `APP_URL` and sign in.
+8. [Configure the updater](#automatic-updates) and verify that it can install updates.
 
 ## Deploys from main
 
@@ -301,6 +344,9 @@ rejected` (with the reason).
   provider also ends them in the Hub.
 
 ## Automatic updates
+
+The [guided installation](#guided-installation) already configures the updater.
+Use its check and repair commands to diagnose an existing Linux installation.
 
 The web process connects to [Meldgrove Updater](https://github.com/meldgrove/updater)
 at `UPDATER_URL`. Keep its port on the private Compose network. Set

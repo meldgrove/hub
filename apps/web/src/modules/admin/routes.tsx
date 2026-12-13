@@ -77,7 +77,7 @@ const updatesRoute = createRoute({
   component: () => (
     <Page className="max-w-3xl">
       <PageHeader title="Updates" />
-      <UpdatesSettingsCard />
+      <UpdatesSettingsCard repairCommand="sudo ./meldgrove repair hub" />
     </Page>
   ),
 });
