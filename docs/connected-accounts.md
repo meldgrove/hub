@@ -25,7 +25,7 @@ tasks.
 
 ## Switch apps
 
-[Link the sidebar to CRM](app-switching.md) in My settings. This works independently of connected accounts and grants no record access.
+A superadmin [connects the app switcher](app-switching.md) for the installation. This works independently of connected accounts and grants no record access.
 
 ## CRM contact lookup
 
@@ -39,13 +39,13 @@ ordinary search nor the overview needs a working CRM.
    query, credentials or fragment. Both servers must trust the TLS certificates.
    CRM registers the exact callback `<APP_URL>/api/v1/connections/crm/callback`.
 2. Turn on **Connected accounts** under **Administration → Modules**.
-   Under **Administration → CRM contacts**, allow people to connect.
+   A superadmin then allows connections under **Administration → CRM contacts**.
    A separate switch lets them approve [AI apps](agents.md#crm-contacts).
-   Both switches start off. The operator command uses the same admin,
+   Both switches start off. The operator command uses the same superadmin,
    settings and audit checks. Choose `off`, `people` or `people-and-ai`.
 
    ```sh
-   docker compose exec -T web node apps/server/dist/cli.mjs connections crm people --as admin@example.org
+   docker compose exec -T web node apps/server/dist/cli.mjs connections crm people --as superadmin@example.org
    ```
 
 3. In **My settings → Connected accounts**, choose **Connect** for CRM.

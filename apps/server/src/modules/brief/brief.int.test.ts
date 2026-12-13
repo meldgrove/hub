@@ -101,7 +101,7 @@ const reply = JSON.stringify({
 });
 
 async function setUpModel() {
-  const admin = await createUser("admin");
+  const admin = await createUser("superadmin");
   const saved = await request("PUT", "/api/v1/ai", {
     userId: admin.id,
     body: { kind: "mistral", model: "mistral-large-latest", apiKey: "sk-test-1234abcd" },
@@ -137,11 +137,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the AI model (admins)", () => {
+describe("the AI model (superadmins)", () => {
   it("stores the key encrypted, never returns it, and keeps it when left out", async () => {
     const member = await createUser("member");
     expect((await request("GET", "/api/v1/ai", { userId: member.id })).status).toBe(403);
-    const admin = await createUser("admin");
+    const admin = await createUser("superadmin");
     expect((await request("GET", "/api/v1/ai", { userId: admin.id })).body).toMatchObject({
       configured: false,
     });

@@ -15,19 +15,19 @@ import { audit } from "../core/audit";
 import { getDb } from "../db/client";
 import { conflict } from "../http/errors";
 import type { AppEnv } from "../http/env";
-import { jsonBody, requireAdmin } from "../http/middleware";
+import { jsonBody, requireSuperadmin } from "../http/middleware";
 
 /** The installation's AI model, for every module that writes with it (now the morning brief). */
 const router = new Hono<AppEnv>();
 
-/** The installation's AI model (admins). The key is never returned. */
+/** The installation's AI model (superadmins). The key is never returned. */
 router.get("/ai", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return c.json(await aiSettings(getDb()));
 });
 
 router.put("/ai", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const input = await jsonBody(c, aiSettingsUpdateSchema);
   const db = getDb();
   await saveAiSettings(db, input);
@@ -40,7 +40,7 @@ router.put("/ai", async (c) => {
 });
 
 router.delete("/ai", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const db = getDb();
   await removeAiSettings(db);
   await audit(db, actor, { action: "ai.removed", entityType: "ai", summary: "AI model removed" });
@@ -49,7 +49,7 @@ router.delete("/ai", async (c) => {
 
 /** Sends the stored model a tiny request. */
 router.post("/ai/check", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   const connection = await aiConnection(getDb());
   if (!connection) throw conflict("No AI model is set up", "not_available");
   const started = Date.now();

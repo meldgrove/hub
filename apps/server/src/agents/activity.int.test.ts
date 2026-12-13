@@ -47,7 +47,7 @@ let ada: { id: string };
 
 beforeEach(async () => {
   await resetDatabase();
-  admin = await createUser("admin", { name: "Max Admin", email: "max@example.org" });
+  admin = await createUser("superadmin", { name: "Max Admin", email: "max@example.org" });
   ada = await createUser("member", { name: "Ada Lovelace", email: "ada@example.org" });
   await createUser("member", { name: "Grace Hopper", email: "grace@example.org" });
   await indexKnowledge(db, new Map([["pages", pages]]), new AbortController().signal);

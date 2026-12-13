@@ -46,6 +46,16 @@ function isLocalAppUrl(appUrl: string): boolean {
   return host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]";
 }
 
+const appOrigin = optional(
+  z
+    .url()
+    .refine((value) => {
+      const url = URL.parse(value);
+      return url?.protocol === "https:" && (value === url.origin || value === url.origin + "/");
+    }, "Use an HTTPS origin without a path")
+    .transform((value) => new URL(value).origin),
+);
+
 const schema = z
   .object({
     NODE_ENV: withDefault(z.enum(["development", "test", "production"]), "development"),
@@ -105,6 +115,8 @@ const schema = z
     /** Groups (paths in Keycloak) that give each role; members of subgroups count. */
     GROUP_MEMBERS: group("/hub"),
     GROUP_ADMINS: group("/hub-admins"),
+    /** Never promote anyone on upgrade. The operator must choose the group. */
+    GROUP_SUPERADMINS: group("-"),
     /** The parent group whose direct subgroups are the teams; "-": no teams. */
     GROUP_TEAMS: group("/teams"),
     /** Client with a service account that may view users (DIRECTORY=keycloak); defaults to the sign-in client. */
@@ -115,25 +127,12 @@ const schema = z
     GOOGLE_CLIENT_ID: optional(z.string().min(1).max(255)),
     GOOGLE_CLIENT_SECRET: optional(z.string().min(1).max(255)),
     /** The only permitted target for contact lookup. Never supplied by a user or an AI app. */
-    CRM_ORIGIN: optional(
-      z
-        .url()
-        .refine((value) => {
-          const url = URL.parse(value);
-          return url?.protocol === "https:" && (value === url.origin || value === url.origin + "/");
-        }, "Use an HTTPS origin without a path")
-        .transform((value) => new URL(value).origin),
-    ),
-    /** Navigation only. Event never receives a contact grant. */
-    EVENT_ORIGIN: optional(
-      z
-        .url()
-        .refine((value) => {
-          const url = URL.parse(value);
-          return url?.protocol === "https:" && (value === url.origin || value === url.origin + "/");
-        }, "Use an HTTPS origin without a path")
-        .transform((value) => new URL(value).origin),
-    ),
+    CRM_ORIGIN: appOrigin,
+    /** Navigation only. An origin alone does not connect an app. */
+    EVENT_ORIGIN: appOrigin,
+    IAM_ORIGIN: appOrigin,
+    HELPDESK_ORIGIN: appOrigin,
+    BACKUPS_ORIGIN: appOrigin,
     /** Public Notion integration through which each person connects their own Notion; off when unset. */
     NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
     NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),
@@ -243,7 +242,12 @@ const schema = z
         message: "DIRECTORY=keycloak needs a Keycloak realm URL (…/realms/<realm>)",
       });
     }
-    if (value.DIRECTORY !== "local" && !value.GROUP_MEMBERS && !value.GROUP_ADMINS) {
+    if (
+      value.DIRECTORY !== "local" &&
+      !value.GROUP_MEMBERS &&
+      !value.GROUP_ADMINS &&
+      !value.GROUP_SUPERADMINS
+    ) {
       ctx.addIssue({ code: "custom", path: ["GROUP_MEMBERS"], message: "Set at least one group" });
     }
     for (const provider of ["GOOGLE", "NOTION"] as const) {

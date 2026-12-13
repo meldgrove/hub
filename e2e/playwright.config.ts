@@ -48,6 +48,7 @@ export default defineConfig({
       OIDC_CLIENT_SECRET: "hub-dev-client-secret",
       OIDC_PROVIDER_NAME: "Keycloak",
       DIRECTORY: "keycloak",
+      GROUP_SUPERADMINS: "/hub-superadmins",
       WEB_DIST_DIR: "apps/web/dist",
       // Clients for connecting accounts; the tests never reach Google or Notion.
       GOOGLE_CLIENT_ID: "e2e-google-client",

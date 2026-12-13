@@ -15,6 +15,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
 import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
+import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useRoleLabel } from "@/lib/labels";
@@ -29,6 +30,7 @@ export function EditAccess({ user, subject }: { user: User; subject: string }) {
   const [role, setRole] = useState<Role | null>(null);
   const [teams, setTeams] = useState("");
   const assign = useAssignLocal();
+  const me = useMe();
   return (
     <Dialog
       open={open}
@@ -82,7 +84,7 @@ export function EditAccess({ user, subject }: { user: User; subject: string }) {
               onChange={(event) => setRole(roleSchema.safeParse(event.target.value).data ?? null)}
             >
               <NativeSelectOption value="">{label(null)}</NativeSelectOption>
-              {ROLES.map((option) => (
+              {ROLES.filter((option) => option !== "superadmin" || me.role === "superadmin").map((option) => (
                 <NativeSelectOption key={option} value={option}>
                   {label(option)}
                 </NativeSelectOption>

@@ -1,3 +1,4 @@
+import { roleSchema } from "@hub/shared/roles";
 import { getDb } from "../db/client";
 import { newPageFile } from "@hub/shared/handbook/page";
 import type { SpaceRole } from "@hub/shared/handbook/roles";
@@ -116,7 +117,7 @@ export async function agentOf(token: string): Promise<AgentPrincipal> {
     id: user!.id,
     email: user!.email,
     name: user!.name,
-    role: user!.role === "admin" ? "admin" : "member",
+    role: roleSchema.parse(user!.role),
     image: null,
     locale: "en",
     timeZone: null,

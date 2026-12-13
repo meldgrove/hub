@@ -64,7 +64,7 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/never delete anything/)).toBeInTheDocument();
     expect(screen.getByText(/suggest Handbook changes and draft meeting notes/)).toBeInTheDocument();
     expect(
-      screen.getByText("Admins can see what the app searches for, opens and changes in the Hub."),
+      screen.getByText("Superadmins can see what the app searches for, opens and changes in the Hub."),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));
 
@@ -105,7 +105,7 @@ describe("ConsentPage", () => {
     expect(fact("Returns to")).toHaveTextContent("claude.example.org");
     expect(screen.getByText(/its name is its own claim/)).toBeInTheDocument();
     // Without the activity log, nothing to tell.
-    expect(screen.queryByText(/Admins can see/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Superadmins can see/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     await vi.waitFor(() => expect(onRedirect).toHaveBeenCalledWith(redirectUrl));

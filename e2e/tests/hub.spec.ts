@@ -77,7 +77,23 @@ test("a member switches the language and the time zone", async ({ browser }) => 
   await page.context().close();
 });
 
-test("an admin sees everyone's access, syncs the directory and reads the audit log", async ({ browser }) => {
+test("an ordinary admin manages modules without superadmin controls", async ({ browser }) => {
+  const page = await signIn(browser, "alma");
+  await page.getByRole("link", { name: "Open the administration" }).click();
+  await expect(page.getByText("/hub-admins")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
+  await expect(sidebar(page).getByRole("link", { name: "Modules" })).toBeVisible();
+  for (const name of ["App switcher", "Audit log", "Updates", "AI model", "Service tokens"]) {
+    await expect(sidebar(page).getByRole("link", { name })).toHaveCount(0);
+  }
+  await page.goto("/admin/apps");
+  await expect(page.getByText("Not found")).toBeVisible();
+  await page.context().close();
+});
+
+test("a superadmin sees everyone's access, syncs the directory and reads the audit log", async ({
+  browser,
+}) => {
   const page = await signIn(browser, "ada");
   // The administration is its own area with its own sidebar; the icon at the right of the header opens it.
   await expect(sidebar(page).getByRole("link", { name: "Overview" })).toBeVisible();
@@ -87,6 +103,8 @@ test("an admin sees everyone's access, syncs the directory and reads the audit l
   await expect(sidebar(page).getByRole("link", { name: "Overview" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Directory" })).toBeVisible();
   await expect(page.getByText("/hub-admins")).toBeVisible();
+  await expect(page.getByText("/hub-superadmins")).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "App switcher" })).toBeVisible();
 
   await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByText("Connection works")).toBeVisible();

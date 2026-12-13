@@ -368,7 +368,7 @@ function TokenRow({
   );
 }
 
-/** Administration → Service tokens: tokens for bots (knowledge API), created and revoked by admins. */
+/** Administration → Service tokens: tokens for bots (knowledge API), created and revoked by superadmins. */
 export function ServiceTokensPage() {
   const t = useT(messages);
   const tokens = useServiceTokens();

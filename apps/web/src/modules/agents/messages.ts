@@ -16,7 +16,7 @@ export const consentMessages = defineMessages({
     mayChange: "suggest Handbook changes and draft meeting notes for review",
     mayNot: "never delete anything, and never act with more rights than you have",
     disconnect: "You can disconnect it at any time in My settings.",
-    logged: "Admins can see what the app searches for, opens and changes in the Hub.",
+    logged: "Superadmins can see what the app searches for, opens and changes in the Hub.",
     crm: "Also let {app} look up CRM contacts by name",
     crmHint:
       "The AI provider receives names and links visible to {account} at {origin}. The Hub logs no CRM search text or results. Connecting replaces earlier permissions for this app.",
@@ -42,7 +42,7 @@ export const consentMessages = defineMessages({
     mayChange: "Änderungen im Handbuch vorschlagen und Meeting-Notizen zur Prüfung entwerfen",
     mayNot: "nie etwas löschen und nie mehr Rechte nutzen, als du hast",
     disconnect: "Du kannst sie jederzeit unter Meine Einstellungen trennen.",
-    logged: "Admins sehen, wonach die App im Hub sucht, was sie öffnet und was sie ändert.",
+    logged: "Superadmins sehen, wonach die App im Hub sucht, was sie öffnet und was sie ändert.",
     crm: "{app} darf auch nach CRM-Kontakten suchen",
     crmHint:
       "Der KI-Anbieter erhält die Namen und Links, die {account} auf {origin} sehen darf. Der Hub protokolliert weder CRM-Suchbegriffe noch Treffer. Die Verbindung ersetzt frühere Freigaben für diese App.",

@@ -18,6 +18,7 @@ import { connections, connectionRequests } from "../modules/connections/schema";
 import { resetConfigForTests } from "../config";
 import { roleSchema } from "@hub/shared/roles";
 import { createUser, resetDatabase, request } from "../test/helpers";
+import { switchAccess, switchIdentity } from "../switch-access";
 import { configuredAuthority, currentMember, prepareDirectory } from "./access";
 import { mappingTemplate, staffOperation } from "./commands";
 import { teamsOf } from "./teams";
@@ -139,6 +140,61 @@ it("requires an explicit local assignment and a new sign-in, then ends every per
     events.filter((event) => event.action === "staff.assigned").map((event) => event.actorUserId),
   ).toEqual([root.id, root.id]);
   expect(JSON.stringify(events)).not.toContain("test-sub");
+});
+
+it("reserves superadmin assignments and integration access for explicit superadmins", async () => {
+  const ordinary = await createUser("admin");
+  const owner = await createUser("admin");
+  const member = await createUser("member");
+  const assignment = (userId: string, target: typeof member, role: string | null) =>
+    request("PUT", "/api/v1/users/" + target.id + "/access", {
+      userId,
+      body: { subject: target.directoryId, role, teams: [] },
+    });
+  const review = { target: configuredAuthority(), id: owner.id, subject: owner.directoryId, reviewed: true };
+  const dry = await staffOperation("superadmin", review);
+  await staffOperation("superadmin", review, dry.checksum);
+  expect(await switchIdentity(owner.id)).toBeNull();
+  expect(await switchAccess({ issuer: review.target.issuer, subject: review.subject! })).toBe("user");
+  expect(await login(owner.id, owner.directoryId!)).toBe("superadmin");
+  expect((await assignment(ordinary.id, member, "superadmin")).status).toBe(403);
+  expect((await assignment(ordinary.id, owner, "admin")).status).toBe(403);
+  expect((await assignment(owner.id, member, "superadmin")).status).toBe(200);
+  expect((await request("GET", "/api/v1/users", { userId: owner.id })).status).toBe(200);
+  expect((await request("GET", "/api/v1/directory", { userId: ordinary.id })).status).toBe(200);
+  for (const [method, path] of [
+    ["POST", "directory/sync"],
+    ["POST", "directory/check"],
+    ["GET", "audit"],
+    ["GET", "ai"],
+    ["PUT", "ai"],
+    ["GET", "agents/activity"],
+    ["POST", "agents/service-tokens"],
+    ["GET", "connections/crm/policy"],
+    ["PUT", "connections/crm/policy"],
+  ] as const) {
+    expect((await request(method, "/api/v1/" + path, { userId: ordinary.id })).status, path).toBe(403);
+  }
+  expect((await request("GET", "/api/v1/audit", { userId: owner.id })).status).toBe(200);
+});
+
+it("checks switcher access by current issuer, subject and assignment without requiring a session", async () => {
+  const person = await createUser("superadmin");
+  const identity = { issuer: configuredAuthority().issuer, subject: person.directoryId! };
+  expect(await switchIdentity(person.id)).toEqual(identity);
+  expect(await switchAccess(identity)).toBe("superadmin");
+  expect(await switchAccess({ ...identity, subject: person.email })).toBeNull();
+  expect(await switchAccess({ ...identity, issuer: "https://other.example.org" })).toBeNull();
+  const update = (patch: Partial<typeof person>) =>
+    getDb().update(users).set(patch).where(eq(users.id, person.id));
+  await update({ role: "admin" });
+  expect(await switchAccess(identity)).toBe("user");
+  await update({ role: "superadmin", roleCheckedAt: new Date(0) });
+  expect(await switchIdentity(person.id)).toBeNull();
+  expect(await switchAccess(identity)).toBe("user");
+  await update({ roleCheckedAt: new Date(), staffDisabled: true });
+  expect(await switchIdentity(person.id)).toBeNull();
+  expect(await switchAccess(identity)).toBeNull();
 });
 
 it("requires complete reviewed mappings and preserves ownership, teams, and disabled users through replacement and rollback", async () => {

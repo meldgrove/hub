@@ -27,7 +27,7 @@ day at a glance and everyone shares decisions, meeting notes and pages.
 - **People and teams** from Keycloak, OpenID Connect groups or explicit
   admin assignments. [Identity and access](docs/identity-and-access.md)
   covers first setup and upgrades.
-- **Sign-in** through OpenID Connect for members and admins. Signing out at
+- **Sign-in** through OpenID Connect for members, admins and superadmins. Signing out at
   the provider ends the Hub's session too (OpenID Connect back-channel
   logout).
 - **[Search](docs/search.md)** by words or meaning. Filter by source,
@@ -36,7 +36,7 @@ day at a glance and everyone shares decisions, meeting notes and pages.
 - **AI apps**: each person connects Claude, Le Chat or ChatGPT to the Hub
   (MCP, with sign-in) and can disconnect it at any time. Apps read what
   the person can read. Bots such as Crew search with service tokens
-  that admins create. Admins see what apps and bots asked (AI activity).
+  that superadmins create. Superadmins see what apps and bots asked (AI activity).
 - **Modules**: admins turn off what their organisation does not use
   (connected accounts, morning brief, Logbook, Meetings, Handbook). The data
   stays.

@@ -6,6 +6,7 @@ export const directoryStatusSchema = z.object({
   groups: z.object({
     member: z.string().nullable(),
     admin: z.string().nullable(),
+    superadmin: z.string().nullable(),
     /** The parent group whose direct subgroups are teams; null: no teams. */
     teams: z.string().nullable(),
   }),

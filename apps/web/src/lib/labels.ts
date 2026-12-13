@@ -3,8 +3,8 @@ import { defineMessages, useT } from "@/i18n";
 
 /** Words for the app's fixed values: roles. */
 export const labelMessages = defineMessages({
-  en: { member: "Member", admin: "Admin", noRole: "No access" },
-  de: { member: "Mitglied", admin: "Admin", noRole: "Kein Zugriff" },
+  en: { member: "Member", admin: "Admin", superadmin: "Superadmin", noRole: "No access" },
+  de: { member: "Mitglied", admin: "Admin", superadmin: "Superadmin", noRole: "Kein Zugriff" },
 });
 
 export function useRoleLabel() {

@@ -471,7 +471,7 @@ describe("decisions", () => {
     );
 
     const saved = await request("PUT", "/api/v1/ai", {
-      userId: ada,
+      userId: (await createUser("superadmin")).id,
       body: { kind: "mistral", model: "mistral-large-latest", apiKey: "sk-test-1234abcd" },
     });
     expect(saved.status).toBe(200);

@@ -64,12 +64,20 @@ describe("adminNavigationFor", () => {
   const labels = (groups: ReturnType<typeof adminNavigationFor>) =>
     groups.flatMap((group) => group.items.map((item) => item.label));
 
-  it("orders the administration's entries of every module, for admins only", () => {
+  it("shows only the administration pages the person's role can open", () => {
     expect(labels(adminNavigationFor(MODULES, "admin", "en"))).toEqual([
+      "Access",
+      "Modules",
+      "Logbook settings",
+      "Meetings settings",
+      "Handbook spaces",
+    ]);
+    expect(labels(adminNavigationFor(MODULES, "superadmin", "en"))).toEqual([
       "Access",
       "AI model",
       "Modules",
       "Service tokens",
+      "App switcher",
       "Updates",
       "Logbook settings",
       "Meetings settings",
@@ -86,11 +94,12 @@ describe("adminNavigationFor", () => {
     const active = MODULES.filter(
       (module) => !["logbook", "meetings", "handbook", "connections"].includes(module.id),
     );
-    expect(labels(adminNavigationFor(active, "admin", "de"))).toEqual([
+    expect(labels(adminNavigationFor(active, "superadmin", "de"))).toEqual([
       "Zugriff",
       "KI-Modell",
       "Module",
       "Service-Tokens",
+      "App-Wechsel",
       "Updates",
       "KI-Aktivität",
       "Protokoll",

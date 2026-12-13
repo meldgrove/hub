@@ -27,7 +27,7 @@ import { crmPermission } from "./connections";
 import { conflict } from "../http/errors";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
-import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../http/middleware";
+import { idParam, jsonBody, queryOf, requireSuperadmin, requireUser } from "../http/middleware";
 
 /**
  * AI apps and bots (core): the consent screen of an app's sign-in, the apps
@@ -77,7 +77,7 @@ router.delete("/agents/apps/:id", async (c) => {
 });
 
 router.get("/agents/service-tokens", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   const body: ServiceTokenList = {
     items: await listServiceTokens(getDb()),
     searchUrl: `${config().APP_URL}/api/v1/knowledge/search`,
@@ -88,7 +88,7 @@ router.get("/agents/service-tokens", async (c) => {
 
 /** A new token for a bot; the answer holds its secret, the only time it is shown. */
 router.post("/agents/service-tokens", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const input = await jsonBody(c, serviceTokenCreateSchema);
   const body: ServiceTokenCreated = await createServiceToken(getDb(), actor, input);
   return c.json(body, 201);
@@ -96,7 +96,7 @@ router.post("/agents/service-tokens", async (c) => {
 
 /** The teams whose documents a token's bot reads too (all at once). */
 router.put("/agents/service-tokens/:id/teams", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const id = idParam(c);
   const { teamIds } = await jsonBody(c, serviceTokenTeamsSchema);
   const body: ServiceToken = await setServiceTokenTeams(getDb(), actor, id, teamIds);
@@ -104,14 +104,14 @@ router.put("/agents/service-tokens/:id/teams", async (c) => {
 });
 
 router.delete("/agents/service-tokens/:id", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   await revokeServiceToken(getDb(), actor, idParam(c));
   return c.body(null, 204);
 });
 
-/** What AI apps and bots asked, newest first (admins). */
+/** What AI apps and bots asked, newest first (superadmins). */
 router.get("/agents/activity", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   const body: ActivityList = await listActivity(getDb(), queryOf(c, activityListQuerySchema));
   return c.json(body);
 });

@@ -14,7 +14,7 @@ import { users } from "../../../db/schema";
 import { pages } from "../schema";
 import type { AppEnv } from "../../../http/env";
 import { forbidden } from "../../../http/errors";
-import { idParam, jsonBody, queryOf } from "../../../http/middleware";
+import { idParam, jsonBody, queryOf, requireSuperadmin } from "../../../http/middleware";
 import { adminPrincipalOf, principalOf, type Principal } from "../principal";
 import { spaceContext } from "../spaces/access";
 import { spaceVisibility } from "../spaces/visibility";
@@ -67,6 +67,7 @@ router.get("/spaces", async (c) => {
 router.post("/spaces", async (c) => {
   const actor = adminPrincipalOf(c);
   const input = await jsonBody(c, spaceCreateSchema);
+  if (input.git) requireSuperadmin(c);
   const space = await createSpace(getDb(), actor, input);
   return c.json(await adminSpace(space.id), 201);
 });
@@ -113,8 +114,9 @@ router.put("/spaces/:space/collection", async (c) => {
   return c.json(await adminSpace(space.id));
 });
 
-/** Where a space from GitHub comes from: the repository, a directory and the filters (admins). */
+/** Where a space from GitHub comes from: the repository, a directory and the filters (superadmins). */
 router.put("/spaces/:space/git", async (c) => {
+  requireSuperadmin(c);
   const actor = adminPrincipalOf(c);
   const context = await adminContext(getDb(), actor, c.req.param("space"));
   await putGitSettings(getDb(), actor, context, await jsonBody(c, gitSettingsSchema));

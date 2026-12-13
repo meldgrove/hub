@@ -1,247 +1,114 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { describe, it, beforeEach, afterEach, expect, vi } from "vitest";
+import { it, beforeEach, afterEach, expect, vi } from "vitest";
+import { names, peers } from "@hub/shared/api/switcher";
 import { getDb } from "../../db/client";
-import { sessions, users } from "../../db/schema";
-import { switchLinks } from "./schema";
-import { resetConfigForTests } from "../../config";
-import { resetDatabase, createUser } from "../../test/helpers";
-import { command, receive, status } from "./service";
+import { users, switcherPairs } from "../../db/schema";
+import { config, resetConfigForTests } from "../../config";
+import { resetDatabase, createUser, request } from "../../test/helpers";
+import { switchIdentity } from "../../switch-access";
+import { change, receive, list } from "./service";
 
-const origin = "https://hub.example.org",
-  peer = "https://crm.example.org";
+vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
+const address = (app: string) => "https://" + app + ".example.org";
+const origin = address("hub");
 const nonce = () => randomBytes(32).toString("base64url");
-const issue = "mg_switch_" + nonce();
 const db = getDb();
-
-async function login() {
-  const user = await createUser("member");
-  const [session] = await db
-    .insert(sessions)
-    .values({ userId: user.id, token: nonce(), expiresAt: new Date(Date.now() + 3600_000) })
-    .returning();
-  return { userId: user.id, id: session!.id };
+const credentials = new Map<string, string>();
+function fakePeers() {
+  const check = vi.fn(async (url: string, options: RequestInit) => {
+    expect(options.redirect).toBe("error");
+    const app = peers.find((id) => address(id) + "/api/v1/hooks/switcher" === url);
+    if (!app) throw new Error("unknown app");
+    const step = JSON.parse(String(options.body));
+    if (step.action === "connect") {
+      const confirm = { ...step, action: "confirm", app };
+      expect(await receive(address(app), origin, { ...confirm, code: nonce() })).toBeNull();
+      expect(await receive(address(app), origin, confirm)).toEqual({ ok: true });
+      const token = nonce();
+      credentials.set(app, token);
+      return Response.json({ app, token });
+    }
+    return Response.json({ ok: credentials.get(app) === step.token });
+  });
+  vi.stubGlobal("fetch", check);
+  return check;
 }
-const request = () => {
-  const verifier = nonce();
-  return { verifier, state: nonce(), challenge: createHash("sha256").update(verifier).digest("base64url") };
-};
-
 beforeEach(async () => {
   vi.stubEnv("APP_URL", origin);
-  vi.stubEnv("CRM_ORIGIN", peer);
+  for (const app of peers) vi.stubEnv(app.toUpperCase() + "_ORIGIN", address(app));
   resetConfigForTests();
   await resetDatabase();
+  credentials.clear();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   resetConfigForTests();
 });
-
-describe("session app switching", () => {
-  it("hides standalone, stale, unavailable and malformed destinations and consumes the initiating session's request once", async () => {
-    const { id, userId } = await login(),
-      other = await login();
-    vi.stubEnv("CRM_ORIGIN", "");
-    resetConfigForTests();
-    expect(await status(id)).toMatchObject({ configured: false, target: null });
-    await expect(command(id, { action: "start" })).rejects.toMatchObject({ status: 403 });
-    vi.stubEnv("CRM_ORIGIN", peer);
-    resetConfigForTests();
-    expect((await status(id)).target).toBeNull();
-    const url = new URL((await command(id, { action: "start" })).redirect!);
-    expect(url.origin).toBe(peer);
-    const state = url.searchParams.get("state")!,
-      challenge = url.searchParams.get("challenge")!;
-    const approve = { action: "approve", state, challenge };
-    await expect(receive("https://wrong.example.org", origin, approve)).rejects.toMatchObject({
-      status: 403,
-    });
-    await expect(receive(peer, origin, { ...approve, challenge: nonce() })).rejects.toMatchObject({
-      status: 403,
-    });
-    await receive(peer, origin, approve);
-    await expect(receive(peer, origin, approve)).rejects.toMatchObject({ status: 403 });
-    const finish = { action: "finish" as const, code: nonce(), state };
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ token: issue }));
-    vi.stubGlobal("fetch", fetch);
-    await expect(command(other.id, finish)).rejects.toMatchObject({ status: 403 });
-    expect(fetch).not.toHaveBeenCalled();
-    await command(id, finish);
-    expect(fetch).toHaveBeenCalledWith(
-      peer + "/api/v1/hooks/switcher",
-      expect.objectContaining({ redirect: "error", credentials: "omit" }),
-    );
-    await expect(command(id, finish)).rejects.toMatchObject({ status: 403 });
-    expect((await status(other.id)).target).toBeNull();
-    expect(JSON.stringify(await db.select().from(switchLinks))).not.toContain(issue);
-    fetch.mockResolvedValueOnce(Response.json({ ok: true }));
-    expect((await status(id)).target).toEqual({ id: "crm", label: "Meldgrove CRM", href: peer });
-    fetch.mockRejectedValueOnce(new Error("offline"));
-    expect((await status(id)).target).toBeNull();
-    fetch.mockResolvedValueOnce(Response.json({ ok: true, href: "https://other.example.org" }));
-    expect((await status(id)).target).toBeNull();
-    await db
-      .update(users)
-      .set({ roleCheckedAt: new Date(0) })
-      .where(eq(users.id, userId));
-    expect((await status(id)).target).toBeNull();
-    await command(id, { action: "disconnect" });
-    expect(await db.select().from(switchLinks)).toEqual([]);
+it("only a superadmin can connect. A member can switch without any peer session", async () => {
+  const remote = fakePeers();
+  const admin = await createUser("admin");
+  const owner = await createUser("superadmin");
+  const member = await createUser("member");
+  const body = { action: "connect", app: "event", code: nonce() };
+  const headers = { origin };
+  const post = (userId: string) => request("POST", "/api/v1/switcher", { userId, headers, body });
+  expect((await post(admin.id)).status).toBe(403);
+  expect((await request("GET", "/api/v1/switcher/settings", { userId: admin.id })).status).toBe(403);
+  expect(remote).not.toHaveBeenCalled();
+  expect((await post(owner.id)).status).toBe(200);
+  expect(JSON.parse(String(remote.mock.calls[0]?.[1].body)).identity).toEqual({
+    issuer: config().OIDC_ISSUER,
+    subject: owner.directoryId,
   });
-
-  it("only authorizes the reviewed session and accepts the code and verifier together once", async () => {
-    const { id, userId } = await login(),
-      other = await login();
-    const { state, challenge, verifier } = request();
-    const fetch = vi.fn().mockImplementation(async () => Response.json({ ok: true }));
-    vi.stubGlobal("fetch", fetch);
-    const { approval, origin: source } = await command(id, { action: "review", state, challenge });
-    expect(source).toBe(peer);
-    const accept = { action: "decide" as const, approval: approval!, state, challenge, allow: true };
-    await expect(command(other.id, accept)).rejects.toMatchObject({ status: 403 });
-    await expect(command(id, { ...accept, challenge: nonce() })).rejects.toMatchObject({ status: 403 });
-    const url = new URL((await command(id, accept)).redirect!);
-    expect(url.origin).toBe(peer);
-    expect(url.search).toBe("");
-    const code = new URLSearchParams(url.hash.slice(1)).get("code")!;
-    await expect(command(id, accept)).rejects.toMatchObject({ status: 403 });
-    const exchange = { action: "exchange", code, verifier };
-    await expect(receive(peer, origin, { ...exchange, verifier: nonce() })).rejects.toMatchObject({
-      status: 403,
-    });
-    const both = await Promise.allSettled([receive(peer, origin, exchange), receive(peer, origin, exchange)]);
-    const success = both.filter((r) => r.status === "fulfilled");
-    expect(success).toHaveLength(1);
-    const { token } = success[0]!.value as { token: string };
-    const check = { action: "check", token };
-    expect(await receive(peer, origin, check)).toEqual({ ok: true });
-    await expect(receive(peer, origin, { ...check, token: "hub_at_" + nonce() })).rejects.toMatchObject({
-      status: 403,
-    });
-    await expect(receive(peer, origin, { ...check, scope: "contacts:lookup" })).rejects.toMatchObject({
-      status: 403,
-    });
-    await db
-      .update(users)
-      .set({ roleCheckedAt: new Date(0) })
-      .where(eq(users.id, userId));
-    await expect(receive(peer, origin, check)).rejects.toMatchObject({ status: 403 });
-    await receive(peer, origin, { action: "revoke", token });
-    expect(await db.select().from(switchLinks)).toEqual([]);
+  const response = await request("GET", "/api/v1/switcher", { userId: member.id });
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(response.body).toEqual({
+    applications: [{ id: "event", name: "Meldgrove Event", origin: address("event") }],
   });
-
-  it("does not restore access when a late exchange arrives after local revocation", async () => {
-    const { id } = await login();
-    const url = new URL((await command(id, { action: "start" })).redirect!);
-    const state = url.searchParams.get("state")!;
-    await receive(peer, origin, { action: "approve", state, challenge: url.searchParams.get("challenge")! });
-    vi.stubGlobal("fetch", async () => {
-      await command(id, { action: "disconnect" });
-      return Response.json({ token: issue });
-    });
-    await expect(command(id, { action: "finish", state, code: nonce() })).rejects.toMatchObject({
-      status: 403,
-    });
-    expect((await status(id)).target).toBeNull();
-  });
-
-  it("refuses expired or reconfigured approvals", async () => {
-    const { id } = await login();
-    const url = new URL((await command(id, { action: "start" })).redirect!);
-    const approve = {
-      action: "approve",
-      state: url.searchParams.get("state"),
-      challenge: url.searchParams.get("challenge"),
-    };
-    const variable = "CRM_ORIGIN";
-    vi.stubEnv(variable, "https://replacement.example.org");
-    resetConfigForTests();
-    await expect(receive("https://replacement.example.org", origin, approve)).rejects.toMatchObject({
-      status: 403,
-    });
-    vi.stubEnv(variable, peer);
-    resetConfigForTests();
-    await db
-      .update(switchLinks)
-      .set({ expiresAt: new Date(0) })
-      .where(eq(switchLinks.sessionId, id));
-    await expect(receive(peer, origin, approve)).rejects.toMatchObject({ status: 403 });
-  });
-
-  it("issues nothing after decline or logout", async () => {
-    const { id } = await login();
-    const { state, challenge } = request();
-    vi.stubGlobal("fetch", async () => Response.json({ ok: true }));
-    const { approval } = await command(id, { action: "review", state, challenge });
-    await command(id, { action: "decide", approval: approval!, state, challenge, allow: false });
-    expect((await status(id)).sharing).toBe(false);
-    await expect(
-      command(id, { action: "decide", approval: approval!, state, challenge, allow: true }),
-    ).rejects.toMatchObject({ status: 403 });
-    await db.delete(sessions).where(eq(sessions.id, id));
-    expect(await db.select().from(switchLinks)).toEqual([]);
-    await expect(command(id, { action: "start" })).rejects.toMatchObject({ status: 403 });
-  });
+  expect(JSON.stringify(await db.select().from(switcherPairs))).not.toContain(credentials.get("event"));
+  expect(await change(await switchIdentity(admin.id), { action: "disconnect", app: "event" })).toBe(false);
 });
-
-it("keeps Event and CRM links, codes and revocation independent", async () => {
-  const event = "https://event.example.org";
-  vi.stubEnv("EVENT_ORIGIN", event);
-  resetConfigForTests();
-  const { id } = await login();
-  const crm = new URL((await command(id, { action: "start" })).redirect!);
-  const start = new URL((await command(id, { action: "start" }, "event")).redirect!);
-  expect(start.origin).toBe(event);
-  const accept = (sender: string, url: URL) =>
-    receive(sender, origin, { action: "approve", ...Object.fromEntries(url.searchParams) });
-  await expect(accept(peer, start)).rejects.toMatchObject({ status: 403 });
-  await accept(event, start);
-  await accept(peer, crm);
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(Response.json({ token: issue }))
-    .mockResolvedValueOnce(Response.json({ token: "mg_switch_" + nonce() }));
-  vi.stubGlobal("fetch", fetch);
-  for (const [app, url] of [
-    ["event", start],
-    ["crm", crm],
-  ] as const)
-    await command(id, { action: "finish", state: url.searchParams.get("state")!, code: nonce() }, app);
-  fetch.mockImplementation(() => Promise.resolve(Response.json({ ok: true })));
-  expect((await status(id, "event")).target?.href).toBe(event);
-  await command(id, { action: "disconnect" }, "event");
-  expect((await status(id, "event")).target).toBeNull();
-  expect((await status(id)).target?.href).toBe(peer);
-  const { state, challenge } = request();
-  const { approval } = await command(id, { action: "review", state, challenge }, "event");
-  const declined = await command(
-    id,
-    { action: "decide", approval: approval!, state, challenge, allow: false },
-    "event",
+it("filters all five peers independently and brokers direct switching without granting Hub access", async () => {
+  const remote = fakePeers();
+  const owner = await createUser("superadmin");
+  const person = await switchIdentity(owner.id);
+  for (const app of peers) expect(await change(person, { app, action: "connect", code: nonce() })).toBe(true);
+  expect(await list(person)).toEqual(
+    peers.map((id) => ({ id, name: "Meldgrove " + names[id], origin: address(id) })),
   );
-  expect(declined.redirect).toBe(event + "/?hub");
-  vi.stubEnv("EVENT_ORIGIN", peer);
-  resetConfigForTests();
-  expect((await status(id, "event")).configured).toBe(false);
+  const sender = "crm";
+  const step = { action: "list", app: sender, identity: person, token: credentials.get(sender) };
+  const fromCrm = () => receive(address(sender), origin, step);
+  const menu = await fromCrm();
+  expect(menu?.applications?.map((link) => link.id)).toEqual(["hub", "event", "iam", "helpdesk", "backups"]);
+  expect(await receive(address("event"), origin, step)).toBeNull();
+  expect(await receive(address(sender), origin, { ...step, token: nonce() })).toBeNull();
+  remote.mockResolvedValueOnce(Response.json({ ok: false }));
+  remote.mockRejectedValueOnce(new Error("offline"));
+  const partial = await fromCrm();
+  expect(partial?.applications).toHaveLength(3);
+  await db.update(users).set({ staffDisabled: true }).where(eq(users.id, owner.id));
+  expect(await list(person)).toEqual([]);
+  expect((await fromCrm())?.applications?.map((link) => link.id)).toEqual([
+    "event",
+    "iam",
+    "helpdesk",
+    "backups",
+  ]);
+  expect(
+    await receive(address(sender), origin, { app: sender, action: "disconnect", token: step.token }),
+  ).toEqual({ ok: true });
+  expect(await fromCrm()).toBeNull();
 });
-
-it("allows the previous Hub to replace its CRM request without consuming the Event request", async () => {
-  const event = "https://event.example.org";
-  vi.stubEnv("EVENT_ORIGIN", event);
-  resetConfigForTests();
-  const { id } = await login();
-  await command(id, { action: "start" });
-  const start = new URL((await command(id, { action: "start" }, "event")).redirect!);
-  // A rollback uses this two-column conflict target and the original CRM kind.
-  const digest = nonce();
-  await db
-    .insert(switchLinks)
-    .values({ sessionId: id, kind: "request", peer, origin, digest, expiresAt: new Date(Date.now() + 60000) })
-    .onConflictDoUpdate({ target: [switchLinks.sessionId, switchLinks.kind], set: { digest } });
-  const rows = await db.select().from(switchLinks).where(eq(switchLinks.sessionId, id));
-  expect(rows).toHaveLength(2);
-  expect(rows.find((row) => row.peer === peer)?.digest).toBe(digest);
-  await receive(event, origin, { action: "approve", ...Object.fromEntries(start.searchParams) });
+it("hides stale links when a connection is removed during a check", async () => {
+  const remote = fakePeers();
+  const person = await switchIdentity((await createUser("superadmin")).id);
+  await change(person, { action: "connect", app: "crm", code: nonce() });
+  remote.mockImplementationOnce(async () => {
+    await change(person, { action: "disconnect", app: "crm" });
+    return Response.json({ ok: true });
+  });
+  expect(await list(person)).toEqual([]);
 });

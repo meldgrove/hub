@@ -90,9 +90,9 @@ acts as its person, with the role they have now. _Avoid_: API key.
 **Bot**: a program of the organisation that uses the Hub without a person,
 such as Crew. _Avoid_: AI app (that is a person's), agent.
 
-**Service token**: what a bot sends with each request (`hub_svc_…`); an
-admin creates it, it acts for no one and reads what every member may read,
-and what the teams an admin added to it read.
+**Service token**: what a bot sends with each request (`hub_svc_…`); a
+superadmin creates it, it acts for no one and reads what every member may read,
+and what the teams a superadmin added to it read.
 _Avoid_: API key, admin token.
 
 **AI activity**: the log of what AI apps and bots asked (searches, opened
@@ -143,8 +143,9 @@ set (or the Hub's people's). Everyone else is **external**.
 **Person**: someone the sign-in or the directory sync knows (`users`). With
 a current role, they have access. _Avoid_: user, for people in the domain.
 
-**Role**: member or admin, assigned by provider groups or explicitly by an
-admin when local assignments are enabled.
+**Role**: member, admin or superadmin, assigned by provider groups or
+explicitly in local mode. Only superadmins manage integrations, updates,
+directory sync and audit logs.
 
 **Team**: a subgroup at the identity provider or a local team in local mode.
 

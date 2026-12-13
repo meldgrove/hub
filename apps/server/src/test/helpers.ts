@@ -8,7 +8,7 @@ import { createApp } from "../http/app";
 /** Empties every table between tests. */
 export async function resetDatabase() {
   await getDb().execute(sql`
-    truncate table handbook_change_set_events, handbook_change_set_items, handbook_change_sets,
+    truncate table switcher_pairs, handbook_change_set_events, handbook_change_set_items, handbook_change_sets,
       handbook_drafts, handbook_edit_locks, handbook_files, handbook_redirects, handbook_page_links,
       handbook_page_revisions, handbook_pages, handbook_space_members, handbook_space_teams,
       handbook_git_sources, handbook_spaces,

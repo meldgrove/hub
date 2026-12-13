@@ -154,7 +154,7 @@ async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, appl
   await putSetting(tx, AUTHORITY, plan.target);
 }
 
-type Operation = "map" | "admin" | "enable";
+type Operation = "map" | "admin" | "superadmin" | "enable";
 
 /** Read and apply under the same locks. A changed input or database invalidates the dry run. */
 export async function staffOperation(operation: Operation, input: unknown, digest?: string) {
@@ -179,13 +179,13 @@ export async function staffOperation(operation: Operation, input: unknown, diges
       const person = state.people.find((entry) => entry.id === review.data.id);
       if (!person || person.from !== review.data.subject) throw conflict("No matching subject");
       id = person.id;
-      if (operation === "admin") {
+      if (operation === "admin" || operation === "superadmin") {
         if (person.disabled || state.target.mode !== "local")
           throw conflict("Only an enabled local identity can become a local admin");
         const assigned = (await teamsOf(tx, [id])).get(id) ?? [];
         if (apply)
           await assignLocal(tx, null, id, {
-            role: "admin",
+            role: operation,
             subject: review.data.subject,
             teams: assigned.map((team) => team.name),
           });
@@ -238,5 +238,6 @@ export const staffCommands: Command[] = [
   },
   reviewedCommand("map", "Review a directory change. Applying ends all staff sessions and grants."),
   reviewedCommand("admin", "Bootstrap or recover an administrator in local mode."),
+  reviewedCommand("superadmin", "Assign an explicit superadmin in local mode."),
   reviewedCommand("enable", "Allow a disabled identity to receive a role again."),
 ];

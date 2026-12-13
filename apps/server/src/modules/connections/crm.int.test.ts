@@ -104,7 +104,7 @@ beforeEach(async () => {
   vi.stubEnv("CRM_ORIGIN", CRM);
   resetConfigForTests();
   crm = fakeCrm();
-  admin = await createUser("admin");
+  admin = await createUser("superadmin");
   userId = (await createUser("member")).id;
 });
 afterEach(() => {
@@ -296,7 +296,7 @@ describe("personal CRM follow-ups", () => {
 });
 
 describe("CRM contact lookup", () => {
-  it("starts off with an origin, requires an admin, audits both interfaces and rejects supplied endpoints", async () => {
+  it("starts off with an origin, requires a superadmin, audits both interfaces and rejects supplied endpoints", async () => {
     expect((await request("GET", path + "/policy", { userId: admin.id })).body).toEqual({
       origin: CRM,
       enabled: false,

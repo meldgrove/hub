@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { LocalAssignment } from "@hub/shared/api/users";
 import { config } from "../config";
 import type { UserPrincipal } from "../auth/principal";
@@ -17,18 +17,22 @@ export function localTeamKey(name: string) {
 export async function assignLocal(tx: Tx, actor: UserPrincipal | null, id: string, input: LocalAssignment) {
   if (config().DIRECTORY !== "local") throw conflict("Local assignments are off");
   await requireAuthority(tx);
+  let canManageSuperadmins = actor === null;
   if (actor) {
     if (actor.id === id) throw forbidden("Ask another admin to change your access");
     const [admin] = await tx
-      .select({ id: users.id })
+      .select({ role: users.role })
       .from(users)
-      .where(and(eq(users.id, actor.id), eq(users.role, "admin"), currentStaff()))
+      .where(and(eq(users.id, actor.id), inArray(users.role, ["admin", "superadmin"]), currentStaff()))
       .for("share");
     if (!admin) throw forbidden();
+    canManageSuperadmins = admin.role === "superadmin";
   }
   const [person] = await tx.select().from(users).where(eq(users.id, id)).for("update");
   if (!person || person.staffDisabled || person.directoryId !== input.subject)
     throw conflict("The OIDC identity has changed or is disabled");
+  if (!canManageSuperadmins && (person.role === "superadmin" || input.role === "superadmin"))
+    throw forbidden("Only superadmins can manage superadmin access");
   const teamIds: string[] = [];
   for (const name of input.teams) teamIds.push(await upsertTeam(tx, localTeamKey(name), name));
   await revokeStaff(tx, [id]);

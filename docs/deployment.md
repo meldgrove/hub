@@ -64,7 +64,7 @@ run the commands as root (`sudo -i`).
    release, such as `0.1.0`), `APP_URL`, `DATABASE_URL`, new secrets
    (`openssl rand -base64 32` for `AUTH_SECRET` and `ENCRYPTION_KEY`), the
    `OIDC_*` values, `DIRECTORY` and any role groups. For local roles,
-   [bootstrap the admin](identity-and-access.md#local-assignments-directorylocal)
+   [bootstrap the superadmin](identity-and-access.md#local-assignments-directorylocal)
    after startup. Remove `NODE_ENV=development` and
    `RUN_MIGRATIONS`. Without a database of its own, add
    `COMPOSE_FILE=compose.yaml:compose.postgres.yaml`, a `POSTGRES_PASSWORD`
@@ -307,6 +307,10 @@ at `UPDATER_URL`. Keep its port on the private Compose network. Set
 `UPDATER_TOKEN` to an independent value from `openssl rand -hex 32`.
 Compose passes the same value to the service as `API_TOKEN`. Without it,
 other processes on that network can also talk to the service.
+
+Only superadmins can check or install updates in the app. Existing admins
+keep their role on upgrade. Set `GROUP_SUPERADMINS` or assign the role
+[locally](identity-and-access.md#local-assignments-directorylocal).
 
 **Administration → Updates** shows the installed version and available
 updates. Leave automatic installation off until a compatible updater and

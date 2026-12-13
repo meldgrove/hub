@@ -72,11 +72,11 @@ export const messages = defineMessages({
     includeRules: "Include: {rules}",
     excludeRules: "Exclude: {rules}",
     fromGitHub: "GitHub",
-    // Admins change the repository
+    // Superadmins change the repository
     repositoryButton: "Repository",
     repositoryTitle: "Repository of “{name}”",
     repositoryDescription:
-      "Only admins change where the pages come from. The next sync reads every file again with these settings.",
+      "Only superadmins change where the pages come from. The next sync reads every file again with these settings.",
     repositorySaved: "Repository saved",
     changeInAdmin: "Change it in Administration → Handbook spaces",
     folderLabel: "Folder",
@@ -159,7 +159,7 @@ export const messages = defineMessages({
     repositoryButton: "Repository",
     repositoryTitle: "Repository von „{name}“",
     repositoryDescription:
-      "Nur Admins ändern, woher die Seiten kommen. Der nächste Abgleich liest mit diesen Einstellungen alle Dateien neu.",
+      "Nur Superadmins ändern, woher die Seiten kommen. Der nächste Abgleich liest mit diesen Einstellungen alle Dateien neu.",
     repositorySaved: "Repository gespeichert",
     changeInAdmin: "Ändern unter Verwaltung → Handbuch-Bereiche",
     folderLabel: "Ordner",

@@ -1,3 +1,4 @@
+import { hasRole } from "@hub/shared/roles";
 import type { Context } from "hono";
 import type { Channel } from "@hub/shared/handbook/roles";
 import type { UserPrincipal } from "../../auth/principal";
@@ -38,7 +39,7 @@ export function webPrincipal(user: UserPrincipal): Principal {
     id: user.id,
     email: user.email,
     name: user.name,
-    isAdmin: user.role === "admin",
+    isAdmin: hasRole(user.role, "admin"),
     channel: "web",
     agent: false,
     clientName: null,

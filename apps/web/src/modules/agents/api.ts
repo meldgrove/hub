@@ -57,7 +57,7 @@ const tokensQuery = {
     api.get<ServiceTokenList>("/agents/service-tokens", undefined, signal),
 };
 
-/** The service tokens of bots (admins), and the address bots search. */
+/** The service tokens of bots (superadmins), and the address bots search. */
 export function useServiceTokens() {
   return useQuery(tokensQuery);
 }
@@ -89,7 +89,7 @@ export function useRevokeServiceToken() {
   });
 }
 
-/** What AI apps and bots asked (admins); `q` finds words in the person, bot, app or query. */
+/** What AI apps and bots asked (superadmins); `q` finds words in the person, bot, app or query. */
 export function useActivity(q: string, limit: number, offset: number) {
   return useQuery({
     queryKey: ["agent-activity", q, limit, offset],

@@ -11,7 +11,7 @@ import { rulesText } from "./rules";
 
 /**
  * The repository of a space from GitHub in its settings: where its pages
- * come from and the sync. Owners ask for a sync; only admins change the
+ * come from and the sync. Owners ask for a sync; only superadmins change the
  * repository, folder and filters (Administration → Handbook spaces).
  */
 export function GitSourceCard({ space }: { space: Space }) {
@@ -54,7 +54,7 @@ export function GitSourceCard({ space }: { space: Space }) {
         </dl>
         <div className="flex flex-wrap items-center gap-3">
           {space.abilities.manage && !space.archived ? <SyncNowButton slug={space.slug} /> : null}
-          {hasRole(me.role, "admin") ? (
+          {hasRole(me.role, "superadmin") ? (
             <Link to="/admin/handbook" className="text-muted-foreground text-sm underline underline-offset-4">
               {t("changeInAdmin")}
             </Link>

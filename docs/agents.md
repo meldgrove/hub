@@ -58,14 +58,14 @@ adds tools that read meeting logs and draft their notes
 ## CRM contacts
 
 After [connecting CRM](connected-accounts.md#crm-contact-lookup), the
-person can opt in separately for each AI app, if an admin allows this.
+person can opt in separately for each AI app, if a superadmin allows this.
 Start a new connection from that AI app and check the optional CRM box
 on the Hub consent screen. The AI provider can then look up contacts by
 name and receive up to ten names and CRM links per call.
 
 Only the read-only `find_crm_contacts` tool can do this. It takes
 `{ "query": "Gray" }`. The Hub checks the registered OAuth client,
-person, active grant, current CRM connection and administrator permissions.
+person, active grant, current CRM connection and superadmin permissions.
 Tool discovery checks access in CRM without reading contacts. Calls use
 a separate CRM token for that person. CRM checks which records they may
 read. Generic `search`, `fetch`, bots and other apps receive no CRM access.
@@ -115,13 +115,13 @@ from Connector):
 ## Bots
 
 Bots such as Crew search the Hub's knowledge with a **service token**:
-admins create one per bot under **Administration → Service tokens** (name,
+superadmins create one per bot under **Administration → Service tokens** (name,
 expiry: 30, 90 or 365 days, or never). The token (`hub_svc_…`) is shown
 once; the Hub stores only its SHA-256 hash. A service token acts for no
 one: it reads what every member may read (the shared index, without
-Logbook drafts and the modules that are off), keeps working when the admin
-who created it leaves, and stops when it expires or an admin revokes it.
-An admin can add **teams** to a token (when creating it, or with **Teams**
+Logbook drafts and the modules that are off), keeps working when the superadmin
+who created it leaves, and stops when it expires or a superadmin revokes it.
+A superadmin can add **teams** to a token (when creating it, or with **Teams**
 in its row): its bot then also reads what these teams read, from its next
 search on; a team that is gone at the identity provider no longer counts.
 The page warns that the bot may repeat what it reads wherever it answers,
@@ -178,14 +178,14 @@ tokens do not work at `/mcp`.
 
 The Hub records what AI apps and bots ask: every tool call over MCP
 (`search`, `fetch`, `find_people` and the tools of modules, such as
-`get_meeting_log`), and every search of the knowledge API. Admins see it under
+`get_meeting_log`), and every search of the knowledge API. Superadmins see it under
 **Administration → AI activity**: when, who (the person an app acted for,
 or the bot's name), which app, the search words, the document ID, the name
 looked up, the number of results (or "Failed" when the
 request broke) and the time taken. It never keeps what the results said.
 For `find_crm_contacts` the query is always blank. The log shows the
 person, app, tool, duration and result count or failure.
-Admins can search the log for a person, an app or words. A slow database
+Superadmins can search the log for a person, an app or words. A slow database
 never holds up AI apps and bots: an answer waits at most one second for its
 log entry, the database cancels a log write after two seconds, and log
 writes never take more than half of the database connections. Entries that
@@ -193,7 +193,7 @@ do not fit then are dropped with a warning in the server log.
 
 Entries are kept `ACTIVITY_LOG_DAYS` days (default 90); the hourly cleanup
 removes older ones. With `0`, the Hub records nothing and removes what it
-had. The consent screen tells people that admins can see what the app
+had. The consent screen tells people that superadmins can see what the app
 searches for, opens and changes, while the log is on.
 
 The log holds personal data (who asked what). Mention it in the

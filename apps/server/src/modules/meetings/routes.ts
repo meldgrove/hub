@@ -1,3 +1,4 @@
+import { hasRole } from "@hub/shared/roles";
 import { Hono, type Context } from "hono";
 import {
   calendarMeetingSchema,
@@ -41,7 +42,7 @@ const router = new Hono<AppEnv>();
 
 const writerOf = (principal: UserPrincipal): Writer => ({
   personId: principal.id,
-  isAdmin: principal.role === "admin",
+  isAdmin: hasRole(principal.role, "admin"),
   app: null,
 });
 const personOf = (principal: UserPrincipal) => ({
@@ -93,7 +94,7 @@ router.post("/meetings/logs/from-calendar", async (c) => {
 
 const viewerOf = (principal: UserPrincipal) => ({
   personId: principal.id,
-  isAdmin: principal.role === "admin",
+  isAdmin: hasRole(principal.role, "admin"),
 });
 
 async function logOf(c: Context<AppEnv>, principal: UserPrincipal) {

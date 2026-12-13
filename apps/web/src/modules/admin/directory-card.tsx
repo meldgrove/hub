@@ -11,6 +11,7 @@ import { Button } from "@meldgrove/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Skeleton } from "@meldgrove/ui/skeleton";
 import { Spinner } from "@meldgrove/ui/spinner";
+import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
@@ -115,6 +116,7 @@ export function DirectoryCard() {
   const roleLabel = useRoleLabel();
   const modeText = useModeText();
   const directory = useDirectory();
+  const me = useMe();
   const [result, setResult] = useState<{ label: string; result: CheckResult } | null>(null);
   const status = directory.data;
 
@@ -127,7 +129,7 @@ export function DirectoryCard() {
         <CardDescription>
           {status ? modeText(status) : directory.isLoading ? <Skeleton className="h-4 w-2/3" /> : null}
         </CardDescription>
-        {status?.mode === "keycloak" ? (
+        {status?.mode === "keycloak" && me.role === "superadmin" ? (
           <CardAction>
             <DirectoryActions onResult={setResult} />
           </CardAction>

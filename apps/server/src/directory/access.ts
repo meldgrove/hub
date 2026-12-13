@@ -1,4 +1,5 @@
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { ROLES } from "@hub/shared/roles";
 import { config } from "../config";
 import type { Db, DbOrTx, Tx } from "../db/client";
 import { credentials, oauthGrants, oauthRequests, sessions, settings, users } from "../db/schema";
@@ -62,7 +63,7 @@ export function assignedStaff() {
     eq(users.staffDisabled, false),
     isNotNull(users.directoryId),
     eq(users.roleSource, configuredSource()),
-    inArray(users.role, ["member", "admin"]),
+    inArray(users.role, [...ROLES]),
   );
 }
 

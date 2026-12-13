@@ -16,7 +16,7 @@ import { auditLog, teams, users, userTeams } from "../db/schema";
 import { audit } from "../core/audit";
 import type { AppEnv } from "../http/env";
 import { conflict } from "../http/errors";
-import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../http/middleware";
+import { idParam, jsonBody, queryOf, requireAdmin, requireSuperadmin, requireUser } from "../http/middleware";
 import { directory } from "../directory";
 import { assignLocal } from "../directory/local";
 import { teamsOf } from "../directory/teams";
@@ -98,7 +98,12 @@ router.get("/users", async (c) => {
     name: row.name,
     role: roleSchema.safeParse(row.role).data ?? null,
     localSubject:
-      directory().mode === "local" && row.id !== actor.id && !row.staffDisabled ? row.directoryId : null,
+      directory().mode === "local" &&
+      row.id !== actor.id &&
+      !row.staffDisabled &&
+      (row.role !== "superadmin" || actor.role === "superadmin")
+        ? row.directoryId
+        : null,
     roleSource:
       row.roleSource === "directory" || row.roleSource === "sign_in" || row.roleSource === "local"
         ? row.roleSource
@@ -125,7 +130,7 @@ router.get("/directory", async (c) => {
 });
 
 router.post("/directory/sync", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const sync = directory().sync;
   if (!sync) throw conflict("Roles come from the sign-in; there is nothing to sync");
   const started = Date.now();
@@ -153,7 +158,7 @@ router.post("/directory/sync", async (c) => {
 
 /** Checks that the service account can read every role group and the teams group. */
 router.post("/directory/check", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   const sync = directory().sync;
   if (!sync) throw conflict("Roles come from the sign-in; there is nothing to check");
   const started = Date.now();
@@ -174,7 +179,7 @@ router.post("/directory/check", async (c) => {
 });
 
 router.get("/audit", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   const query = queryOf(c, auditListQuerySchema);
   const [rows, [total]] = await Promise.all([
     getDb().select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(query.limit).offset(query.offset),

@@ -15,6 +15,7 @@ const lookup = createRoute({
 const policy = createRoute({
   getParentRoute: () => admin,
   path: "/admin/crm",
+  beforeLoad: requireRole("superadmin"),
   component: lazyRouteComponent(() => import("./crm-admin"), "CrmAdminPage"),
 });
 

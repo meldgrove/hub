@@ -4,7 +4,7 @@ import { config } from "../config";
 import { audit } from "../core/audit";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
-import { requireAdmin } from "../http/middleware";
+import { requireSuperadmin } from "../http/middleware";
 
 const updates = createUpdatesHandler(() => {
   const { APP_VERSION, UPDATER_URL, UPDATER_TOKEN } = config();
@@ -13,7 +13,7 @@ const updates = createUpdatesHandler(() => {
 const router = new Hono<AppEnv>();
 
 async function respond(c: Context<AppEnv>, action: "status" | "check" | "install" | "channel") {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const request = action === "install" ? c.req.raw.clone() : undefined;
   const response = await updates.respond(action, c.req.raw);
   if (request && response.status === 202) {

@@ -14,7 +14,7 @@ export const users = pgTable(
     email: text("email").notNull().unique(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
-    /** member or admin (`@hub/shared/roles`); null: no access. */
+    /** member, admin or superadmin (`@hub/shared/roles`); null: no access. */
     role: text("role"),
     /** Set by reviewed migrations. A disabled account cannot acquire a group role. */
     staffDisabled: boolean("staff_disabled").notNull().default(false),

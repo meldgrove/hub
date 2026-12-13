@@ -4,13 +4,14 @@ import { z } from "zod";
  * Who may do what. Roles come from groups or local assignments
  * (docs/identity-and-access.md); the higher role wins.
  * - member: uses the Hub (overview, decisions, people).
- * - admin: also sees everyone's access, the directory and the audit log, and sets up the Hub.
+ * - admin: also manages access, modules and content settings.
+ * - superadmin: also manages integrations, updates, directory sync and audit logs.
  */
-export const ROLES = ["member", "admin"] as const;
+export const ROLES = ["member", "admin", "superadmin"] as const;
 export const roleSchema = z.enum(ROLES);
 export type Role = z.infer<typeof roleSchema>;
 
-const RANK: Record<Role, number> = { member: 0, admin: 1 };
+const RANK: Record<Role, number> = { member: 0, admin: 1, superadmin: 2 };
 
 /** True when `role` includes everything `needed` may do. */
 export function hasRole(role: Role | null | undefined, needed: Role): boolean {

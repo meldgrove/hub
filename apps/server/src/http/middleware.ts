@@ -71,9 +71,11 @@ export function requireRole(c: Context<AppEnv>, role: Role): UserPrincipal {
 const FORBIDDEN: Record<Role, string> = {
   member: "You have no access",
   admin: "Only admins can do this",
+  superadmin: "Only superadmins can do this",
 };
 
 export const requireAdmin = (c: Context<AppEnv>) => requireRole(c, "admin");
+export const requireSuperadmin = (c: Context<AppEnv>) => requireRole(c, "superadmin");
 
 /** The JSON body validated with a shared schema. */
 export async function jsonBody<T extends z.ZodType>(c: Context<AppEnv>, schema: T): Promise<z.infer<T>> {

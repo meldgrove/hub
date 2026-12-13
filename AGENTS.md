@@ -46,7 +46,7 @@ apps/server/src/
                    bots: service-tokens.ts, knowledge-api.ts (POST /api/v1/knowledge/search);
                    activity.ts (the log of what apps and bots asked)
   worker/          scheduled jobs: the directory sync, the index for search and the jobs of the modules
-  http/            app factory, middleware (requireUser/requireAdmin), errors, module-gate.ts (404 while a module is off)
+  http/            app factory, middleware (requireUser/requireAdmin/requireSuperadmin), errors, module-gate.ts (404 while a module is off)
   modules/         index.ts lists every module. Core: meta.ts, people.ts, ai.ts, search.ts, agents.ts.
                    Modules admins can turn off, a folder each with index.ts, routes.ts, schema.ts:
     connections/   Google and Notion (sources.ts), personal CRM lookup (crm-*.ts), encrypted OAuth tokens (store.ts)
@@ -73,10 +73,11 @@ packages/shared/src/  contracts, roles, locale
 - **Contracts first.** Change a request or response in
   `packages/shared/src/api/` and use it on both sides; routes validate input
   with it (`jsonBody`, `queryOf`).
-- **Access:** every route calls `requireUser` or `requireAdmin` first; a
+- **Access:** every route calls `requireUser`, `requireAdmin` or `requireSuperadmin` first; a
   module's `hooks` for other apps check the caller's signature or token
   first instead. Roles and teams come from the configured directory.
   Only local mode accepts explicit admin assignments. Never map by email.
+  Reserve updates, integrations, directory sync and audit logs for superadmins.
 - **Per-person accounts:** each person connects their own Google, Notion and CRM
   accounts. CRM lookup needs explicit consent for each AI client. Keep CRM
   names and queries out of shared search, logs, traces and briefs. Their tokens are stored with `encryptSecret`, never returned or

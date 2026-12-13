@@ -139,7 +139,9 @@ describe("modules", () => {
     }
     expect((await request("GET", "/api/v1/brief", { userId: member })).status).toBe(200);
     // The AI model belongs to the whole Hub.
-    expect((await request("GET", "/api/v1/ai", { userId: admin })).status).toBe(200);
+    expect((await request("GET", "/api/v1/ai", { userId: (await createUser("superadmin")).id })).status).toBe(
+      200,
+    );
     await turn("connections", true);
     expect((await request("GET", "/api/v1/brief", { userId: member })).status).toBe(200);
   });

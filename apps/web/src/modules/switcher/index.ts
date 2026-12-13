@@ -1,15 +1,19 @@
 import { createRoute } from "@tanstack/react-router";
-import { appRoute } from "@/routes/app";
+import { adminRoute } from "@/routes/admin";
+import { requireRole } from "@/routes/app";
 import type { WebModule } from "@/app/modules";
-import { AppLinksCard, SwitchPage } from "./switch-page";
+import { SwitchPage } from "./switch-page";
 const switchRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/settings/switch",
+  getParentRoute: () => adminRoute,
+  path: "/admin/apps",
+  beforeLoad: requireRole("superadmin"),
   component: SwitchPage,
 });
 export const switcherModule: WebModule = {
   id: "switcher",
   core: true,
-  routes: [switchRoute],
-  settings: [{ id: "switcher", Component: AppLinksCard }],
+  adminRoutes: [switchRoute],
+  admin: [
+    { to: "/admin/apps", label: { en: "App switcher", de: "App-Wechsel" }, role: "superadmin", order: 37 },
+  ],
 };

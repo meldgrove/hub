@@ -1,28 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ApplicationLink } from "@meldgrove/ui/app-frame";
-import type { SwitchStatus } from "@hub/shared/api/switcher";
-import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
+import { useMe } from "@/hooks/use-me";
+import { createElement } from "react";
+import { CalendarDays, LayoutDashboard, ShieldCheck, Users, LifeBuoy, DatabaseBackup } from "lucide-react";
+const icons = {
+  hub: LayoutDashboard,
+  crm: Users,
+  event: CalendarDays,
+  iam: ShieldCheck,
+  helpdesk: LifeBuoy,
+  backups: DatabaseBackup,
+};
+type Link = { id: keyof typeof icons; name: string; origin: string };
+const withIcon = (link: Link) => ({ ...link, icon: createElement(icons[link.id]) });
 
-// A separate, non-blocking request. Never fall back to a cached link on a
-// failed or paused check, across people, or when returning to the app.
-export function useSwitcher(app: "crm" | "event" = "crm") {
+// Fetch separately so a slow destination cannot block navigation. Hide stale
+// and failed entries even when the query library retains a previous result.
+export function useApplications() {
   const id = useMe().id;
-  return useQuery({
-    queryKey: ["app-switch", id, app],
-    queryFn: ({ signal }) => api.get<SwitchStatus>("/switcher?app=" + app, undefined, signal),
+  const query = useQuery({
+    queryKey: ["app-switch", id],
+    queryFn: ({ signal }) => api.get<{ applications: Link[] }>("/switcher", undefined, signal),
     retry: false,
     gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: "always",
-    refetchInterval: (query) => (query.state.data?.connected ? 30_000 : false),
+    refetchInterval: 30_000,
   });
-}
-export function useApplications(): ApplicationLink[] {
-  const crm = useSwitcher(),
-    event = useSwitcher("event");
-  return [crm, event].flatMap((query) => {
-    const target = query.isSuccess && query.fetchStatus === "idle" ? query.data.target : null;
-    return target ? [{ id: target.id, name: target.label, origin: target.href }] : [];
-  });
+  return query.isSuccess && query.fetchStatus === "idle"
+    ? (query.data?.applications ?? []).map(withIcon)
+    : [];
 }

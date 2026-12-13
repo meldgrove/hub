@@ -11,6 +11,10 @@
       "path": "/hub"
     },
     {
+      "name": "hub-superadmins",
+      "path": "/hub-superadmins"
+    },
+    {
       "name": "hub-admins",
       "path": "/hub-admins"
     },
@@ -105,7 +109,23 @@
           "temporary": false
         }
       ],
-      "groups": ["/hub-admins", "/teams/Engineering"]
+      "groups": ["/hub-admins", "/hub-superadmins", "/teams/Engineering"]
+    },
+    {
+      "username": "alma",
+      "enabled": true,
+      "email": "alma@example.org",
+      "emailVerified": true,
+      "firstName": "Alma",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "hub-dev",
+          "temporary": false
+        }
+      ],
+      "groups": ["/hub-admins"]
     },
     {
       "username": "oscar",

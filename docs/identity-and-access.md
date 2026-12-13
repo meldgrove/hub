@@ -8,21 +8,28 @@ sign-ins. Existing installations must [review staff identities](#review-staff-id
 
 ## Roles
 
-| Role   | May                                                                            |
-| ------ | ------------------------------------------------------------------------------ |
-| Member | Use the Hub: the overview, search with people and teams, their own settings.   |
-| Admin  | Also: see everyone's access, check and sync the directory, read the audit log. |
+| Role       | May                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Member     | Use the Hub, search and personal settings.                                                                                                                                           |
+| Admin      | Also manage access, modules and content settings. See directory status.                                                                                                              |
+| Superadmin | Also manage app connections, software updates, the AI model, service tokens, CRM contact settings and GitHub sources. Check and sync the directory. Read audit and AI activity logs. |
 
-In either group mode, configure `GROUP_MEMBERS` and `GROUP_ADMINS`. Assign
-the first admin explicitly at the provider. A subgroup counts for its
-parent and the higher role wins. First sign-in and email addresses never
-grant a role. Remove the old `ADMIN_EMAILS` setting. It has no effect.
+**On upgrade, existing admins stay admins.** Assign the first superadmin
+explicitly. With groups, set `GROUP_SUPERADMINS` to a dedicated provider
+group. The default `-` grants this role to nobody. With local assignments,
+use the [reviewed operator command](#local-assignments-directorylocal).
+A superadmin can assign the role to another person in local mode.
+An ordinary admin cannot edit a superadmin or grant that role.
 
-Admins open the **Administration** with the shield at the right of the
-header. It has its own sidebar (Access, AI model, Modules, the modules'
-settings, AI activity, the audit log); the cross at the right of its header
-leads back to the page they came from. Everyone else sees "not found" at
-its addresses (`/admin/…`).
+In either group mode, configure `GROUP_MEMBERS` and `GROUP_ADMINS` too.
+A subgroup counts for its parent and the higher role wins. First sign-in
+and email addresses never grant a role. Remove the old `ADMIN_EMAILS`
+setting. It has no effect.
+
+Admins open **Administration** with the shield at the right of the
+header. The sidebar lists the pages their role can open. The cross in
+the header returns to the previous page. Other pages under `/admin/…`
+show "not found".
 
 ## Teams
 
@@ -80,7 +87,7 @@ search right away, before their first sign-in; someone removed from the
 groups loses access at the next sync or sign-in.
 
 1. Create the groups, e.g. `/hub` (everyone who may use the Hub),
-   `/hub-admins` and `/teams` with one subgroup per team, and set the
+   `/hub-admins`, `/hub-superadmins` and `/teams` with one subgroup per team, and set the
    `GROUP_*` variables to their paths. To let the whole organisation in,
    point `GROUP_MEMBERS` at a group everyone is in.
 2. Create a confidential OpenID Connect client (standard flow) with the
@@ -94,7 +101,7 @@ groups loses access at the next sync or sign-in.
    without the audience it adds (HTTP 401).
 5. Set `DIRECTORY=keycloak` and `OIDC_ISSUER=https://<host>/realms/<realm>`.
 
-Admins can check the connection and start a sync on **Access**.
+Superadmins can check the connection and start a sync on **Access**.
 An unavailable Admin API denies new sessions. Existing roles expire after
 two sync intervals without a successful check (30 minutes by default).
 A successful empty sync removes every group role. A missing group fails
@@ -131,7 +138,7 @@ Use this mode when the provider supplies no usable groups. The provider
 still authenticates staff. Even an admin group has no effect. Every new
 person starts without a role or teams.
 
-1. Ask the intended admin to attempt sign-in once. Hub records the subject
+1. Ask the intended superadmin to attempt sign-in once. Hub records the subject
    and denies the session. Use the private inventory below to find the
    local ID. Verify the subject at the provider.
 2. Save the following as a private `admin.json` with the exact values from
@@ -147,19 +154,22 @@ person starts without a role or teams.
    ```
 
 3. Run a dry run. Check the result and use its checksum to apply. The
-   same audited command recovers an admin if all admins lost access.
+   same audited command recovers a superadmin. Use `people admin` in
+   both steps for an ordinary admin.
 
    ```sh
-   node apps/server/dist/cli.mjs people admin < admin.json
-   node apps/server/dist/cli.mjs people admin --apply CHECKSUM < admin.json
+   node apps/server/dist/cli.mjs people superadmin < admin.json
+   node apps/server/dist/cli.mjs people superadmin --apply CHECKSUM < admin.json
    ```
 
 4. Sign in again. In **Administration → Access → Without access**, open
    **Edit access**. Verify the subject, choose a role and enter team names
-   separated by commas. A new team name creates that team. Only another
-   admin may change an admin's assignments. Saving ends this person's
+   separated by commas. A new team name creates that team. Nobody can
+   change their own assignments. Saving ends this person's
    sessions and personal app grants. They must sign in again. Local roles
-   require a fresh sign-in at least every seven days.
+   require a fresh sign-in at least every seven days. The app switcher
+   can show Hub as soon as the local assignment is active. Opening Hub
+   and approving connections still require a current sign-in.
 
 ## Review staff identities
 

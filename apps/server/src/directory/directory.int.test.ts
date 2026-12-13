@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb, getPool } from "../db/client";
 import { accounts, settings, teams, users } from "../db/schema";
 import { logger } from "../logger";
+import { switchAccess } from "../switch-access";
 import { resetConfigForTests } from "../config";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { teamsOf } from "./teams";
@@ -36,6 +37,7 @@ afterEach(() => {
   delete process.env.DIRECTORY;
   delete process.env.OIDC_GROUPS_CLAIM;
   delete process.env.GROUP_ADMINS;
+  delete process.env.GROUP_SUPERADMINS;
   delete process.env.GROUP_TEAMS;
   resetConfigForTests();
 });
@@ -54,6 +56,28 @@ describe("roles and teams at sign-in from the groups claim (DIRECTORY=oidc)", ()
     const outsider = await signedIn("out@example.org", { groups: ["/marketing"] }, "subject-2");
     expect(await directory.admit(outsider.id, outsider.tokens)).toBeNull();
     expect((await roleOf(outsider.id)).role).toBeNull();
+  });
+
+  it("grants superadmin only through an explicitly configured group", async () => {
+    const person = await signedIn("staff@example.org", { groups: ["/hub-admins", "/hub-superadmins"] });
+    expect(await createDirectory().admit(person.id, person.tokens)).toBe("admin");
+    process.env.GROUP_SUPERADMINS = "/hub-superadmins";
+    resetConfigForTests();
+    const directory = createDirectory();
+    expect(await directory.admit(person.id, person.tokens)).toBe("superadmin");
+    expect(await directory.admit(person.id, { idToken: idToken({ groups: ["/hub-admins"] }) })).toBe("admin");
+  });
+
+  it("hides Hub when a provider role is stale", async () => {
+    const person = await signedIn("staff@example.org", { groups: ["/hub"] });
+    expect(await createDirectory().admit(person.id, person.tokens)).toBe("member");
+    const identity = { issuer: process.env.OIDC_ISSUER!, subject: "subject-1" };
+    expect(await switchAccess(identity)).toBe("user");
+    await getDb()
+      .update(users)
+      .set({ roleCheckedAt: new Date(0) })
+      .where(eq(users.id, person.id));
+    expect(await switchAccess(identity)).toBeNull();
   });
 
   it("sets the teams from the subgroups of the teams group", async () => {
@@ -171,12 +195,12 @@ describe("roles and teams at sign-in from the groups claim (DIRECTORY=oidc)", ()
     expect(directory.roleMaxAgeSeconds).toBe(7 * 24 * 60 * 60);
     expect(await directory.status()).toEqual({
       mode: "oidc",
-      groups: { member: "/hub", admin: "/hub-admins", teams: "/teams" },
+      groups: { member: "/hub", admin: "/hub-admins", superadmin: null, teams: "/teams" },
       syncMinutes: null,
       lastSync: null,
     });
 
-    const admin = await createUser("admin");
+    const admin = await createUser("superadmin");
     const sync = await request("POST", "/api/v1/directory/sync", { userId: admin.id });
     expect(sync.status).toBe(409);
     expect(sync.body.error).toMatchObject({
