@@ -4,8 +4,8 @@ import { z } from "zod";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { nativeLogouts, sessions, users } from "../db/schema";
-import { revokeNative } from "../directory/native";
-import { requireAuthority } from "../directory/access";
+import { NATIVE_SESSION_MS, revokeNative } from "../directory/native";
+import { endedBrowserKey, requireAuthority } from "../directory/access";
 
 /*
  * OpenID Connect Back-Channel Logout 1.0: when someone signs out at the
@@ -94,30 +94,40 @@ type LogoutTarget = { sub: string | null; sid: string | null; jti?: string };
 export async function endSessions(db: DbOrTx, target: LogoutTarget) {
   if (config().IAM_NATIVE)
     return db.transaction(async (tx) => {
-      if (!target.jti) throw new LogoutTokenError("Missing logout identifier");
+      if (!target.jti || !target.sub) throw new LogoutTokenError("Missing logout identifier or subject");
       await requireAuthority(tx);
       await tx.delete(nativeLogouts).where(lt(nativeLogouts.expiresAt, new Date()));
       const [first] = await tx
         .insert(nativeLogouts)
         .values({
-          jti: target.jti,
+          jti: "jti:" + target.jti,
           expiresAt: new Date(Date.now() + 15 * 60_000),
         })
         .onConflictDoNothing()
         .returning();
       if (!first) return 0;
-      const [person] = target.sub
-        ? await tx.select({ id: users.id }).from(users).where(eq(users.directoryId, target.sub)).for("update")
-        : [];
-      if (target.sub && !person) return 0;
+      if (target.sid) {
+        await tx
+          .insert(nativeLogouts)
+          .values({
+            jti: endedBrowserKey(target.sub, target.sid),
+            expiresAt: new Date(Date.now() + NATIVE_SESSION_MS),
+          })
+          .onConflictDoNothing();
+      }
+      const [person] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.directoryId, target.sub))
+        .for("update");
+      if (!person) return 0;
       if (target.sid) {
         const ended = await tx
           .delete(sessions)
-          .where(and(eq(sessions.oidcSid, target.sid), person ? eq(sessions.userId, person.id) : undefined))
+          .where(and(eq(sessions.oidcSid, target.sid), eq(sessions.userId, person.id)))
           .returning({ id: sessions.id });
         return ended.length;
       }
-      if (!person) return 0;
       const ended = await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, person.id));
       await revokeNative(tx, person.id);
       return ended.length;

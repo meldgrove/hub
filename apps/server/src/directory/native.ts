@@ -49,8 +49,9 @@ export function nativeSession(token: string | null | undefined, payload: Record<
   const parsed = claims.safeParse(payload);
   if (!parsed.success) return null;
   const { auth_time, sid, mg_rev, groups: paths } = parsed.data;
-  const expiresAt = new Date(auth_time * 1000 + NATIVE_SESSION_MS);
-  if (auth_time * 1000 > Date.now() || !(expiresAt.getTime() > Date.now())) return null;
+  const now = Date.now();
+  const expiresAt = new Date(Math.min(auth_time * 1000, now) + NATIVE_SESSION_MS);
+  if (auth_time * 1000 > now + 30_000 || !(expiresAt.getTime() > now)) return null;
   return {
     sid,
     expiresAt,

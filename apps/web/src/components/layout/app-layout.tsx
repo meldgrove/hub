@@ -1,3 +1,4 @@
+import { updateTransport } from "@/lib/update-transport";
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -191,7 +192,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
     <UpdatesProvider
       appName={appName}
       project="hub"
-      url="/api/v1/admin/updates"
+      transport={updateTransport}
       storageKey={"meldgrove.updates.hub." + me.id}
       guideUrl="https://github.com/meldgrove/hub/blob/main/docs/deployment.md#automatic-updates"
     >

@@ -2,7 +2,15 @@ import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { ROLES } from "@hub/shared/roles";
 import { config } from "../config";
 import type { Db, DbOrTx, Tx } from "../db/client";
-import { credentials, oauthGrants, oauthRequests, sessions, settings, users } from "../db/schema";
+import {
+  credentials,
+  nativeLogouts,
+  oauthGrants,
+  oauthRequests,
+  sessions,
+  settings,
+  users,
+} from "../db/schema";
 import { conflict } from "../http/errors";
 
 export const AUTHORITY = "staff_authority";
@@ -81,6 +89,24 @@ export function currentStaff(now = new Date()) {
   return and(assignedStaff(), freshRole(now));
 }
 
+// A signed logout can arrive after directory admission but before Better Auth
+// inserts the session. Key by the subject and sid, even before a local user exists.
+export function endedBrowserKey(
+  sub: string | typeof users.directoryId,
+  sid: string | typeof sessions.oidcSid,
+) {
+  return sql`'sid:' || jsonb_build_array(${sub}::text, ${sid}::text)::text`;
+}
+
+export function browserStillOpen(
+  sub: string | typeof users.directoryId,
+  sid: string | typeof sessions.oidcSid,
+) {
+  return sql`not exists (select 1 from ${nativeLogouts}
+    where ${nativeLogouts.jti} = ${endedBrowserKey(sub, sid)}
+    and ${nativeLogouts.expiresAt} > now())`;
+}
+
 /** Both interactive requests and session-bound connections check the live session row. */
 export function currentStaffSession(now = new Date()) {
   return and(
@@ -90,6 +116,7 @@ export function currentStaffSession(now = new Date()) {
       ? and(
           eq(sessions.nativeRights, users.nativeRights),
           isNotNull(sessions.oidcSid),
+          browserStillOpen(users.directoryId, sessions.oidcSid),
           gt(sessions.nativeCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
         )
       : config().DIRECTORY === "keycloak"

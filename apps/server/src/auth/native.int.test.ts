@@ -20,6 +20,7 @@ import { issueCredential, resolveBearer } from "../agents/credentials";
 import { resolveServiceToken } from "../agents/service-tokens";
 import { exchangeCode, refreshTokens } from "../agents/oauth/flow";
 import { mappingTemplate, staffOperation } from "../directory/commands";
+import { directory } from "../directory";
 import { refreshNativeStaff } from "../directory/native";
 import { createApp } from "../http/app";
 import { switchAccess } from "../switch-access";
@@ -293,6 +294,37 @@ async function grant(userId: string) {
   });
   return { access: access.secret, refresh: refresh.secret, service: service.secret, client: client! };
 }
+
+it("keeps a browser signed out when logout lands between admission and session insertion", async () => {
+  const other = await member("other");
+  const source = directory();
+  const admit = source.admit.bind(source);
+  const race = vi.spyOn(source, "admit").mockImplementationOnce(async (userId, tokens) => {
+    const role = await admit(userId, tokens);
+    expect(role).toBe("member");
+    expect(await notify(await logoutToken({ sid: "ended" }))).toBe(200);
+    return role;
+  });
+  try {
+    const late = await signIn("ended");
+    expect(race).toHaveBeenCalledOnce();
+    expect((await me(late.cookie)).status).toBe(401);
+    expect((await me(other.cookie)).status).toBe(200);
+    // Even if the status response from IAM is delayed, this sid is already closed.
+    expect((await me((await signIn("ended")).cookie)).status).toBe(401);
+    expect((await me(other.cookie)).status).toBe(200);
+  } finally {
+    race.mockRestore();
+  }
+});
+
+it("allows small clock differences without extending a browser session", async () => {
+  const { cookie } = await member("skew", { auth_time: now() + 10 });
+  const [session] = await getDb().select().from(sessions);
+  expect(session!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 43_200_000);
+  expect((await me(cookie)).status).toBe(200);
+  expect((await me((await signIn("future", { auth_time: now() + 60 })).cookie)).status).toBe(401);
+});
 
 it("isolates browser logout, revokes subject grants, preserves independent bots and deduplicates events", async () => {
   const db = getDb();

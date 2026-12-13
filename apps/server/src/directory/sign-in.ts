@@ -6,7 +6,7 @@ import { users } from "../db/schema";
 import { logger } from "../logger";
 import { jwtClaims } from "./claims";
 import { roleFromGroups, teamsFromGroups } from "./groups";
-import { requireAuthority, revokeStaff } from "./access";
+import { browserStillOpen, requireAuthority, revokeStaff } from "./access";
 import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
 import { nativeSession, nativeStatus } from "./native";
 
@@ -84,7 +84,11 @@ export async function admit(
   }
   return getDb().transaction(async (tx) => {
     await requireAuthority(tx);
-    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    const [user] = await tx
+      .select()
+      .from(users)
+      .where(and(eq(users.id, userId), native ? browserStillOpen(subject, native.sid) : undefined))
+      .for("update");
     if (!user || user.staffDisabled || (user.directoryId && user.directoryId !== subject)) return null;
     if (native && user.nativePrivilege && !native.protected) return null;
     if (user.roleCheckedAt && user.roleCheckedAt > checkedAt) return null;
