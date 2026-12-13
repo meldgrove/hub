@@ -238,7 +238,7 @@ repository's default branch as pages and keeps them in search; people change
 them in the repository (with pull requests, in their editor, with their AI
 tools), and the Hub follows within a minute of each push.
 
-**Creating one.** In **Administration → Handbook spaces**, **New space**,
+**Creating one.** As a superadmin, in **Administration → Handbook spaces**, **New space**,
 choose **A GitHub repository** under "Where the pages come from": the
 repository (`owner/name`), a folder (empty for the whole repository) and
 the filters, rows of a frontmatter key and its values separated by commas
@@ -310,7 +310,7 @@ are.
 sets or uploads, by people or AI apps; the Hub answers "This space comes
 from GitHub; change its pages there". The space's name, description,
 access and people change as in other spaces; it has no properties or page
-types of its own. Only admins change its repository, directory and rules
+types of its own. Only superadmins change its repository, directory and rules
 (the next sync then reads everything again).
 
 **Keeping up.** A push to the default branch asks for a sync, and the
@@ -341,7 +341,7 @@ next push or the daily check tries again.
 4. Set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`
    (`GITHUB_API_URL` for GitHub Enterprise Server) and restart
    ([Configuration](configuration.md#handbook)).
-5. An admin creates the space in **Administration → Handbook spaces**
+5. A superadmin creates the space in **Administration → Handbook spaces**
    ([Creating one](#spaces-from-github)). The first sync runs within a
    minute. Through the API: `POST /api/v1/handbook/spaces` with `git`, and
    `PUT /api/v1/handbook/spaces/<space>/git` to change it later.

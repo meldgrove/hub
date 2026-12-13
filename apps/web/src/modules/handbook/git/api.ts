@@ -22,7 +22,7 @@ export function useSyncSpace() {
   });
 }
 
-/** Changes the repository, folder and filters of a space from GitHub (admins). */
+/** Changes the repository, folder and filters of a space from GitHub (superadmins). */
 export function useSetGitSettings() {
   const refresh = useRefreshGitSpace();
   return useMutation({

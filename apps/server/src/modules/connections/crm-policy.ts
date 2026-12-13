@@ -39,7 +39,7 @@ export async function saveCrmPolicy(userId: string, input: CrmPolicyInput) {
   await getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub:crm'))`);
     const admin = await currentMember(tx, userId);
-    if (admin?.role !== "admin") throw forbidden("Sign in as a current admin");
+    if (admin?.role !== "superadmin") throw forbidden("Sign in as a current superadmin");
     const current = await crmPolicy(tx);
     if (enabled && !current.origin) throw badRequest("Set CRM_ORIGIN first");
     if (current.enabled === enabled && current.ai === ai) return;
@@ -63,7 +63,7 @@ export async function saveCrmPolicy(userId: string, input: CrmPolicyInput) {
 
 export const crmCommand: Command = {
   name: "crm",
-  usage: "<off|people|people-and-ai> --as <admin email>",
+  usage: "<off|people|people-and-ai> --as <superadmin email>",
   summary: "Set who can request access to CRM contacts. Each person still grants access.",
   async run([mode, flag, email, ...extra], print) {
     if (
@@ -78,7 +78,7 @@ export const crmCommand: Command = {
       .select({ id: users.id })
       .from(users)
       .where(eq(users.email, email.trim().toLowerCase()));
-    if (!user) throw forbidden("Sign in as a current admin");
+    if (!user) throw forbidden("Sign in as a current superadmin");
     const policy = await saveCrmPolicy(user.id, { enabled: mode !== "off", ai: mode === "people-and-ai" });
     print(JSON.stringify(policy));
   },

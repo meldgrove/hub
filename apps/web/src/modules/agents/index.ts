@@ -13,8 +13,18 @@ export const agentsModule: WebModule = {
   adminRoutes: [serviceTokensRoute, activityRoute],
   rootRoutes: [consentRoute],
   admin: [
-    { to: "/admin/service-tokens", label: { en: "Service tokens", de: "Service-Tokens" }, order: 35 },
-    { to: "/admin/ai-activity", label: { en: "AI activity", de: "KI-Aktivität" }, order: 80 },
+    {
+      to: "/admin/service-tokens",
+      role: "superadmin",
+      label: { en: "Service tokens", de: "Service-Tokens" },
+      order: 35,
+    },
+    {
+      to: "/admin/ai-activity",
+      role: "superadmin",
+      label: { en: "AI activity", de: "KI-Aktivität" },
+      order: 80,
+    },
   ],
   settings: [{ id: "ai-apps", Component: ConnectedAppsCard }],
 };

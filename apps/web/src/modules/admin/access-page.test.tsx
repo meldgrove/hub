@@ -48,7 +48,7 @@ const users: User[] = [
 
 const keycloak: DirectoryStatus = {
   mode: "keycloak",
-  groups: { member: "/hub", admin: "/hub-admins", teams: "/teams" },
+  groups: { member: "/hub", admin: "/hub-admins", superadmin: null, teams: "/teams" },
   syncMinutes: 15,
   lastSync: {
     at: "2026-11-16T09:00:00.000Z",
@@ -107,11 +107,12 @@ describe("AccessPage", () => {
     expect(screen.getByText(/synced every 15 minutes and at each sign-in/)).toBeInTheDocument();
     expect(screen.getByText("/hub-admins")).toBeInTheDocument();
     expect(screen.getByText("/teams")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
   });
 
-  it("syncs the directory and lists people again", async () => {
+  it("lets a superadmin sync the directory and lists people again", async () => {
     const fetch = routeFetch({
-      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/me": { body: { ...admin, role: "superadmin" } },
       "GET /api/v1/users": { body: { items: users } },
       "GET /api/v1/directory": { body: keycloak },
       "POST /api/v1/directory/sync": { body: { ok: true, message: "Synced 2 people", latencyMs: 80 } },

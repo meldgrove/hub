@@ -4,7 +4,11 @@ import { config } from "../config";
 /** The group of each role (GROUP_* settings); null: no group gives that role. */
 export function roleGroups(): Record<Role, string | null> {
   const settings = config();
-  return { member: settings.GROUP_MEMBERS, admin: settings.GROUP_ADMINS };
+  return {
+    member: settings.GROUP_MEMBERS,
+    admin: settings.GROUP_ADMINS,
+    superadmin: settings.GROUP_SUPERADMINS,
+  };
 }
 
 /** Group paths and names compare without leading or trailing slashes. */

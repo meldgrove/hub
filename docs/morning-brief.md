@@ -2,7 +2,7 @@
 
 The morning brief appears at the top of your overview. AI summarises what
 matters today in your language, with up to five points and links to the
-original items. An admin sets up the [AI model](#set-up-a-model-once-by-an-admin).
+original items. A superadmin sets up the [AI model](#set-up-a-model-once-by-a-superadmin).
 Hub keeps each brief for 30 days.
 
 ## Choose your sources and schedule
@@ -77,7 +77,7 @@ into the brief. The brief is shown as plain text. The same holds for the
 reasons of important emails; at worst, a crafted email makes itself look
 important.
 
-## Set up a model (once, by an admin)
+## Set up a model (once, by a superadmin)
 
 1. Pick a provider whose terms fit your data protection rules:
    - **Mistral AI** (EU): create a key at https://console.mistral.ai under

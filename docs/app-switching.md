@@ -1,73 +1,70 @@
-# Switch between Hub, CRM and Event
+# Switch between Meldgrove apps
 
-When an arrow appears beside the app name in the sidebar, select the
-icon or name to see available apps. The checked app goes home in the
-current tab. Another app opens in a new tab. Older versions have a
-separate switcher button beside the home link.
+Open the app name in the sidebar to see the apps available to the
+signed-in person. The checked app goes home in the current tab. Another
+app opens in a new tab. Older frames have a separate switcher button
+beside the home link. On a phone, open the sidebar first.
 
-Each direction has its own approval. Switching works with contact
-lookup and AI access turned off.
+A connection covers the whole installation. People never have to link
+sessions. A shortcut grants no data access. Personal CRM contact lookup
+and permission for AI apps still need their own approvals.
 
-## Set up the pair
+## Connect an installation
 
-Set the two exact HTTPS origins on the servers. For example, use the
-following values, without paths, trailing slashes or credentials.
+1. Use distinct HTTPS origins without a path, credentials or trailing
+   slash. Each installation needs its own sign-in client at the same
+   OpenID Connect provider. The provider must give the same person the
+   same subject in both clients. Email addresses never match accounts.
+2. On Hub, set the variable for each approved destination below. On each
+   destination set `HUB_ORIGIN` to Hub's `APP_URL`. Restart after changing
+   the environment. Both servers must reach each other's
+   `POST /api/v1/hooks/switcher`. Allow `X-Meldgrove-Origin` and
+   `X-Meldgrove-Destination`. Keep request and response bodies out of logs.
+3. Explicitly assign the same person as superadmin in both installations.
+   Ordinary admins never gain this role automatically.
+4. Sign in to the destination as that person. Open **App switcher** in the
+   location below. Verify the Hub address and choose **Create connection code**.
+5. Sign in to Hub with the same account. Under **Administration → App
+   switcher**, verify the destination address and enter the code within
+   ten minutes. Choose **Connect**. The code works once. A new code
+   replaces an unused one.
 
-| App | `APP_URL`                 | Other installation                   |
-| --- | ------------------------- | ------------------------------------ |
-| Hub | `https://hub.example.org` | `CRM_ORIGIN=https://crm.example.org` |
-| CRM | `https://crm.example.org` | `HUB_ORIGIN=https://hub.example.org` |
+| App      | Variable in Hub   | Where to create the code      |
+| -------- | ----------------- | ----------------------------- |
+| CRM      | `CRM_ORIGIN`      | Administration → Settings     |
+| Event    | `EVENT_ORIGIN`    | Administration                |
+| IAM      | `IAM_ORIGIN`      | Admin → Settings              |
+| Helpdesk | `HELPDESK_ORIGIN` | Administration → Integrations |
+| Backups  | `BACKUPS_ORIGIN`  | Updates                       |
 
-Both servers need to reach each other's `POST /api/v1/hooks/switcher`.
-Allow the `X-Meldgrove-Origin` and `X-Meldgrove-Destination` headers.
-Keep request and response bodies, redirect URLs and query parameters out
-of proxy logs. Restart each app after changing its environment. With no
-peer configured the sidebar keeps its usual home link.
+The operator can omit any app. An origin alone grants no access. Each
+installation connects to one Hub. Hub accepts one installation per app.
+Upgrading leaves existing personal switcher links inactive.
 
-## Link the two open sessions
+## How links stay current
 
-1. In Hub, open **My settings → Switch apps**. Choose **Link CRM**.
-2. Sign in to CRM if needed. Check the displayed account and Hub address.
-   Choose **Allow access check** only for a request just started in Hub.
-   The browser returns to Hub. CRM now appears in the app switcher.
-3. For the other direction, start in CRM under **Account settings →
-   Security → Switch apps**. Choose **Link Hub** and review the request
-   in Hub.
+Connected servers exchange the signed-in person's issuer and subject over
+HTTPS. Hub asks each destination whether that identity can enter. The
+answer contains no records, roles, groups, names or email addresses.
+Hub authenticates each installation with a separate switcher credential.
+The credential is encrypted in Hub. The destination derives its copy
+from a random salt and its local secret. Neither appears in a menu URL.
 
-On a phone, open the sidebar first. With a keyboard, press Enter to open
-the menu and Escape to return focus to its button.
+An open destination session is unnecessary. The destination must be
+able to confirm access from current local assignments or fresh directory
+information. If a provider supplies groups only at sign-in, sign in
+directly first to refresh them. Unknown, stale and unavailable apps stay
+hidden. Opening a shortcut still requires the destination's sign-in and
+permission checks.
 
-**Remove app links** in either app stops the checks for that session in
-both directions. If the other server is offline, the local app still
-forgets its credential and refuses further checks. Remove any remaining
-link from the other app's settings when it is back. This does not change
-data permissions, connected accounts or AI approvals.
+The menu refreshes on focus and every 30 seconds. Connected apps request
+their menu through Hub. A person can switch from CRM to Event even if Hub
+itself is hidden. If Hub is offline, use each app directly.
 
-## What the check means
+## Disconnect
 
-Each approval lasts at most eight hours. Both sign-ins must remain valid.
-The destination rechecks its own rules, including local deactivation and
-the freshness of directory access. The menu refreshes when the page
-regains focus and every 30 seconds while connected. Unavailable or denied
-destinations disappear. The shortcut itself contains only the approved
-origin. Opening it still requires access to the destination.
-
-The linking request expires after ten minutes. A one-time code in the
-return fragment is bound to the initiating session by a random state and
-an S256 verifier. The servers exchange that code within 90 seconds.
-The caller encrypts its credential and the issuer stores only a digest.
-A check returns yes or no, without names, email, roles, groups or records.
-Signing out removes that session's grants. Start again in settings after
-a timeout, a changed account or a sign-out.
-
-## Connect Event
-
-Set `EVENT_ORIGIN=https://event.example.org` in Hub and
-`HUB_ORIGIN=https://hub.example.org` in Event. Use separate HTTPS origins
-for each app. Sign in to both apps, then open My settings in Hub and
-choose **Link Event**. Approve only the exact Hub origin in Event. To
-return from Event, start a separate link to Hub from the Event sidebar.
-
-The two cards are independent. Removing Event access leaves CRM links
-alone. The Event link carries no attendee information and needs no CRM
-connection. An unavailable app does not hide a different, working link.
+A superadmin can choose **Disconnect** in either installation. Sign-out
+does not disconnect an app. If the other server is offline, the local
+credential stops working immediately. Disconnect the stale entry there
+before reconnecting. Changing origins, issuer or encryption keys can
+also require a new pairing. Disconnect before changing those settings.

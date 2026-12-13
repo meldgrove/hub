@@ -1,7 +1,7 @@
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, LayoutDashboard, ShieldCheck, Users, X } from "lucide-react";
+import { LayoutDashboard, ShieldCheck, X } from "lucide-react";
 import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
@@ -145,10 +145,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
 
   const frame = (
     <AppFrame
-      applications={applications.map((app) => ({
-        ...app,
-        icon: app.id === "event" ? <CalendarDays /> : <Users />,
-      }))}
+      applications={applications}
       app={
         area === "admin"
           ? { name: t("admin"), description: appName, icon: <ShieldCheck />, href: "/admin" }
@@ -170,7 +167,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       onSignOut={() => void signOut()}
       breadcrumbs={breadcrumbs}
       headerEnd={
-        hasRole(me.role, "admin") ? (
+        hasRole(me.role, "superadmin") ? (
           <>
             <UpdateButton />
             {headerEnd}
@@ -189,7 +186,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       </PageCrumbsContext.Provider>
     </AppFrame>
   );
-  return hasRole(me.role, "admin") ? (
+  return hasRole(me.role, "superadmin") ? (
     <UpdatesProvider
       appName={appName}
       project="hub"

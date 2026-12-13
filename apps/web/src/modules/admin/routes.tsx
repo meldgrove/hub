@@ -2,6 +2,7 @@ import { createRoute, redirect, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { UpdatesSettingsCard } from "@meldgrove/ui/updates";
 import { Page, PageHeader } from "@meldgrove/ui/page";
+import { requireRole } from "@/routes/app";
 import { adminRoute } from "@/routes/admin";
 import { AccessPage } from "./access-page";
 import { AiPage } from "./ai-page";
@@ -40,6 +41,7 @@ const accessRoute = createRoute({
 const auditRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/audit",
+  beforeLoad: requireRole("superadmin"),
   validateSearch: z.object({
     page: z.coerce.number().int().min(1).max(100_000).optional().catch(undefined),
   }),
@@ -58,6 +60,7 @@ const auditRoute = createRoute({
 const aiRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/ai",
+  beforeLoad: requireRole("superadmin"),
   component: AiPage,
 });
 
@@ -70,6 +73,7 @@ const modulesRoute = createRoute({
 const updatesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/updates",
+  beforeLoad: requireRole("superadmin"),
   component: () => (
     <Page className="max-w-3xl">
       <PageHeader title="Updates" />

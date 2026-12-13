@@ -32,8 +32,8 @@ export async function directoryStatus(
     mode,
     groups:
       mode === "local"
-        ? { member: null, admin: null, teams: null }
-        : { member: groups.member, admin: groups.admin, teams: config().GROUP_TEAMS },
+        ? { member: null, admin: null, superadmin: null, teams: null }
+        : { ...groups, teams: config().GROUP_TEAMS },
     syncMinutes,
     lastSync: lastSync.success ? lastSync.data : null,
   };

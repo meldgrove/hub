@@ -22,19 +22,20 @@ The app refuses to start with the example values of `AUTH_SECRET` and
 
 See [Identity and access](identity-and-access.md).
 
-| Variable                 | Default                | Description                                                                                                    |
-| ------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `DIRECTORY`              | `oidc`                 | Set `keycloak` for the Admin API, `oidc` for groups at sign-in or `local` for explicit Hub assignments.        |
-| `GROUP_MEMBERS`          | `/hub`                 | Members (and members of its subgroups) may use the Hub.                                                        |
-| `GROUP_ADMINS`           | `/hub-admins`          | Admins also see everyone's access, sync the directory and read the audit log.                                  |
-| `GROUP_TEAMS`            | `/teams`               | The parent group whose direct subgroups are the teams; members of deeper subgroups count. `-` turns teams off. |
-| `OIDC_GROUPS_CLAIM`      | `groups`               | `DIRECTORY=oidc`: the claim with the groups (full paths); a dotted name reads a nested claim.                  |
-| `KEYCLOAK_CLIENT_ID`     | `OIDC_CLIENT_ID`       | `DIRECTORY=keycloak`: the client whose service account reads users and groups.                                 |
-| `KEYCLOAK_CLIENT_SECRET` | `OIDC_CLIENT_SECRET`   | Its secret.                                                                                                    |
-| `DIRECTORY_SYNC_MINUTES` | `15`                   | `DIRECTORY=keycloak`: how often everyone's roles and teams are synced (also at each sign-in).                  |
-| `OIDC_PROVIDER_NAME`     | `single sign-on`       | Shown on the sign-in button ("Sign in with …").                                                                |
-| `OIDC_SCOPES`            | `openid email profile` | Scopes to request; add `groups` if the provider needs it for the groups claim.                                 |
-| `OIDC_PKCE`              | `true`                 | Proof Key for Code Exchange; turn off only for providers that reject it.                                       |
+| Variable                 | Default                | Description                                                                                                       |
+| ------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `DIRECTORY`              | `oidc`                 | Set `keycloak` for the Admin API, `oidc` for groups at sign-in or `local` for explicit Hub assignments.           |
+| `GROUP_MEMBERS`          | `/hub`                 | Members (and members of its subgroups) may use the Hub.                                                           |
+| `GROUP_ADMINS`           | `/hub-admins`          | Admins manage access, modules and content settings.                                                               |
+| `GROUP_SUPERADMINS`      | `-`                    | Dedicated group for integrations, updates, directory sync, audit logs and superadmin assignments. Off by default. |
+| `GROUP_TEAMS`            | `/teams`               | The parent group whose direct subgroups are the teams; members of deeper subgroups count. `-` turns teams off.    |
+| `OIDC_GROUPS_CLAIM`      | `groups`               | `DIRECTORY=oidc`: the claim with the groups (full paths); a dotted name reads a nested claim.                     |
+| `KEYCLOAK_CLIENT_ID`     | `OIDC_CLIENT_ID`       | `DIRECTORY=keycloak`: the client whose service account reads users and groups.                                    |
+| `KEYCLOAK_CLIENT_SECRET` | `OIDC_CLIENT_SECRET`   | Its secret.                                                                                                       |
+| `DIRECTORY_SYNC_MINUTES` | `15`                   | `DIRECTORY=keycloak`: how often everyone's roles and teams are synced (also at each sign-in).                     |
+| `OIDC_PROVIDER_NAME`     | `single sign-on`       | Shown on the sign-in button ("Sign in with …").                                                                   |
+| `OIDC_SCOPES`            | `openid email profile` | Scopes to request; add `groups` if the provider needs it for the groups claim.                                    |
+| `OIDC_PKCE`              | `true`                 | Proof Key for Code Exchange; turn off only for providers that reject it.                                          |
 
 ## The app
 
@@ -58,12 +59,15 @@ Each person connects their own Google and Notion accounts for the overview
 ([Connected accounts](connected-accounts.md) explains how to set them up).
 Without these, the overview says that the part is not set up.
 [CRM contact lookup](connected-accounts.md#crm-contact-lookup) is separate.
-[Switching between Hub and CRM](app-switching.md) uses the same registered origins with independent, session-only approval.
+[Switching apps](app-switching.md) requires separate approval by the same superadmin in both installations.
 Leave `CRM_ORIGIN` unset to run the Hub without CRM.
 
 | Variable               | Description                                                                                                                            |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `EVENT_ORIGIN`         | unset                                                                                                                                  | Optional HTTPS origin of Meldgrove Event for [app switching](app-switching.md). Use a different origin from CRM. |
+| `EVENT_ORIGIN`         | Optional HTTPS origin of Meldgrove Event for the switcher.                                                                             |
+| `IAM_ORIGIN`           | Optional HTTPS origin of Meldgrove IAM for the switcher.                                                                               |
+| `HELPDESK_ORIGIN`      | Optional HTTPS origin of Meldgrove Helpdesk for the switcher.                                                                          |
+| `BACKUPS_ORIGIN`       | Optional HTTPS origin of Meldgrove Backups for the switcher.                                                                           |
 | `CRM_ORIGIN`           | Optional HTTPS origin of one CRM, e.g. `https://crm.example.org`. Requires an HTTPS `APP_URL`. Both URLs must contain only the origin. |
 | `GOOGLE_CLIENT_ID`     | The OAuth client in Google Cloud through which people connect Google.                                                                  |
 | `GOOGLE_CLIENT_SECRET` | Its secret.                                                                                                                            |

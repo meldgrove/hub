@@ -1,3 +1,4 @@
+import { hasRole } from "@hub/shared/roles";
 import { Hono, type Context } from "hono";
 import {
   addendumInputSchema,
@@ -64,7 +65,7 @@ const router = new Hono<AppEnv>();
 
 const actorOf = (principal: UserPrincipal): Actor => ({
   personId: principal.id,
-  isAdmin: principal.role === "admin",
+  isAdmin: hasRole(principal.role, "admin"),
 });
 
 /** The entry of a `:ref` parameter (LB-12 or 12); drafts only for their author. */

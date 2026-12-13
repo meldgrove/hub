@@ -1,3 +1,4 @@
+import { hasRole } from "@hub/shared/roles";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { NOTES_MAX } from "@hub/shared/api/meetings";
@@ -38,7 +39,7 @@ async function answer<T>(
 function register(server: McpServer, context: ToolContext) {
   const db = getDb();
   const { user, clientName } = context.agent;
-  const viewer = { personId: user.id, isAdmin: user.role === "admin" };
+  const viewer = { personId: user.id, isAdmin: hasRole(user.role, "admin") };
   const writer: Writer & { app: string } = { ...viewer, app: clientName || "AI app" };
   const person = { id: user.id, timeZone: user.timeZone, locale: user.locale };
 

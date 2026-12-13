@@ -24,16 +24,18 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await resetDatabase();
-  admin = (await createUser("admin")).id;
+  admin = (await createUser("superadmin")).id;
   updater.calls.length = 0;
   updater.respond(() => ({ body: updaterStatus() }));
 });
 describe("Hub updates", () => {
-  it("requires a signed-in administrator before querying the updater", async () => {
+  it("requires a signed-in superadmin before querying the updater", async () => {
     const member = (await createUser("member")).id;
+    const ordinary = (await createUser("admin")).id;
     for (const suffix of ["", "/check", "/install", "/channel"]) {
       const method = suffix ? "POST" : "GET";
       expect((await request(method, path + suffix, { userId: member })).status).toBe(403);
+      expect((await request(method, path + suffix, { userId: ordinary })).status).toBe(403);
       expect((await request(method, path + suffix, {})).status).toBe(401);
     }
     expect(updater.calls).toEqual([]);

@@ -37,7 +37,7 @@ export async function commandPrincipal(db: Db, email: string, clientName: string
     id: user.id,
     email: user.email,
     name: user.name,
-    isAdmin: user.role === "admin",
+    isAdmin: user.role === "admin" || user.role === "superadmin",
     channel: "cli",
     agent: false,
     clientName,

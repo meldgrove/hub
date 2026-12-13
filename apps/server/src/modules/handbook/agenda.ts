@@ -26,7 +26,7 @@ export const handbookAgenda: AgendaSource = {
       id: person.id,
       email: user.email,
       name: user.name,
-      isAdmin: user.role === "admin",
+      isAdmin: user.role === "admin" || user.role === "superadmin",
       channel: "web",
       agent: false,
       clientName: null,

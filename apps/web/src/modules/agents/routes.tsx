@@ -2,6 +2,7 @@ import { createRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { meQuery } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
+import { requireRole } from "@/routes/app";
 import { adminRoute } from "@/routes/admin";
 import { rootRoute } from "@/routes/root";
 import { ActivityPage } from "./activity-page";
@@ -34,6 +35,7 @@ export const consentRoute = createRoute({
 export const serviceTokensRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/service-tokens",
+  beforeLoad: requireRole("superadmin"),
   component: ServiceTokensPage,
 });
 
@@ -41,5 +43,6 @@ export const serviceTokensRoute = createRoute({
 export const activityRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/ai-activity",
+  beforeLoad: requireRole("superadmin"),
   component: ActivityPage,
 });

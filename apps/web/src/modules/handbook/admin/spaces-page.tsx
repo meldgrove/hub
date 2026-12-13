@@ -169,6 +169,7 @@ function SourcePicker(props: { value: SpaceSource; onChange: (value: SpaceSource
 }
 
 function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
+  const me = useMe();
   const t = useT(messages);
   const tc = useT(common);
   const create = useCreateSpace();
@@ -257,7 +258,7 @@ function CreateSpaceDialog(props: { teams: SpaceTeam[]; onClose: () => void }) {
             <FieldDescription>{t("spaceDescriptionHint")}</FieldDescription>
             {fields.description ? <FieldError>{fields.description}</FieldError> : null}
           </Field>
-          <SourcePicker value={source} onChange={setSource} />
+          {me.role === "superadmin" ? <SourcePicker value={source} onChange={setSource} /> : null}
           {source === "git" ? (
             <GitSettingsFields value={git} onChange={setGit} errors={fields} prefix="git." />
           ) : null}
@@ -585,6 +586,7 @@ function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog:
   const t = useT(messages);
   const tg = useT(gitMessages);
   const archive = useArchiveSpace();
+  const me = useMe();
   const { space } = props;
   const archived = space.archived;
   return (
@@ -657,10 +659,16 @@ function SpaceRow(props: { space: AdminSpace; reads: boolean; onDialog: (dialog:
         </Button>
         {space.git ? (
           <>
-            <Button variant="outline" size="sm" onClick={() => props.onDialog({ kind: "repository", space })}>
-              <FolderGit2 />
-              {tg("repositoryButton")}
-            </Button>
+            {me.role === "superadmin" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => props.onDialog({ kind: "repository", space })}
+              >
+                <FolderGit2 />
+                {tg("repositoryButton")}
+              </Button>
+            ) : null}
             {!archived ? <SyncNowButton slug={space.slug} /> : null}
           </>
         ) : null}

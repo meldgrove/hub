@@ -161,7 +161,7 @@ PostgreSQL holds everything. The core tables are in
   ([AI apps](#ai-apps)). The apps that registered, each person's consent
   for an app, sign-ins in progress, the apps' access and refresh tokens, and
   the service tokens of bots (SHA-256 hashes only); `credential_teams` the
-  teams an admin added to a service token. `agent_activity`: what
+  teams a superadmin added to a service token. `agent_activity`: what
   apps and bots asked (activity log).
 
 ## Sign-in, roles and teams
@@ -367,10 +367,10 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   hands the module list to `mcpRoutes`; each request offers the tools of
   the modules active then.
 - **Knowledge API for bots** (`agents/knowledge-api.ts`,
-  `POST /api/v1/knowledge/search`): admins create service tokens
+  `POST /api/v1/knowledge/search`): superadmins create service tokens
   (`hub_svc_…`, `agents/service-tokens.ts`, Administration → Service tokens)
   that act for no one and read what every member may read, and what the
-  teams an admin added to the token read (`credential_teams`). Mounted before
+  teams a superadmin added to the token read (`credential_teams`). Mounted before
   the same-origin API (bearer tokens only, server to server). With
   `sources`, only documents of these modules or collections. Each result
   carries the text a bot answers from: the whole document, or its start and
@@ -386,7 +386,7 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   log writes run at once (more are dropped with a warning).
 - **Cleanup**: the worker removes expired sign-ins and tokens of AI apps,
   apps nobody connected within three days, and activity older than
-  `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until an admin
+  `ACTIVITY_LOG_DAYS`, every hour. Service tokens stay until a superadmin
   revokes them.
 
 ## Meetings

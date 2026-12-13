@@ -10,7 +10,7 @@ import { resolvePrincipal } from "../../auth/resolve";
 import { getDb } from "../../db/client";
 import type { AppEnv } from "../../http/env";
 import { AppError, unauthorized } from "../../http/errors";
-import { jsonBody, requireAdmin, requireUser } from "../../http/middleware";
+import { jsonBody, requireSuperadmin, requireUser } from "../../http/middleware";
 import { begin, callback, confirm, disconnect } from "./crm-account";
 import { publicPolicy, saveCrmPolicy } from "./crm-policy";
 import { listFollowUps, changeFollowUp } from "./crm-provider";
@@ -25,12 +25,12 @@ crm.use("*", async (c, next) => {
 });
 
 crm.get("/policy", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return c.json(await publicPolicy());
 });
 
 crm.put("/policy", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   return c.json(await saveCrmPolicy(actor.id, await jsonBody(c, crmPolicyInput)));
 });
 

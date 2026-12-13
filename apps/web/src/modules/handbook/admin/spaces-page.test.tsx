@@ -22,7 +22,7 @@ const admin: Me = {
   id: "7d9f3c56-63c4-4a3e-9d1b-000000000001",
   email: "ada@example.org",
   name: "Ada Admin",
-  role: "admin",
+  role: "superadmin",
   image: null,
   locale: "en",
   timeZone: "Europe/Berlin",

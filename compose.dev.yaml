@@ -3,7 +3,8 @@
 #   docker compose -f compose.dev.yaml up -d
 # Keycloak: http://localhost:8110 (admin / admin), realm "hub", test users
 # with the password "hub-dev":
-#   ada@example.org    admin      (/hub-admins; team Engineering)
+#   ada@example.org    admin      (/hub-admins and /hub-superadmins, team Engineering)
+#   alma@example.org   admin      (/hub-admins)
 #   oscar@example.org  member     (/hub; team Operations)
 #   fiona@example.org  member     (/hub; teams Engineering (via its subgroup backend) and Finance)
 #   erin@example.org   member     (/hub; no team)

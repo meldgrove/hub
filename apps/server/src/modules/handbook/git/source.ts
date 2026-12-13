@@ -11,7 +11,7 @@ import { isGitSpace, requireAbility, type SpaceContext, type SpaceRow } from "..
 
 /*
  * The repository of a space from GitHub and the requests to sync it
- * (docs/handbook.md, "Spaces from GitHub"). Admins choose the repository,
+ * (docs/handbook.md, "Spaces from GitHub"). Superadmins choose the repository,
  * the directory and the filters: they decide what the space's readers see.
  * Owners and admins ask for a sync now; pushes ask through the webhook.
  */
@@ -88,7 +88,7 @@ function requireGit(space: SpaceRow) {
 }
 
 /**
- * Changes the repository, directory or filters (admins). Any change starts
+ * Changes the repository, directory or filters (superadmins). Any change starts
  * over: the next sync reads every file again.
  */
 export async function putGitSettings(db: Db, actor: Principal, context: SpaceContext, input: GitSettings) {

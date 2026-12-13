@@ -8,9 +8,9 @@ export const adminModule: WebModule = {
   adminRoutes,
   admin: [
     { to: "/admin/access", label: { en: "Access", de: "Zugriff" }, order: 10 },
-    { to: "/admin/ai", label: { en: "AI model", de: "KI-Modell" }, order: 20 },
+    { to: "/admin/ai", role: "superadmin", label: { en: "AI model", de: "KI-Modell" }, order: 20 },
     { to: "/admin/modules", label: { en: "Modules", de: "Module" }, order: 30 },
-    { to: "/admin/updates", label: { en: "Updates", de: "Updates" }, order: 40 },
-    { to: "/admin/audit", label: { en: "Audit log", de: "Protokoll" }, order: 90 },
+    { to: "/admin/updates", role: "superadmin", label: { en: "Updates", de: "Updates" }, order: 40 },
+    { to: "/admin/audit", role: "superadmin", label: { en: "Audit log", de: "Protokoll" }, order: 90 },
   ],
 };

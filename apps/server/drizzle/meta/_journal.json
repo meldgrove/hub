@@ -204,6 +204,13 @@
       "when": 1797100349206,
       "tag": "0028_brief_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797150472855,
+      "tag": "0029_app_switcher",
+      "breakpoints": true
     }
   ]
 }

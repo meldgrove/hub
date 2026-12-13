@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } 
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { strFromU8, unzipSync } from "fflate";
 import { jwtVerify } from "jose";
+import { createUser as createHubUser } from "../../../test/helpers";
 import { resetConfigForTests } from "../../../config";
 import { enableModule } from "../../../core/modules";
 import { getDb } from "../../../db/client";
@@ -231,9 +232,9 @@ async function sourceOf(spaceId: string) {
   return row!;
 }
 
-/** An admin creates the space "it" from the repository; the owner and the team read it. */
+/** A superadmin creates the space "it" from the repository; the owner and the team read it. */
 async function createGitSpace(options: { access?: "everyone" | "teams" } = {}) {
-  const admin = await createUser({ isAdmin: true });
+  const admin = await createHubUser("superadmin");
   const owner = await createUser();
   const reader = await createUser();
   const staff = await createTeam("Staff", [reader.id]);
@@ -824,10 +825,23 @@ describe("spaces from GitHub", () => {
     expect(await sourceOf(space.id)).toMatchObject({ error: null, errorCode: null, errorDetails: null });
   });
 
-  it("lets only admins change where the pages come from", async () => {
+  it("lets only superadmins change where the pages come from", async () => {
     const { admin, owner, reader, space } = await createGitSpace();
     await syncGitSpaces();
     const settings = { ...SETTINGS, exclude: [] };
+    const ordinary = await createUser({ isAdmin: true });
+    expect(
+      (await request("PUT", "/api/v1/handbook/spaces/it/git", { userId: ordinary.id, body: settings }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await request("POST", "/api/v1/handbook/spaces", {
+          userId: ordinary.id,
+          body: { slug: "docs", name: "Docs", git: settings },
+        })
+      ).status,
+    ).toBe(403);
 
     expect(
       (await request("PUT", "/api/v1/handbook/spaces/it/git", { userId: owner.id, body: settings })).status,

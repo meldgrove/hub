@@ -98,7 +98,7 @@ let member: { id: string };
 
 beforeEach(async () => {
   await resetDatabase();
-  admin = await createUser("admin", { name: "Ada Admin", email: "ada@example.org" });
+  admin = await createUser("superadmin", { name: "Ada Admin", email: "ada@example.org" });
   member = await createUser("member", { name: "Max Member", email: "max@example.org" });
   hrTeam = (await db.insert(teams).values({ directoryId: "/hr", name: "HR" }).returning())[0]!.id;
   await indexKnowledge(
@@ -118,7 +118,7 @@ async function newToken(body: Record<string, unknown> = { name: "Crew" }) {
 }
 
 describe("service tokens", () => {
-  it("are created, listed and revoked by admins only, and stored as hashes", async () => {
+  it("are created, listed and revoked by superadmins only, and stored as hashes", async () => {
     expect((await request("GET", "/api/v1/agents/service-tokens", { userId: member.id })).status).toBe(403);
     const refused = await request("POST", "/api/v1/agents/service-tokens", {
       userId: member.id,
