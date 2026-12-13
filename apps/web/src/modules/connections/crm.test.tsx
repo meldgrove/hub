@@ -7,7 +7,8 @@ import { ConnectionsCard } from "./connections-card";
 import { CrmSearchPage } from "./crm-search";
 import { CrmAdminPage } from "./crm-admin";
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }));
 

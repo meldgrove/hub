@@ -7,7 +7,8 @@ import { renderWithProviders, stubFetch } from "@/test-utils";
 import { briefRefetchInterval } from "./api";
 import { BriefCard } from "./brief-card";
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
   Link: (props: { to: string; hash?: string; children: ReactNode }) => (
     <a href={props.hash ? `${props.to}#${props.hash}` : props.to}>{props.children}</a>
   ),

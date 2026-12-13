@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { CrmAccount } from "@hub/shared/api/crm";
 import { useT } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
+import { refreshAiApps } from "@/modules/agents";
 import { Button } from "@meldgrove/ui/button";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useConnect, useConnections } from "./api";
@@ -12,9 +13,10 @@ import { crmMessages } from "./crm-messages";
 import { messages } from "./messages";
 
 export function refreshCrm(client: QueryClient) {
-  for (const key of ["connections", "agent-apps", "oauth-request", "crm-follow-ups"]) {
+  for (const key of ["connections", "crm-follow-ups"]) {
     void client.invalidateQueries({ queryKey: [key] });
   }
+  void refreshAiApps(client);
 }
 
 /** An explicit destination. Ordinary Hub search never contacts CRM. */

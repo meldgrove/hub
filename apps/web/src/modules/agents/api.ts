@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import type {
   ActivityList,
   ConnectedAppList,
@@ -12,9 +18,11 @@ import type {
 } from "@hub/shared/api/agents";
 import { api } from "@/lib/api";
 
+const requestsKey = ["oauth-request"] as const;
+
 export function useOauthRequest(id: string) {
   return useQuery({
-    queryKey: ["oauth-request", id],
+    queryKey: [...requestsKey, id],
     // Encoded: the id comes from the page address, and "../" would reach another API path.
     queryFn: ({ signal }) =>
       api.get<OauthRequest>(`/agents/requests/${encodeURIComponent(id)}`, undefined, signal),
@@ -37,6 +45,17 @@ const appsQuery = {
   queryFn: ({ signal }: { signal?: AbortSignal }) =>
     api.get<ConnectedAppList>("/agents/apps", undefined, signal),
 };
+
+/**
+ * For other modules: reads the connected AI apps and every sign-in request
+ * again, when what an app may reach changed.
+ */
+export function refreshAiApps(client: QueryClient) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: appsQuery.queryKey }),
+    client.invalidateQueries({ queryKey: requestsKey }),
+  ]);
+}
 
 /** The AI apps the person connected, and the address to add in an app. */
 export function useConnectedApps() {

@@ -28,3 +28,6 @@ export const overviewModule: WebModule = {
     { to: "/tasks", label: { en: "My tasks", de: "Meine Aufgaben" }, order: 12, shortcut: "t" },
   ],
 };
+
+// For other modules.
+export { refreshAgenda } from "./agenda-api";

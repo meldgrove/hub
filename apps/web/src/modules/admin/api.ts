@@ -32,9 +32,7 @@ export function useAssignLocal() {
     mutationFn: ({ id, ...body }: LocalAssignment & { id: string }) =>
       api.put<{ ok: boolean }>(`/users/${id}/access`, body),
     onSuccess: () =>
-      Promise.all(
-        [adminKeys.users, ["people"], ["audit"]].map((queryKey) => client.invalidateQueries({ queryKey })),
-      ),
+      Promise.all([adminKeys.users, ["audit"]].map((queryKey) => client.invalidateQueries({ queryKey }))),
   });
 }
 
@@ -60,7 +58,6 @@ export function useSyncDirectory() {
       Promise.all([
         client.invalidateQueries({ queryKey: adminKeys.users }),
         client.invalidateQueries({ queryKey: adminKeys.directory }),
-        client.invalidateQueries({ queryKey: ["people"] }),
         client.invalidateQueries({ queryKey: ["audit"] }),
       ]),
   });
