@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BriefPreferencesUpdate, BriefSettings, BriefState } from "@hub/shared/api/brief";
 import { api } from "@/lib/api";
+import { refreshAgenda } from "@/modules/overview";
 
 /** Under "overview": a time-zone change fetches it again. */
 export const briefKey = ["overview", "brief"] as const;
@@ -49,10 +50,7 @@ export function useSaveBriefSettings() {
       api.put<BriefSettings>("/brief/settings", preferences),
     onSuccess: async (settings) => {
       client.setQueryData(settingsKey, settings);
-      await Promise.all([
-        client.invalidateQueries({ queryKey: briefKey }),
-        client.invalidateQueries({ queryKey: ["overview", "agenda", "gmail"] }),
-      ]);
+      await Promise.all([client.invalidateQueries({ queryKey: briefKey }), refreshAgenda(client, "gmail")]);
     },
   });
 }

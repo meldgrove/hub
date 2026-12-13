@@ -28,3 +28,6 @@ export const agentsModule: WebModule = {
   ],
   settings: [{ id: "ai-apps", Component: ConnectedAppsCard }],
 };
+
+// For other modules.
+export { refreshAiApps } from "./api";

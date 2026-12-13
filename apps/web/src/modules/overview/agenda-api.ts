@@ -1,5 +1,5 @@
-import { useQueries } from "@tanstack/react-query";
-import type { AgendaPart as AgendaPartData } from "@hub/shared/api/agenda";
+import { useQueries, type QueryClient } from "@tanstack/react-query";
+import type { AgendaPart as AgendaPartData, AgendaSourceId } from "@hub/shared/api/agenda";
 import { useModules, type AgendaPart } from "@/app/modules";
 import { api } from "@/lib/api";
 
@@ -8,6 +8,14 @@ import { api } from "@/lib/api";
  * read of each source.
  */
 export const AGENDA_DAYS = 7;
+
+/** Every read of one source's part, whatever the range of days. */
+const sourceKey = (source: AgendaSourceId) => ["overview", "agenda", source] as const;
+
+/** For other modules: reads one source's part of the agenda again, for every range of days. */
+export function refreshAgenda(client: QueryClient, source: AgendaSourceId) {
+  return client.invalidateQueries({ queryKey: sourceKey(source) });
+}
 
 /** The agenda parts of the active modules, as the web app shows them. */
 export function useAgendaParts(): AgendaPart[] {
@@ -21,7 +29,7 @@ export function useAgendaParts(): AgendaPart[] {
 export function useAgenda(parts: AgendaPart[], days: number) {
   return useQueries({
     queries: parts.map((part) => ({
-      queryKey: ["overview", "agenda", part.source, days] as const,
+      queryKey: [...sourceKey(part.source), days] as const,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         api.get<AgendaPartData>(`/agenda/${part.source}`, { days }, signal),
       staleTime: part.staleTime ?? 0,
