@@ -27,9 +27,10 @@ and email addresses never grant a role. Remove the old `ADMIN_EMAILS`
 setting. It has no effect.
 
 Admins open **Administration** with the shield at the right of the
-header. The sidebar lists the pages their role can open. The cross in
-the header returns to the previous page. Other pages under `/admin/…`
-show "not found".
+header. The sidebar lists the pages their role can open. **Back to Hub**
+on the left and **×** on the right return to the last Hub page with its
+filters. Both open the overview after a direct visit to an administration
+link. Other pages under `/admin/…` show "not found".
 
 ## Teams
 
