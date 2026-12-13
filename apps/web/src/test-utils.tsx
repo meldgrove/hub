@@ -28,3 +28,19 @@ export function stubFetch(...replies: Reply[]) {
   vi.stubGlobal("fetch", mock);
   return mock;
 }
+
+/** Stubs fetch: answers by method and path, whatever the order; returns the mock to inspect requests. */
+export function routeFetch(routes: Record<string, Reply>) {
+  const mock = vi.fn(async (url: string, init?: RequestInit) => {
+    const reply = routes[`${init?.method ?? "GET"} ${url.split("?")[0]}`] ?? {
+      status: 500,
+      body: { error: { code: "internal_error", message: "No reply" } },
+    };
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+      status: reply.status ?? 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  vi.stubGlobal("fetch", mock);
+  return mock;
+}
