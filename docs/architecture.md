@@ -175,6 +175,17 @@ groups on each sign-in. Local mode reads explicit admin assignments.
 Losing access ends sessions and grants in the same transaction. The
 `people` commands handle [reviewed identity changes](identity-and-access.md#review-staff-identities).
 
+With [IAM passkeys](identity-and-access.md#iam-passkeys), Hub pins a
+separate `native` authority on a fresh database. `directory/native.ts` checks
+the IAM revision, groups and mapping against a stored fingerprint. Requests
+and the worker refresh staff access through `/native/status`. Each browser
+also checks its own `sid` and has a fixed expiry from `auth_time`. A successful
+check records the request start time. Every protected read enforces an
+absolute 15-minute limit. A signed logout for one `sid` ends that session.
+A subject-only event removes personal grants, roles and teams together.
+`native_logouts` records event IDs to make repeated deliveries harmless.
+The encrypted ID token of each session travels to IAM only in a logout form.
+
 ## Connected accounts
 
 `modules/connections/` connects each person's own Google and Notion accounts
@@ -353,8 +364,8 @@ Protocol (`docs/agents.md`). Ported from Connector (`agents/`).
   endpoint is rate-limited per client address.
 - **Tokens** (`agents/credentials.ts`): `hub_at_…` and `hub_rt_…`, stored as
   SHA-256 hashes. An access token acts as its person with the role they have
-  now. Access and refresh stop when the role expires, after seven days
-  or two Keycloak sync intervals.
+  now. Access and refresh stop when the role expires, after seven days,
+  two Keycloak sync intervals or 15 minutes without an IAM check.
   Disconnecting (My settings) ends the consent and every token.
 - **MCP endpoint** (`agents/mcp/`, `/mcp`): stateless Streamable HTTP, JSON
   answers, bearer tokens only (no cookies, so outside `/api/v1` and its

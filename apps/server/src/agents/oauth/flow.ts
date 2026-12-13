@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { OauthRequest } from "@hub/shared/api/agents";
 import { config } from "../../config";
 import type { Db, DbOrTx } from "../../db/client";
-import { credentials, oauthClients, oauthGrants, oauthRequests, users } from "../../db/schema";
-import { currentStaff } from "../../directory/access";
-import { hashToken, issueCredential } from "../credentials";
+import { credentials, oauthClients, oauthGrants, oauthRequests, sessions, users } from "../../db/schema";
+import { currentStaff, currentStaffSession } from "../../directory/access";
+import { checkCredentialOwner, hashToken, issueCredential } from "../credentials";
+import { refreshNative } from "../../directory/native";
 import type { UserPrincipal } from "../../auth/principal";
-import { conflict, notFound } from "../../http/errors";
+import { conflict, notFound, unauthorized } from "../../http/errors";
 import { logger } from "../../logger";
 import {
   SCOPE,
@@ -183,6 +184,17 @@ export async function decideRequest(
   crmBinding: string | null = null,
 ): Promise<string> {
   return db.transaction(async (tx) => {
+    // Serialize a new grant with concurrent removal of the person's access.
+    if (approve && config().IAM_NATIVE) {
+      if (!principal.sessionId) throw unauthorized();
+      const [current] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .innerJoin(sessions, eq(sessions.userId, users.id))
+        .where(and(eq(users.id, principal.id), eq(sessions.id, principal.sessionId), currentStaffSession()))
+        .for("share");
+      if (!current) throw unauthorized();
+    }
     const { request, client } = await pendingRequest(tx, principal, id);
     const state = request.state ?? undefined;
     if (!approve) {
@@ -318,6 +330,20 @@ export async function exchangeCode(
   if (!VERIFIER.test(verifier)) throw new OAuthError(400, "invalid_grant", "Invalid code_verifier");
   if (resource && !isOurResource(resource)) throw new OAuthError(400, "invalid_target", "Unknown resource");
   const invalid = new OAuthError(400, "invalid_grant", "The code is invalid, expired or used");
+  if (config().IAM_NATIVE) {
+    const owner = db
+      .select({ id: oauthRequests.userId })
+      .from(oauthRequests)
+      .where(
+        and(
+          eq(oauthRequests.codeHash, hashToken(code)),
+          eq(oauthRequests.clientId, client.id),
+          isNull(oauthRequests.codeUsedAt),
+          gt(oauthRequests.expiresAt, new Date()),
+        ),
+      );
+    await refreshNative(db, inArray(users.id, owner));
+  }
   const result = await db.transaction(async (tx) => {
     const [request] = await tx
       .select()
@@ -360,6 +386,7 @@ export async function refreshTokens(
   const token = body.refresh_token;
   if (!token) throw new OAuthError(400, "invalid_request", "Send refresh_token");
   const invalid = new OAuthError(400, "invalid_grant", "The refresh token is invalid, expired or used");
+  await checkCredentialOwner(db, token, "oauth_refresh");
   const result = await db.transaction(async (tx) => {
     const [row] = await tx
       .select({

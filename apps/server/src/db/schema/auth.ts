@@ -21,6 +21,10 @@ export const users = pgTable(
     /** directory (Keycloak), sign_in (claims) or local (explicit admin assignment). */
     roleSource: text("role_source"),
     roleCheckedAt: timestamp("role_checked_at", { withTimezone: true }),
+    /** Native IAM only. The reviewed privilege never comes from groups. */
+    nativePrivilege: text("native_privilege"),
+    /** Fingerprint of the approved revision, group claims and Hub mapping. */
+    nativeRights: text("native_rights"),
     /** The person's ID at the identity provider (Keycloak user ID, OIDC subject). */
     directoryId: text("directory_id").unique(),
     /** Language of the interface: en or de (`@hub/shared/locale`). */
@@ -47,11 +51,21 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** The provider's session ID (`sid` of the ID token), for back-channel logout. */
     oidcSid: text("oidc_sid"),
+    nativeRights: text("native_rights"),
+    nativeCheckedAt: timestamp("native_checked_at", { withTimezone: true }),
+    /** Encrypted ID token of this browser, used only to sign it out at IAM. */
+    nativeLogoutHint: text("native_logout_hint"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("idx_sessions_user").on(table.userId), index("idx_sessions_oidc_sid").on(table.oidcSid)],
 );
+
+/** A retried IAM event cannot invalidate access granted after its first delivery. */
+export const nativeLogouts = pgTable("native_logouts", {
+  jti: text("jti").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 export const accounts = pgTable(
   "accounts",

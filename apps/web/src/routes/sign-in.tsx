@@ -20,6 +20,7 @@ const messages = defineMessages({
     signInSso: "Sign in",
     noAccess: "This account has no access. Ask an admin to check your sign-in and role.",
     failed: "Sign-in failed. Try again.",
+    logout: "Signed out of Hub. Sign out of IAM too before leaving this browser.",
   },
   de: {
     description: "Dein Tag auf einen Blick: Termine, wichtige E-Mails, offene Aufgaben und Entscheidungen.",
@@ -27,6 +28,7 @@ const messages = defineMessages({
     signInSso: "Anmelden",
     noAccess: "Dieses Konto hat keinen Zugriff. Bitte einen Admin, deine Anmeldung und Rolle zu prüfen.",
     failed: "Die Anmeldung ist fehlgeschlagen. Versuche es noch einmal.",
+    logout: "Du bist von Hub abgemeldet. Melde dich auch von IAM ab, bevor du den Browser verlässt.",
   },
 });
 
@@ -74,7 +76,7 @@ function SignInPage() {
     >
       {search.error ? (
         <Alert variant="destructive">
-          <AlertDescription>{t("noAccess")}</AlertDescription>
+          <AlertDescription>{t(search.error === "logout" ? "logout" : "noAccess")}</AlertDescription>
         </Alert>
       ) : null}
       {failed ? (

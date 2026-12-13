@@ -151,7 +151,7 @@ export function AccessPage(props: { access: Access; onAccess: (access: Access) =
                   ? undefined
                   : mode === "keycloak"
                     ? t("emptyKeycloak")
-                    : mode === "oidc"
+                    : mode === "oidc" || mode === "native"
                       ? t("emptyOidc")
                       : undefined
               }

@@ -27,7 +27,14 @@ import { crmPermission } from "./connections";
 import { conflict } from "../http/errors";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
-import { idParam, jsonBody, queryOf, requireSuperadmin, requireUser } from "../http/middleware";
+import {
+  idParam,
+  jsonBody,
+  queryOf,
+  requireFreshVerification,
+  requireSuperadmin,
+  requireUser,
+} from "../http/middleware";
 
 /**
  * AI apps and bots (core): the consent screen of an app's sign-in, the apps
@@ -51,6 +58,7 @@ router.post("/agents/requests/:id", async (c) => {
   const principal = requireUser(c);
   const id = idParam(c);
   const { approve, crmBinding } = await jsonBody(c, oauthDecisionSchema);
+  if (approve) requireFreshVerification(principal);
   const permission = approve && crmBinding ? await crmPermission(principal.id) : undefined;
   if (approve && crmBinding && (!permission || hashToken(id + ":" + permission.binding) !== crmBinding)) {
     throw conflict("CRM access changed. Start connecting again.", "crm_changed");

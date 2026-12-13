@@ -10,7 +10,7 @@ import { resolvePrincipal } from "../../auth/resolve";
 import { getDb } from "../../db/client";
 import type { AppEnv } from "../../http/env";
 import { AppError, unauthorized } from "../../http/errors";
-import { jsonBody, requireSuperadmin, requireUser } from "../../http/middleware";
+import { jsonBody, requireFreshVerification, requireSuperadmin, requireUser } from "../../http/middleware";
 import { begin, callback, confirm, disconnect } from "./crm-account";
 import { publicPolicy, saveCrmPolicy } from "./crm-policy";
 import { listFollowUps, changeFollowUp } from "./crm-provider";
@@ -34,9 +34,13 @@ crm.put("/policy", async (c) => {
   return c.json(await saveCrmPolicy(actor.id, await jsonBody(c, crmPolicyInput)));
 });
 
-crm.post("/start", async (c) => c.json({ url: await begin(requireUser(c)) }));
-
-crm.post("/follow-ups/start", async (c) => c.json({ url: await begin(requireUser(c), true) }));
+for (const path of ["/start", "/follow-ups/start"]) {
+  crm.post(path, async (c) => {
+    const actor = requireUser(c);
+    requireFreshVerification(actor);
+    return c.json({ url: await begin(actor, path === "/follow-ups/start") });
+  });
+}
 
 crm.post("/follow-ups", async (c) => {
   const actor = requireUser(c);

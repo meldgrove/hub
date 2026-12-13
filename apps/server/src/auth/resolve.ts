@@ -5,12 +5,15 @@ import type { Db } from "../db/client";
 import { sessions, users } from "../db/schema";
 import { auth } from "./auth";
 import { currentStaffSession } from "../directory/access";
+import { refreshNative, NATIVE_SESSION_MS } from "../directory/native";
+import { config } from "../config";
 import type { UserPrincipal } from "./principal";
 
 /** The signed-in person of a request, or null (no session, revoked session, no role). */
 export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPrincipal | null> {
   const session = await auth().api.getSession({ headers });
   if (!session) return null;
+  if (config().IAM_NATIVE) await refreshNative(db, eq(users.id, session.session.userId), session.session.id);
   // The cookie cache can outlive a revoked session by a minute; check the row.
   const [row] = await db
     .select({
@@ -21,6 +24,7 @@ export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPr
       image: users.image,
       locale: users.locale,
       timeZone: users.timeZone,
+      expiresAt: sessions.expiresAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -32,6 +36,7 @@ export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPr
     kind: "user",
     id: row.id,
     sessionId: session.session.id,
+    ...(config().IAM_NATIVE && { authenticatedAt: row.expiresAt.getTime() - NATIVE_SESSION_MS }),
     email: row.email,
     name: row.name,
     role: role.data,

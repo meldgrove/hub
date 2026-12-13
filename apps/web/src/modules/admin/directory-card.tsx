@@ -23,13 +23,15 @@ import { messages } from "./messages";
 export function useModeText() {
   const t = useT(messages);
   return (status: DirectoryStatus) =>
-    status.mode === "local"
-      ? t("modeLocal")
-      : status.mode === "oidc"
-        ? t("modeOidc")
-        : status.syncMinutes
-          ? t("modeKeycloak", { minutes: status.syncMinutes })
-          : t("modeKeycloakNoInterval");
+    status.mode === "native"
+      ? t("modeNative")
+      : status.mode === "local"
+        ? t("modeLocal")
+        : status.mode === "oidc"
+          ? t("modeOidc")
+          : status.syncMinutes
+            ? t("modeKeycloak", { minutes: status.syncMinutes })
+            : t("modeKeycloakNoInterval");
 }
 
 function LastSync({ lastSync }: { lastSync: DirectoryStatus["lastSync"] }) {
@@ -192,7 +194,7 @@ export function DirectoryCard() {
             ) : null}
             <p className="text-muted-foreground flex gap-2">
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>{t("changeRoles")}</span>
+              <span>{t(status.mode === "native" ? "changeNative" : "changeRoles")}</span>
             </p>
           </>
         ) : (

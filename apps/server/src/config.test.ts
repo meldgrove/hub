@@ -24,6 +24,27 @@ describe("staff sign-in", () => {
     expect(withEnv("OIDC_ISSUER", undefined)).toThrow(/OIDC_ISSUER/);
     expect(withEnv("OIDC_ISSUER", "http://id.example.org")).toThrow(/OIDC_ISSUER/);
   });
+
+  it("uses the external provider by default and rejects ambiguous native IAM settings", () => {
+    expect(config().IAM_NATIVE).toBe(false);
+    expect(withEnv("IAM_NATIVE", "enabled")).toThrow(/IAM_NATIVE/);
+    expect(withEnv("IAM_NATIVE", "1")).toThrow(/OIDC_ISSUER/);
+    expect(withEnv("OIDC_ISSUER", "https://login.example.org")()).toMatchObject({
+      GROUP_ADMINS: null,
+      GROUP_SUPERADMINS: null,
+      OIDC_SCOPES: "openid profile email groups",
+    });
+    expect(withEnv("DIRECTORY", "local")).toThrow(/IAM_NATIVE/);
+    expect(withEnv("DIRECTORY", "keycloak")).toThrow(/IAM_NATIVE/);
+    withEnv("DIRECTORY", "oidc");
+    expect(withEnv("OIDC_PKCE", "false")).toThrow(/IAM_NATIVE/);
+    withEnv("OIDC_PKCE", "true");
+    expect(withEnv("KEYCLOAK_CLIENT_SECRET", "unused")).toThrow(/IAM_NATIVE/);
+    withEnv("KEYCLOAK_CLIENT_SECRET", undefined);
+    expect(withEnv("GROUP_MEMBERS", "-")).toThrow(/GROUP_MEMBERS/);
+    withEnv("GROUP_MEMBERS", "/hub");
+    expect(withEnv("NODE_ENV", "production")).toThrow(/APP_URL/);
+  });
 });
 
 describe("GROUP_TEAMS", () => {

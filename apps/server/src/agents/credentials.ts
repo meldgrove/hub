@@ -1,11 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { localeSchema } from "@hub/shared/locale";
 import { roleSchema } from "@hub/shared/roles";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { credentials, oauthClients, oauthGrants, users } from "../db/schema";
 import { assignedStaff, freshRole } from "../directory/access";
+import { refreshNative } from "../directory/native";
 import { AppError } from "../http/errors";
 import type { AgentPrincipal } from "./principal";
 
@@ -101,6 +102,7 @@ export function signInNeeded() {
  */
 export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPrincipal | null> {
   if (!token.startsWith(CREDENTIAL_PREFIXES.oauth_access) || token.length > 200) return null;
+  await checkCredentialOwner(db, token, "oauth_access");
   const now = new Date();
   const [row] = await db
     .select({
@@ -158,6 +160,27 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
       timeZone: row.user.timeZone,
     },
   };
+}
+
+/** A personal credential never refreshes a browser session or a service key. */
+export async function checkCredentialOwner(
+  db: DbOrTx,
+  token: string,
+  kind: "oauth_access" | "oauth_refresh",
+) {
+  if (!config().IAM_NATIVE) return;
+  const owner = db
+    .select({ id: credentials.userId })
+    .from(credentials)
+    .where(
+      and(
+        eq(credentials.tokenHash, hashToken(token)),
+        eq(credentials.kind, kind),
+        isNull(credentials.revokedAt),
+        gt(credentials.expiresAt, new Date()),
+      ),
+    );
+  await refreshNative(db, inArray(users.id, owner));
 }
 
 /** Removes tokens of connected apps that expired more than a week ago. */

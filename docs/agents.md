@@ -80,7 +80,10 @@ all existing AI approvals for CRM, even after turning it back on.
 An app's access token acts as its person, with the role they have now:
 
 - Losing a role ends personal app grants. Restoring the role requires new consent.
-- Access, code exchange and token refresh require a current role. OIDC
+- Access, code exchange and token refresh require a current role.
+  [IAM passkeys](identity-and-access.md#iam-passkeys) require a successful
+  access check within 15 minutes. A change to IAM access ends personal
+  grants. Bot tokens stay independent. External OIDC
   claims and local roles require signing in again after seven days.
   Keycloak roles expire after two sync intervals without a successful
   check. A temporary outage never selects another role source.

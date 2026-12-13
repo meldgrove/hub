@@ -20,7 +20,7 @@ export async function resetDatabase() {
       knowledge_queue, knowledge_documents,
       agent_activity, credential_teams, credentials, oauth_requests, oauth_grants, oauth_clients,
       briefs, brief_preferences, connection_requests, connections, user_teams, teams, audit_log, settings,
-      sessions, accounts, verifications, auth_rate_limits, users
+      sessions, accounts, verifications, auth_rate_limits, native_logouts, users
       restart identity cascade
   `);
   await prepareDirectory(getDb());

@@ -65,7 +65,17 @@ export function requireUser(c: Context<AppEnv>): UserPrincipal {
 export function requireRole(c: Context<AppEnv>, role: Role): UserPrincipal {
   const principal = requireUser(c);
   if (!hasRole(principal.role, role)) throw forbidden(FORBIDDEN[role]);
+  if (!SAFE_METHODS.has(c.req.method)) requireFreshVerification(principal);
   return principal;
+}
+
+/** Silent checks and a new Hub session cannot substitute for a fresh passkey assertion. */
+export function requireFreshVerification(principal: UserPrincipal) {
+  if (
+    config().IAM_NATIVE &&
+    (!principal.authenticatedAt || principal.authenticatedAt <= Date.now() - 5 * 60_000)
+  )
+    throw new AppError(403, "verification_required", "Verify your passkey and try again.");
 }
 
 const FORBIDDEN: Record<Role, string> = {

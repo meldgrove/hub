@@ -2,7 +2,15 @@ import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { ROLES } from "@hub/shared/roles";
 import { config } from "../config";
 import type { Db, DbOrTx, Tx } from "../db/client";
-import { credentials, oauthGrants, oauthRequests, sessions, settings, users } from "../db/schema";
+import {
+  credentials,
+  nativeLogouts,
+  oauthGrants,
+  oauthRequests,
+  sessions,
+  settings,
+  users,
+} from "../db/schema";
 import { conflict } from "../http/errors";
 
 export const AUTHORITY = "staff_authority";
@@ -10,7 +18,7 @@ export const AUTHORITY = "staff_authority";
 /** An OIDC subject is unique only within its issuer. A source change also needs review. */
 export function configuredAuthority() {
   const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: client, DIRECTORY: mode } = config();
-  return { issuer, client, mode };
+  return { issuer, client, mode: config().IAM_NATIVE ? "native" : mode };
 }
 
 export function configuredSource() {
@@ -46,12 +54,15 @@ function pinned() {
 /** The caller holds this shared lock through sign-in, sync or assignment. */
 export async function requireAuthority(tx: Tx) {
   const [authority] = await tx.select({ key: settings.key }).from(settings).where(pinned()).for("share");
+  if (!authority && config().IAM_NATIVE)
+    throw conflict("IAM native sign-in requires a fresh installation with its original issuer and client");
   if (!authority)
     throw conflict("Review and apply the staff identity mapping with people map before starting Hub");
 }
 
 /** Maximum age of a successful directory check. Keycloak may miss one scheduled sync. */
 export function roleMaxAgeSeconds() {
+  if (config().IAM_NATIVE) return 15 * 60;
   const { DIRECTORY, DIRECTORY_SYNC_MINUTES } = config();
   return DIRECTORY === "keycloak" ? DIRECTORY_SYNC_MINUTES * 120 : 7 * 24 * 60 * 60;
 }
@@ -63,6 +74,9 @@ export function assignedStaff() {
     eq(users.staffDisabled, false),
     isNotNull(users.directoryId),
     eq(users.roleSource, configuredSource()),
+    config().IAM_NATIVE
+      ? and(isNotNull(users.nativeRights), sql`${users.role} = coalesce(${users.nativePrivilege}, 'member')`)
+      : undefined,
     inArray(users.role, [...ROLES]),
   );
 }
@@ -75,14 +89,39 @@ export function currentStaff(now = new Date()) {
   return and(assignedStaff(), freshRole(now));
 }
 
+// A signed logout can arrive after directory admission but before Better Auth
+// inserts the session. Key by the subject and sid, even before a local user exists.
+export function endedBrowserKey(
+  sub: string | typeof users.directoryId,
+  sid: string | typeof sessions.oidcSid,
+) {
+  return sql`'sid:' || jsonb_build_array(${sub}::text, ${sid}::text)::text`;
+}
+
+export function browserStillOpen(
+  sub: string | typeof users.directoryId,
+  sid: string | typeof sessions.oidcSid,
+) {
+  return sql`not exists (select 1 from ${nativeLogouts}
+    where ${nativeLogouts.jti} = ${endedBrowserKey(sub, sid)}
+    and ${nativeLogouts.expiresAt} > now())`;
+}
+
 /** Both interactive requests and session-bound connections check the live session row. */
 export function currentStaffSession(now = new Date()) {
   return and(
     currentStaff(now),
     gt(sessions.expiresAt, now),
-    config().DIRECTORY === "keycloak"
-      ? undefined
-      : gt(sessions.createdAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
+    config().IAM_NATIVE
+      ? and(
+          eq(sessions.nativeRights, users.nativeRights),
+          isNotNull(sessions.oidcSid),
+          browserStillOpen(users.directoryId, sessions.oidcSid),
+          gt(sessions.nativeCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
+        )
+      : config().DIRECTORY === "keycloak"
+        ? undefined
+        : gt(sessions.createdAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
   );
 }
 

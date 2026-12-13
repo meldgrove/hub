@@ -1,3 +1,4 @@
+import { updateTransport } from "@/lib/update-transport";
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -12,7 +13,7 @@ import { cn } from "@meldgrove/ui/utils";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { authClient, finishSignOut } from "@/lib/auth-client";
 import { useAuthConfig } from "@/lib/auth-config";
 import { queryClient } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
@@ -128,9 +129,9 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
   };
 
   const signOut = async () => {
-    await authClient.signOut();
+    const result = await authClient.signOut();
     queryClient.clear();
-    window.location.assign("/sign-in");
+    finishSignOut(result.data);
   };
 
   const headerEnd =
@@ -191,7 +192,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
     <UpdatesProvider
       appName={appName}
       project="hub"
-      url="/api/v1/admin/updates"
+      transport={updateTransport}
       storageKey={"meldgrove.updates.hub." + me.id}
       guideUrl="https://github.com/meldgrove/hub/blob/main/docs/deployment.md#automatic-updates"
     >

@@ -51,7 +51,8 @@ export type DirectorySync = {
 
 export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Directory {
   const settings = config();
-  const status = (syncMinutes: number | null) => directoryStatus(getDb(), settings.DIRECTORY, syncMinutes);
+  const mode = settings.IAM_NATIVE ? "native" : settings.DIRECTORY;
+  const status = (syncMinutes: number | null) => directoryStatus(getDb(), mode, syncMinutes);
 
   if (settings.DIRECTORY === "keycloak") {
     // Sync and check get a new client (and token), so fixed permissions count at once.
@@ -101,7 +102,7 @@ export function createDirectory(options: { keycloak?: KeycloakClient } = {}): Di
           }),
         };
   return {
-    mode: settings.DIRECTORY,
+    mode,
     admit: (userId, tokens) => admit(groups, userId, tokens),
     subjectBinding,
     roleMaxAgeSeconds: roleMaxAgeSeconds(),
