@@ -1,9 +1,11 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
-import { sessions, users } from "../db/schema";
+import { nativeLogouts, sessions, users } from "../db/schema";
+import { revokeNative } from "../directory/native";
+import { requireAuthority } from "../directory/access";
 
 /*
  * OpenID Connect Back-Channel Logout 1.0: when someone signs out at the
@@ -20,6 +22,7 @@ export class LogoutTokenError extends Error {
 }
 
 const logoutClaimsSchema = z.object({
+  jti: z.string().min(1),
   sub: z.string().min(1).optional(),
   sid: z.string().min(1).optional(),
   events: z.record(z.string(), z.unknown()),
@@ -35,6 +38,7 @@ let providerKeys: { issuer: string; keys: JWTVerifyGetKey } | undefined;
 async function signingKeys(issuer: string): Promise<JWTVerifyGetKey> {
   if (providerKeys?.issuer === issuer) return providerKeys.keys;
   const response = await fetch(`${issuer}/.well-known/openid-configuration`, {
+    ...(config().IAM_NATIVE && { redirect: "error" as const }),
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   if (!response?.ok) throw new LogoutTokenError("Could not read the provider's discovery document");
@@ -42,15 +46,14 @@ async function signingKeys(issuer: string): Promise<JWTVerifyGetKey> {
   if (!discovery.success) throw new LogoutTokenError("The provider's discovery document has no signing keys");
   if (discovery.data.issuer !== config().OIDC_ISSUER)
     throw new LogoutTokenError("The provider's discovery issuer does not match");
+  if (config().IAM_NATIVE && new URL(discovery.data.jwks_uri).origin !== issuer)
+    throw new LogoutTokenError("The issuer must host its own signing keys");
   providerKeys = { issuer, keys: createRemoteJWKSet(new URL(discovery.data.jwks_uri)) };
   return providerKeys.keys;
 }
 
 /** Checks a logout token's signature and claims; returns whom it signs out. */
-export async function verifyLogoutToken(
-  token: string,
-  keys?: JWTVerifyGetKey,
-): Promise<{ sub: string | null; sid: string | null }> {
+export async function verifyLogoutToken(token: string, keys?: JWTVerifyGetKey): Promise<LogoutTarget> {
   const settings = config();
   const issuer = settings.OIDC_ISSUER.replace(/\/+$/, "");
   let payload: unknown;
@@ -58,9 +61,10 @@ export async function verifyLogoutToken(
     ({ payload } = await jwtVerify(token, keys ?? (await signingKeys(issuer)), {
       issuer: settings.OIDC_ISSUER,
       audience: settings.OIDC_CLIENT_ID,
-      requiredClaims: ["iat", "jti"],
-      maxTokenAge: "10m",
-      clockTolerance: 60,
+      requiredClaims: settings.IAM_NATIVE ? ["iat", "exp", "jti", "sub"] : ["iat", "jti"],
+      ...(settings.IAM_NATIVE && { algorithms: ["RS256"], typ: "logout+jwt" }),
+      maxTokenAge: settings.IAM_NATIVE ? "2m" : "10m",
+      clockTolerance: settings.IAM_NATIVE ? 5 : 60,
     }));
   } catch (error) {
     if (error instanceof LogoutTokenError) throw error;
@@ -69,16 +73,55 @@ export async function verifyLogoutToken(
   const claims = logoutClaimsSchema.safeParse(payload);
   if (!claims.success) throw new LogoutTokenError("The logout token has invalid claims");
   if (!(LOGOUT_EVENT in claims.data.events)) throw new LogoutTokenError("The token is not a logout token");
-  const { sub, sid } = claims.data;
+  const { sub, sid, jti } = claims.data;
   if (!sub && !sid) throw new LogoutTokenError("The logout token names no session and no person");
-  return { sub: sub ?? null, sid: sid ?? null };
+  if (
+    settings.IAM_NATIVE &&
+    (jti.length > 255 ||
+      [sub, sid, jti].some((value) => value?.includes("\0")) ||
+      !z.object({}).safeParse(claims.data.events[LOGOUT_EVENT]).success)
+  )
+    throw new LogoutTokenError("The logout token has invalid claims");
+  return { sub: sub ?? null, sid: sid ?? null, ...(settings.IAM_NATIVE && { jti }) };
 }
+
+type LogoutTarget = { sub: string | null; sid: string | null; jti?: string };
 
 /**
  * Ends the sessions a logout token names: the provider session (`sid`), or
  * every session of the person (`sub`) when it names no session.
  */
-export async function endSessions(db: DbOrTx, target: { sub: string | null; sid: string | null }) {
+export async function endSessions(db: DbOrTx, target: LogoutTarget) {
+  if (config().IAM_NATIVE)
+    return db.transaction(async (tx) => {
+      if (!target.jti) throw new LogoutTokenError("Missing logout identifier");
+      await requireAuthority(tx);
+      await tx.delete(nativeLogouts).where(lt(nativeLogouts.expiresAt, new Date()));
+      const [first] = await tx
+        .insert(nativeLogouts)
+        .values({
+          jti: target.jti,
+          expiresAt: new Date(Date.now() + 15 * 60_000),
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!first) return 0;
+      const [person] = target.sub
+        ? await tx.select({ id: users.id }).from(users).where(eq(users.directoryId, target.sub)).for("update")
+        : [];
+      if (target.sub && !person) return 0;
+      if (target.sid) {
+        const ended = await tx
+          .delete(sessions)
+          .where(and(eq(sessions.oidcSid, target.sid), person ? eq(sessions.userId, person.id) : undefined))
+          .returning({ id: sessions.id });
+        return ended.length;
+      }
+      if (!person) return 0;
+      const ended = await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, person.id));
+      await revokeNative(tx, person.id);
+      return ended.length;
+    });
   if (target.sid) {
     const ended = await db
       .delete(sessions)

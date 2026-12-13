@@ -9,6 +9,7 @@ import { errorResponse } from "./error-response";
 import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
+import { nativeLogout } from "../auth/native-logout";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
 import { MODULES } from "../modules";
 import health from "./health";
@@ -37,7 +38,7 @@ export function createApp() {
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...errorReportingSources()],
-        formAction: ["'self'"],
+        formAction: config().IAM_NATIVE ? ["'self'", config().OIDC_ISSUER] : ["'self'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
@@ -96,7 +97,8 @@ export function createApp() {
   // provider-token endpoints that the Hub does not use.
   app.on(["GET", "POST"], "/api/auth/callback/oidc", jsonLimit, authHandler);
   app.post("/api/auth/sign-in/social", jsonLimit, authHandler);
-  app.post("/api/auth/sign-out", jsonLimit, authHandler);
+  if (config().IAM_NATIVE) app.post("/api/auth/sign-out", jsonLimit, sameOrigin, nativeLogout, authHandler);
+  else app.post("/api/auth/sign-out", jsonLimit, authHandler);
 
   // The provider ends sessions server to server (no browser, no origin).
   app.post("/api/auth/backchannel-logout", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {

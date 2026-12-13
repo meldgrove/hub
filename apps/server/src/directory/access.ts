@@ -10,7 +10,7 @@ export const AUTHORITY = "staff_authority";
 /** An OIDC subject is unique only within its issuer. A source change also needs review. */
 export function configuredAuthority() {
   const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: client, DIRECTORY: mode } = config();
-  return { issuer, client, mode };
+  return { issuer, client, mode: config().IAM_NATIVE ? "native" : mode };
 }
 
 export function configuredSource() {
@@ -46,12 +46,15 @@ function pinned() {
 /** The caller holds this shared lock through sign-in, sync or assignment. */
 export async function requireAuthority(tx: Tx) {
   const [authority] = await tx.select({ key: settings.key }).from(settings).where(pinned()).for("share");
+  if (!authority && config().IAM_NATIVE)
+    throw conflict("IAM native sign-in requires a fresh installation with its original issuer and client");
   if (!authority)
     throw conflict("Review and apply the staff identity mapping with people map before starting Hub");
 }
 
 /** Maximum age of a successful directory check. Keycloak may miss one scheduled sync. */
 export function roleMaxAgeSeconds() {
+  if (config().IAM_NATIVE) return 15 * 60;
   const { DIRECTORY, DIRECTORY_SYNC_MINUTES } = config();
   return DIRECTORY === "keycloak" ? DIRECTORY_SYNC_MINUTES * 120 : 7 * 24 * 60 * 60;
 }
@@ -63,6 +66,9 @@ export function assignedStaff() {
     eq(users.staffDisabled, false),
     isNotNull(users.directoryId),
     eq(users.roleSource, configuredSource()),
+    config().IAM_NATIVE
+      ? and(isNotNull(users.nativeRights), sql`${users.role} = coalesce(${users.nativePrivilege}, 'member')`)
+      : undefined,
     inArray(users.role, [...ROLES]),
   );
 }
@@ -80,9 +86,15 @@ export function currentStaffSession(now = new Date()) {
   return and(
     currentStaff(now),
     gt(sessions.expiresAt, now),
-    config().DIRECTORY === "keycloak"
-      ? undefined
-      : gt(sessions.createdAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
+    config().IAM_NATIVE
+      ? and(
+          eq(sessions.nativeRights, users.nativeRights),
+          isNotNull(sessions.oidcSid),
+          gt(sessions.nativeCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
+        )
+      : config().DIRECTORY === "keycloak"
+        ? undefined
+        : gt(sessions.createdAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
   );
 }
 

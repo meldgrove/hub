@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../core/audit";
 import type { Command } from "../core/modules";
@@ -8,14 +8,15 @@ import { deleteSetting, getSetting, putSetting } from "../core/settings";
 import { getDb, type Tx } from "../db/client";
 import { accounts, teams, userTeams, users, verifications } from "../db/schema";
 import { badRequest, conflict } from "../http/errors";
-import { AUTHORITY, configuredAuthority, requireAuthority, revokeStaff } from "./access";
+import { AUTHORITY, configuredAuthority, currentStaff, requireAuthority, revokeStaff } from "./access";
 import { assignLocal, localTeamKey } from "./local";
+import { revokeNative } from "./native";
 import { teamsOf } from "./teams";
 
 const authority = z.strictObject({
   issuer: z.url(),
   client: z.string().min(1),
-  mode: z.enum(["oidc", "keycloak", "local"]),
+  mode: z.enum(["oidc", "keycloak", "local", "native"]),
 });
 const subject = z
   .string()
@@ -46,6 +47,7 @@ async function inventory(tx: Tx) {
       disabled: users.staffDisabled,
       role: users.role,
       source: users.roleSource,
+      privilege: users.nativePrivilege,
       lastCheck: users.roleCheckedAt,
     })
     .from(users)
@@ -94,6 +96,8 @@ function checkLinks(
 
 type State = Awaited<ReturnType<typeof inventory>>;
 async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, apply: boolean) {
+  if (plan.source?.mode === "native" || plan.target.mode === "native")
+    throw conflict("IAM native sign-in requires a fresh installation");
   if (!isDeepStrictEqual(state.source, plan.source))
     throw conflict("The previous issuer or role source changed");
   const sameIssuer = !plan.source || plan.source.issuer === plan.target.issuer;
@@ -154,7 +158,7 @@ async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, appl
   await putSetting(tx, AUTHORITY, plan.target);
 }
 
-type Operation = "map" | "admin" | "superadmin" | "enable";
+type Operation = "map" | "admin" | "superadmin" | "member" | "enable";
 
 /** Read and apply under the same locks. A changed input or database invalidates the dry run. */
 export async function staffOperation(operation: Operation, input: unknown, digest?: string) {
@@ -179,7 +183,26 @@ export async function staffOperation(operation: Operation, input: unknown, diges
       const person = state.people.find((entry) => entry.id === review.data.id);
       if (!person || person.from !== review.data.subject) throw conflict("No matching subject");
       id = person.id;
-      if (operation === "admin" || operation === "superadmin") {
+      if (state.target.mode === "native" && operation !== "enable") {
+        if (operation !== "member") {
+          const [current] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, id), currentStaff()));
+          if (!current) throw conflict("Only a current IAM member can become an admin");
+        }
+        if (apply) {
+          await revokeNative(tx, id);
+          await tx
+            .update(users)
+            .set({
+              nativePrivilege: operation === "member" ? null : operation,
+            })
+            .where(eq(users.id, id));
+        }
+      } else if (operation === "member") {
+        throw conflict("Removing a reviewed privilege requires IAM native sign-in");
+      } else if (operation === "admin" || operation === "superadmin") {
         if (person.disabled || state.target.mode !== "local")
           throw conflict("Only an enabled local identity can become a local admin");
         const assigned = (await teamsOf(tx, [id])).get(id) ?? [];
@@ -237,7 +260,8 @@ export const staffCommands: Command[] = [
     },
   },
   reviewedCommand("map", "Review a directory change. Applying ends all staff sessions and grants."),
-  reviewedCommand("admin", "Bootstrap or recover an administrator in local mode."),
-  reviewedCommand("superadmin", "Assign an explicit superadmin in local mode."),
+  reviewedCommand("admin", "Assign an administrator in local or IAM native mode."),
+  reviewedCommand("superadmin", "Assign a superadmin in local or IAM native mode."),
+  reviewedCommand("member", "Remove an explicit IAM native privilege."),
   reviewedCommand("enable", "Allow a disabled identity to receive a role again."),
 ];

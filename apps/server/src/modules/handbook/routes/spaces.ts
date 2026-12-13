@@ -14,7 +14,14 @@ import { users } from "../../../db/schema";
 import { pages } from "../schema";
 import type { AppEnv } from "../../../http/env";
 import { forbidden } from "../../../http/errors";
-import { idParam, jsonBody, queryOf, requireSuperadmin } from "../../../http/middleware";
+import {
+  idParam,
+  jsonBody,
+  queryOf,
+  requireFreshVerification,
+  requireSuperadmin,
+  requireUser,
+} from "../../../http/middleware";
 import { adminPrincipalOf, principalOf, type Principal } from "../principal";
 import { spaceContext } from "../spaces/access";
 import { spaceVisibility } from "../spaces/visibility";
@@ -135,6 +142,7 @@ router.get("/spaces/:space/members", async (c) => {
 });
 
 router.put("/spaces/:space/members/:userId", async (c) => {
+  requireFreshVerification(requireUser(c));
   const actor = principalOf(c);
   const context = await membersContext(actor, c.req.param("space"));
   const input = await jsonBody(c, spaceMemberPutSchema);
@@ -143,6 +151,7 @@ router.put("/spaces/:space/members/:userId", async (c) => {
 });
 
 router.delete("/spaces/:space/members/:userId", async (c) => {
+  requireFreshVerification(requireUser(c));
   const actor = principalOf(c);
   const context = await membersContext(actor, c.req.param("space"));
   await removeMember(getDb(), actor, context, idParam(c, "userId"));

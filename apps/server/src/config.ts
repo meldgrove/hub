@@ -97,6 +97,8 @@ const schema = z
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),
     OIDC_CLIENT_SECRET: z.string().min(1),
+    /** A fresh installation using only the IAM passkey issuer. Fail closed on typos. */
+    IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
     OIDC_PROVIDER_NAME: withDefault(z.string().max(40), "single sign-on"),
     OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
     /** Proof Key for Code Exchange; turn off only for providers that reject it. */
@@ -216,6 +218,36 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
     const issuer = URL.parse(value.OIDC_ISSUER);
+    if (value.IAM_NATIVE) {
+      if (value.OIDC_ISSUER !== issuer?.origin)
+        ctx.addIssue({ code: "custom", path: ["OIDC_ISSUER"], message: "Use the bare IAM login origin" });
+      const app = URL.parse(value.APP_URL);
+      if (
+        !app ||
+        app.origin !== value.APP_URL.replace(/\/$/, "") ||
+        (app.protocol !== "https:" &&
+          !(app.protocol === "http:" && isLocalAppUrl(value.APP_URL) && value.NODE_ENV !== "production"))
+      )
+        ctx.addIssue({ code: "custom", path: ["APP_URL"], message: "Use the HTTPS Hub origin" });
+      if (
+        value.DIRECTORY !== "oidc" ||
+        value.OIDC_GROUPS_CLAIM !== "groups" ||
+        !value.OIDC_PKCE ||
+        value.KEYCLOAK_CLIENT_ID ||
+        value.KEYCLOAK_CLIENT_SECRET
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_NATIVE"],
+          message: "IAM needs DIRECTORY=oidc, groups, PKCE and no Keycloak service account",
+        });
+      if (!value.GROUP_MEMBERS?.replaceAll("/", "").trim())
+        ctx.addIssue({
+          code: "custom",
+          path: ["GROUP_MEMBERS"],
+          message: "Choose an IAM group for Hub members",
+        });
+    }
     if (
       !issuer ||
       (issuer.protocol !== "https:" &&
@@ -335,6 +367,11 @@ export function config(): Config {
   const value = parsed.data;
   cached = {
     ...value,
+    ...(value.IAM_NATIVE && {
+      OIDC_SCOPES: "openid profile email groups",
+      GROUP_ADMINS: null,
+      GROUP_SUPERADMINS: null,
+    }),
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     github:
       value.GITHUB_APP_ID && value.GITHUB_APP_PRIVATE_KEY

@@ -6,6 +6,8 @@ export type UserPrincipal = {
   kind: "user";
   /** Session row ID for a browser request. Never the session token. */
   sessionId?: string;
+  /** Epoch milliseconds of native IAM passkey verification, independent of Hub sign-in time. */
+  authenticatedAt?: number;
   id: string;
   email: string;
   name: string;

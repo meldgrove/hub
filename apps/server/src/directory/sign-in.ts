@@ -8,6 +8,7 @@ import { jwtClaims } from "./claims";
 import { roleFromGroups, teamsFromGroups } from "./groups";
 import { requireAuthority, revokeStaff } from "./access";
 import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
+import { nativeSession, nativeStatus } from "./native";
 
 export type SignInTokens = { idToken?: string | null; accessToken?: string | null };
 
@@ -62,9 +63,18 @@ export async function admit(
   if (!identity) return null;
   const { claims, subject } = identity;
   const checkedAt = new Date();
+  const native = config().IAM_NATIVE ? nativeSession(tokens.idToken, claims) : null;
   let memberOf: string[] = [];
   let keycloakTeams: { id: string; name: string }[] | undefined;
-  if (groups) {
+  if (config().IAM_NATIVE) {
+    if (
+      !native ||
+      !roleFromGroups(native.paths) ||
+      (await nativeStatus(subject, native.rights, native.sid)) !== "active"
+    )
+      return null;
+    memberOf = native.paths;
+  } else if (groups) {
     try {
       ({ paths: memberOf, teams: keycloakTeams } = await groups.read(claims, subject, tokens));
     } catch {
@@ -76,6 +86,7 @@ export async function admit(
     await requireAuthority(tx);
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!user || user.staffDisabled || (user.directoryId && user.directoryId !== subject)) return null;
+    if (native && user.nativePrivilege && !native.protected) return null;
     if (user.roleCheckedAt && user.roleCheckedAt > checkedAt) return null;
     if (!user.directoryId) {
       const [owner] = await tx
@@ -84,12 +95,15 @@ export async function admit(
         .where(and(eq(users.directoryId, subject), ne(users.id, userId)));
       if (owner) return null;
     }
-    const role = groups
-      ? roleFromGroups(memberOf)
-      : user.roleSource === "local" && user.directoryId === subject
-        ? (roleSchema.safeParse(user.role).data ?? null)
-        : null;
-    if (user.role && user.role !== role) await revokeStaff(tx, [userId]);
+    const role = native
+      ? (roleSchema.safeParse(user.nativePrivilege ?? "member").data ?? null)
+      : groups
+        ? roleFromGroups(memberOf)
+        : user.roleSource === "local" && user.directoryId === subject
+          ? (roleSchema.safeParse(user.role).data ?? null)
+          : null;
+    if (user.role && (user.role !== role || (native && native.rights !== user.nativeRights)))
+      await revokeStaff(tx, [userId]);
     await tx
       .update(users)
       .set({
@@ -97,6 +111,7 @@ export async function admit(
         role,
         roleSource: role ? (groups?.source ?? "local") : null,
         roleCheckedAt: checkedAt,
+        nativeRights: native?.rights ?? null,
         updatedAt: sql`now()`,
       })
       .where(eq(users.id, userId));

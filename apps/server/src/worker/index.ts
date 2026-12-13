@@ -4,6 +4,7 @@ import { isDatabaseUnavailable, retryWhileUnavailable } from "../db/outage";
 import { logger } from "../logger";
 import { monitored } from "../error-reporting";
 import { directory } from "../directory";
+import { refreshNativeStaff } from "../directory/native";
 import { getDb } from "../db/client";
 import { moduleActive, type Job, type ServerModule } from "../core/modules";
 import { MODULES } from "../modules";
@@ -92,6 +93,13 @@ export function startWorker(): Stop {
 
   const stops: Stop[] = [];
   const { mode, sync } = directory();
+  if (config().IAM_NATIVE) {
+    stops.push(
+      every({ task: "iam-status", monitor: "hub-iam-status", minutes: 2, firstDelayMs: 2_000 }, (signal) =>
+        refreshNativeStaff(getDb(), signal),
+      ),
+    );
+  }
   if (sync) {
     stops.push(
       every(

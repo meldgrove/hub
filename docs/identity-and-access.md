@@ -1,6 +1,8 @@
 # Identity and access
 
-Staff sign in through one OpenID Connect provider. Choose one `DIRECTORY`
+Staff sign in through one OpenID Connect provider. A fresh Hub can use
+[IAM passkeys](#iam-passkeys). Existing installations stay on their
+external provider by default. For external sign-in, choose one `DIRECTORY`
 mode. The default `oidc` reads groups, `keycloak` syncs them, and `local`
 uses explicit Hub assignments. A failed group check never switches modes.
 A new installation records the issuer, client ID and mode before accepting
@@ -14,7 +16,7 @@ sign-ins. Existing installations must [review staff identities](#review-staff-id
 | Admin      | Also manage access, modules and content settings. See directory status.                                                                                                              |
 | Superadmin | Also manage app connections, software updates, the AI model, service tokens, CRM contact settings and GitHub sources. Check and sync the directory. Read audit and AI activity logs. |
 
-**On upgrade, existing admins stay admins.** Assign the first superadmin
+**On upgrade, existing admins stay admins.** For external sign-in, assign the first superadmin
 explicitly. With groups, set `GROUP_SUPERADMINS` to a dedicated provider
 group. The default `-` grants this role to nobody. With local assignments,
 use the [reviewed operator command](#local-assignments-directorylocal).
@@ -76,8 +78,65 @@ one, every session of the person (`sub`).
 In Keycloak: the client's **Settings → Logout settings**, turn on
 **Backchannel logout session required** and set **Backchannel logout URL**.
 
-Without it, a session at the Hub ends when it expires (after at most a week
+Without it, an external session at the Hub ends when it expires (after at most a week
 without use) or when the person signs out of the Hub.
+
+## IAM passkeys
+
+Use an empty Hub database. Existing installations cannot migrate to or
+from this mode with `people map`. Register Hub as a confidential Meldgrove
+client in IAM. Set the exact addresses for this installation.
+
+| Purpose             | Example                                               |
+| ------------------- | ----------------------------------------------------- |
+| Redirect            | `https://hub.example.org/api/auth/callback/oidc`      |
+| Back-channel logout | `https://hub.example.org/api/auth/backchannel-logout` |
+| After logout        | `https://hub.example.org/sign-in`                     |
+
+Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` from IAM. Use the same
+settings for the web process, worker and operator commands.
+
+```dotenv
+APP_URL=https://hub.example.org
+IAM_NATIVE=1
+OIDC_ISSUER=https://login.example.org
+OIDC_PROVIDER_NAME=IAM
+DIRECTORY=oidc
+GROUP_MEMBERS=/hub
+GROUP_TEAMS=/teams
+```
+
+Use the bare login origin without a trailing slash. Leave Keycloak service
+credentials unset. Hub uses the code flow with S256 PKCE, client secret in
+the POST body, RS256 and the scopes `openid profile email groups`. Enable
+the person's account and approve the member and team groups in IAM.
+Everyone needs the member group or a subgroup, including admins. Hub
+creates a member on the first successful sign-in. Email never links
+accounts. Hub ignores `GROUP_ADMINS` and `GROUP_SUPERADMINS` in this mode.
+
+Before granting admin or superadmin, an IAM superadmin enables protected
+recovery for this person. Hub denies privileged sign-in without that
+protection. Have the person sign in as a member first. Run
+`node apps/server/dist/cli.mjs people inventory`. Check the person's exact
+subject in IAM. Follow steps 2 and 3 of
+[Local assignments](#local-assignments-directorylocal), using the
+inventory's exact `target` (mode `native`), local ID and subject. Use
+`people admin` or `people superadmin` to grant the role, or `people member`
+to remove that privilege. Applying a change ends the person's sessions and
+personal grants. They must sign in again.
+
+The browser session lasts up to 12 hours from the IAM passkey verification.
+Hub asks for another verification after five minutes when changing admin
+settings, granting Handbook access, connecting accounts or approving AI
+access. Retry the action after verifying. **Sign out** ends the shared IAM
+session and the connected apps on this browser. Other devices stay signed in.
+
+Hub rechecks IAM access silently after five minutes. A missed notification
+or an IAM outage can leave access working for at most 15 minutes from the last
+successful check. This includes the app switcher, scheduled briefs and
+personal AI access and refresh tokens. Changed permissions require a new
+sign-in and new consent for personal grants. Independent service tokens
+remain valid.
 
 ## Keycloak (`DIRECTORY=keycloak`)
 

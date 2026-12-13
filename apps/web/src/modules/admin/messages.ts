@@ -42,6 +42,9 @@ export const messages = defineMessages({
       "Roles and teams come from Keycloak groups, synced regularly and at each sign-in.",
     modeOidc:
       "Roles and teams come from the groups claim at each sign-in. People appear after their first sign-in.",
+    modeNative: "IAM passkeys are enabled. People appear after their first sign-in.",
+    changeNative:
+      "Manage membership and teams in IAM. The Hub operator grants admin and superadmin roles separately.",
     changeRoles:
       "To change someone's role or teams, add them to a group or remove them from it in the identity provider. Roles can't be changed here.",
     groups: "Groups",
@@ -114,6 +117,9 @@ export const messages = defineMessages({
       "Rollen und Teams kommen aus Keycloak-Gruppen, regelmäßig abgeglichen und bei jeder Anmeldung.",
     modeOidc:
       "Rollen und Teams kommen bei jeder Anmeldung aus dem Gruppen-Claim. Personen erscheinen nach ihrer ersten Anmeldung.",
+    modeNative: "Die Anmeldung mit IAM-Passkeys ist aktiv. Personen erscheinen nach ihrer ersten Anmeldung.",
+    changeNative:
+      "Verwalte Mitgliedschaften und Teams in IAM. Der Hub-Betreiber vergibt Admin- und Superadmin-Rechte separat.",
     changeRoles:
       "Um Rolle oder Teams einer Person zu ändern, füge sie im Identitätsanbieter einer Gruppe hinzu oder entferne sie daraus. Hier lassen sich Rollen nicht ändern.",
     groups: "Gruppen",

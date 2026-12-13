@@ -10,6 +10,9 @@ import { CLIENT_IP_HEADER } from "../http/client-ip";
 import { logger } from "../logger";
 import { directory, type SignInTokens } from "../directory";
 import { identityClaims } from "../directory/sign-in";
+import { nativeSession, NATIVE_SESSION_MS } from "../directory/native";
+import { encryptSecret } from "../core/crypto";
+import { roleFromGroups } from "../directory/groups";
 
 const SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 7;
 
@@ -32,6 +35,9 @@ function createAuth() {
       return false;
     }
     callbackTokens.set(request, tokens);
+    // Neither access nor identity tokens are needed on the shared native account.
+    if (settings.IAM_NATIVE)
+      return { data: { ...tokens, idToken: null, accessToken: null, refreshToken: null } };
   };
   return betterAuth({
     appName: settings.APP_NAME,
@@ -67,13 +73,25 @@ function createAuth() {
     emailAndPassword: { enabled: false },
     hooks: {
       before: createAuthMiddleware(async (context) => {
-        if (context.path === "/sign-in/social" && context.body?.idToken) {
+        if (
+          context.path === "/sign-in/social" &&
+          (context.body?.idToken || (settings.IAM_NATIVE && context.body?.scopes))
+        ) {
           throw new APIError("BAD_REQUEST", { message: "Sign in through the OpenID Connect provider" });
         }
       }),
     },
     user: {
       validateUserInfo: async ({ user, source }) => {
+        if (settings.IAM_NATIVE) {
+          const groups = source.oauth?.profile?.groups;
+          if (
+            !Array.isArray(groups) ||
+            !groups.every((g) => typeof g === "string") ||
+            !roleFromGroups(groups)
+          )
+            return { error: "iam_membership_required" };
+        }
         if (source.action === "create-user" || !user.id) return;
         const subject = source.oauth?.profile?.sub;
         if (typeof subject !== "string" || !subject) return { error: "oidc_subject_required" };
@@ -85,14 +103,19 @@ function createAuth() {
       },
     },
     session: {
-      expiresIn: SESSION_LIFETIME_SECONDS,
+      expiresIn: settings.IAM_NATIVE ? NATIVE_SESSION_MS / 1000 : SESSION_LIFETIME_SECONDS,
       // The provider's session ID, so a back-channel logout ends this session.
-      additionalFields: { oidcSid: { type: "string", required: false, input: false } },
+      additionalFields: {
+        oidcSid: { type: "string", required: false, input: false },
+        nativeRights: { type: "string", required: false, input: false, returned: false },
+        nativeCheckedAt: { type: "date", required: false, input: false, returned: false },
+        nativeLogoutHint: { type: "string", required: false, input: false, returned: false },
+      },
       // Claim-based roles can only be refreshed by signing in again.
       disableSessionRefresh: !directory().sync,
       updateAge: 60 * 60 * 24,
       // Protected routes check the current session and role in the database.
-      cookieCache: { enabled: true, maxAge: 60 },
+      cookieCache: { enabled: !settings.IAM_NATIVE, maxAge: 60 },
     },
     account: {
       // Keycloak may know the exact subject before its first sign-in. The validator above checks it.
@@ -123,6 +146,10 @@ function createAuth() {
             requireIdTokenVerification: true,
             clientId: settings.OIDC_CLIENT_ID,
             clientSecret: settings.OIDC_CLIENT_SECRET,
+            ...(settings.IAM_NATIVE && {
+              authentication: "post" as const,
+              discoveryHeaders: { accept: "application/json" },
+            }),
             scopes: settings.OIDC_SCOPES.split(/\s+/).filter(Boolean),
             pkce: settings.OIDC_PKCE,
             // Anyone may sign in; the session hook below checks the role.
@@ -146,8 +173,24 @@ function createAuth() {
           before: async (session, context) => {
             const tokens = context?.request && callbackTokens.get(context.request);
             if (!tokens) return false;
+            const checkedAt = new Date();
             const role = await directory().admit(session.userId, tokens);
             if (!role) return false;
+            if (settings.IAM_NATIVE) {
+              const identity = identityClaims(tokens.idToken);
+              const native = identity && nativeSession(tokens.idToken, identity.claims);
+              if (!native || !tokens.idToken) return false;
+              return {
+                data: {
+                  ...session,
+                  oidcSid: native.sid,
+                  expiresAt: native.expiresAt,
+                  nativeRights: native.rights,
+                  nativeCheckedAt: checkedAt,
+                  nativeLogoutHint: encryptSecret(tokens.idToken),
+                },
+              };
+            }
             const sid = identityClaims(tokens.idToken)?.claims.sid;
             return { data: { ...session, oidcSid: typeof sid === "string" && sid ? sid : null } };
           },

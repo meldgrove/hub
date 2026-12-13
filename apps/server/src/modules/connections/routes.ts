@@ -16,7 +16,7 @@ import crmRoutes from "./crm-routes";
 import { connectionRequests } from "./schema";
 import type { AppEnv } from "../../http/env";
 import { conflict, notFound } from "../../http/errors";
-import { requireUser } from "../../http/middleware";
+import { requireFreshVerification, requireUser } from "../../http/middleware";
 import { logger } from "../../logger";
 import { googleAuthorizeUrl, googleExchange, missingGooglePermissions } from "./google";
 import { ProviderAccessError, ProviderError } from "./http";
@@ -74,6 +74,7 @@ router.get("/connections", async (c) => {
 /** Starts connecting an account: the address of the provider's consent page. */
 router.post("/connections/:provider/start", async (c) => {
   const principal = requireUser(c);
+  requireFreshVerification(principal);
   const provider = providerParam(c);
   if (!providerAvailable(provider)) throw conflict("This installation has not set this up.", "not_available");
   const db = getDb();

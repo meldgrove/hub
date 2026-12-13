@@ -151,6 +151,21 @@ describe("AccessPage", () => {
     });
   });
 
+  it("distinguishes IAM membership from operator-reviewed privileges", async () => {
+    routeFetch({
+      "GET /api/v1/me": { body: admin },
+      "GET /api/v1/users": { body: { items: users } },
+      "GET /api/v1/directory": {
+        body: { ...keycloak, mode: "native", syncMinutes: null, lastSync: null } satisfies DirectoryStatus,
+      },
+    });
+    renderPage();
+    expect(await screen.findByText(/IAM passkeys are enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/The Hub operator grants admin/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit access" })).not.toBeInTheDocument();
+  });
+
   it("explains sign-in roles and hides the sync for OIDC", async () => {
     routeFetch({
       "GET /api/v1/me": { body: admin },
