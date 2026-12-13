@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
-import { createUpdatesHandler } from "@meldgrove/ui/updates/server";
+import { messages as updateMessages } from "@meldgrove/ui/updates/core";
+import { confirmedUpdateChannel, createUpdatesHandler } from "@meldgrove/ui/updates/server";
 import { config } from "../config";
 import { audit } from "../core/audit";
 import { getDb } from "../db/client";
@@ -26,6 +27,15 @@ async function respond(c: Context<AppEnv>, action: "status" | "check" | "install
       summary: ["Requested Hub", offer.version, offer.source ?? "stable", offer.digest]
         .filter(Boolean)
         .join(" "),
+    });
+  }
+  const channel = action === "channel" ? await confirmedUpdateChannel(response) : null;
+  if (channel) {
+    await audit(getDb(), actor, {
+      action: "update.channel",
+      entityType: "update",
+      entityId: channel,
+      summary: `Switched updates to ${updateMessages.en[channel]}`,
     });
   }
   return c.newResponse(response.body, response);
