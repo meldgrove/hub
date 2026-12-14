@@ -74,16 +74,19 @@ type PageRef = { id: string } | { space: string; path: string };
 export function parseRef(value: string): PageRef {
   let text = value.trim();
   if (UUID.test(text)) return { id: text.toLowerCase() };
+  // Only a link starts with the route; "handbook/leave" is the page "leave" of the space "handbook".
+  let link = text.startsWith("/");
   try {
-    if (/^https?:\/\//i.test(text)) text = new URL(text).pathname;
+    if (/^https?:\/\//i.test(text)) {
+      text = new URL(text).pathname;
+      link = true;
+    }
   } catch {
     // Not a URL; read it as a reference.
   }
-  text = text
-    .replace(/^\/+/, "")
-    .replace(/^(?:handbook|s)\//, "")
-    .replace(/\.md$/i, "")
-    .replace(/\/+$/, "");
+  text = text.replace(/^\/+/, "");
+  if (link) text = text.replace(/^(?:handbook|s)\//, "");
+  text = text.replace(/\.md$/i, "").replace(/\/+$/, "");
   const slash = text.indexOf("/");
   if (slash <= 0 || slash === text.length - 1) {
     throw new ToolInputError(
