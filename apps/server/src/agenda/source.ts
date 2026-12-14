@@ -24,6 +24,8 @@ export type AgendaWindow = {
 
 /** What a source found for the person. */
 export type AgendaFound = {
+  /** Optional marker for checking for changes without repeating the full read. */
+  revision?: string;
   /** Whether the source could be read; sources in the Hub always can. */
   state: SourceState;
   /** Due until `window.until` (overdue ones too), and what waits without a date. */

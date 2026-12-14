@@ -74,7 +74,7 @@ function Badges({ item, today }: { item: AgendaItem; today: string }) {
 export function AgendaRow({ item, part, today }: { item: AgendaItem; part: AgendaPart; today: string }) {
   const format = useFormatter();
   const locale = useLocale();
-  const { icon: Icon, Title, Details } = part;
+  const { icon: Icon, Title, Action, Details } = part;
   // A meeting's start is in its title; for the rest, `at` is when it arrived.
   const arrived = item.at && item.kind !== "meeting" ? format.relative(item.at) : null;
   const details = [part.name[locale], item.ref, item.context, arrived];
@@ -97,6 +97,11 @@ export function AgendaRow({ item, part, today }: { item: AgendaItem; part: Agend
         ) : null}
       </div>
       <Badges item={item} today={today} />
+      {Action ? (
+        <div className="col-start-2 sm:col-start-3 sm:row-start-1">
+          <Action item={item} />
+        </div>
+      ) : null}
       {Details ? (
         <div className="col-start-2 min-w-0 sm:col-end-4">
           <Details item={item} />
@@ -119,7 +124,7 @@ export function NeedsYouCard() {
   const clearMonday = useClearMonday();
   const locale = useLocale();
   const parts = useAgendaParts();
-  const results = useAgenda(parts, AGENDA_DAYS);
+  const results = useAgenda(parts, AGENDA_DAYS, { watch: !quietDay });
   if (parts.length === 0) return null;
 
   const loaded = results.flatMap((result, index) =>

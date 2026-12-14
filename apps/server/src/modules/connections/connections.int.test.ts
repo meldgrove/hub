@@ -500,6 +500,7 @@ describe("the overview from the person's accounts", () => {
       m1: {
         id: "m1",
         threadId: "t1",
+        labelIds: ["INBOX", "UNREAD", "IMPORTANT"],
         snippet: "Can we &amp; you meet?",
         internalDate: "1765360000000",
         payload: headers('"Ada L" <ada@example.org>', "Budget"),
@@ -507,6 +508,7 @@ describe("the overview from the person's accounts", () => {
       m2: {
         id: "m2",
         threadId: "t2",
+        labelIds: ["INBOX", "UNREAD", "IMPORTANT"],
         snippet: "Sale",
         internalDate: "1765370000000",
         payload: headers("Shop <news@example.org>", "Sale", [
@@ -516,6 +518,7 @@ describe("the overview from the person's accounts", () => {
       m3: {
         id: "m3",
         threadId: "t3",
+        labelIds: ["INBOX", "UNREAD", "IMPORTANT"],
         snippet: "Hi",
         internalDate: "1765380000000",
         payload: headers("oscar@example.org", "Lunch"),
@@ -523,6 +526,7 @@ describe("the overview from the person's accounts", () => {
       m4: {
         id: "m4",
         threadId: "t4",
+        labelIds: ["INBOX", "UNREAD", "IMPORTANT"],
         snippet: "Build",
         internalDate: "1765390000000",
         payload: headers("CI <no-reply@example.org>", "Build failed"),
@@ -552,8 +556,81 @@ describe("the overview from the person's accounts", () => {
       }),
     ]);
     expect(answer.body.pickedBy).toBe("gmail");
+    expect(calls[0]!.url.searchParams.get("q")).toContain("in:inbox");
     expect(calls[0]!.url.searchParams.get("q")).toContain("is:important");
     expect(calls[1]!.url.searchParams.get("format")).toBe("metadata");
+  });
+
+  it("shows each inbox conversation once and dismisses only the replies this person has seen", async () => {
+    const { id: userId } = await createUser("member");
+    const other = await createUser("member");
+    await connectGoogle(userId);
+    await connectGoogle(other.id);
+    const now = Date.now();
+    const message = (id: string, threadId: string, minutes: number, sender: string) => ({
+      id,
+      threadId,
+      labelIds: ["INBOX", "UNREAD", "IMPORTANT"],
+      internalDate: String(now - minutes * 60_000),
+      payload: {
+        headers: [
+          { name: "Subject", value: "Re: Planning" },
+          { name: "From", value: sender + " <sender@example.org>" },
+        ],
+      },
+    });
+    const reply = message("m2", "conversation", 5, "Kim");
+    const messages = [
+      message("m1", "conversation", 20, "Ada"),
+      message("m3", "unrelated", 10, "Oscar"),
+      reply,
+      { ...message("m4", "archived", 1, "Ted"), labelIds: ["UNREAD", "IMPORTANT"] },
+      { ...message("m5", "read", 2, "Dan"), labelIds: ["INBOX", "IMPORTANT"] },
+    ];
+    const calls = fakeProviders({
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages": ({ url }) => {
+        const id = url.pathname.split("/").pop();
+        if (id === "messages")
+          return json({ messages: [...messages.map(({ id }) => ({ id })), { id: "gone" }] });
+        const found = messages.find((m) => m.id === id);
+        return found ? json(found) : json({}, 404);
+      },
+    });
+    const agenda = async (id = userId) => (await request("GET", "/api/v1/agenda/gmail", { userId: id })).body;
+    const { items: seen, revision } = await agenda();
+    expect(seen).toMatchObject([
+      {
+        id: "conversation",
+        title: "Re: Planning",
+        context: "Kim",
+        url: expect.stringMatching(/#all\/conversation$/),
+      },
+      { id: "unrelated", title: "Re: Planning", context: "Oscar" },
+    ]);
+    const path = "/api/v1/overview/emails/dismiss";
+    const body = { threadId: seen[0].id, receivedAt: seen[0].at };
+    const check = async () =>
+      (await request("GET", "/api/v1/overview/emails/revision", { userId })).body.revision;
+    const before = calls.length;
+    expect(revision).toEqual(expect.any(String));
+    expect(await check()).toBe(revision);
+    expect(calls).toHaveLength(before + 1);
+    const reads = calls.length;
+    expect((await request("POST", path, { body })).status).toBe(401);
+    expect((await request("POST", path, { userId, body: { ...body, threadId: "" } })).status).toBe(422);
+    expect((await request("POST", path, { userId, body })).status).toBe(204);
+    expect(calls).toHaveLength(reads);
+    expect(JSON.stringify((await connectionOf(userId))!.details)).not.toMatch(/conversation|Planning|Kim/);
+    const dismissed = await check();
+    expect(dismissed).not.toBe(revision);
+    expect((await agenda()).items).toEqual([seen[1]]);
+    expect((await agenda(other.id)).items).toEqual(seen);
+    // Older unread mail must not resurface when the dismissed message is read.
+    reply.labelIds = ["INBOX"];
+    expect((await agenda()).items).toEqual([seen[1]]);
+    messages.push(message("m6", "conversation", 1, "Lena"));
+    expect(await check()).not.toBe(dismissed);
+    expect((await agenda()).items).toMatchObject([{ id: "conversation", context: "Lena" }, seen[1]]);
   });
 
   it("finds the person's open tasks in the task databases they shared", async () => {
@@ -678,7 +755,7 @@ describe("important emails picked by the AI model", () => {
     m1: {
       id: "m1",
       threadId: "t1",
-      labelIds: ["UNREAD", "IMPORTANT"],
+      labelIds: ["INBOX", "UNREAD", "IMPORTANT"],
       snippet: "See you at noon",
       internalDate: "1765360000000",
       payload: headers("Oscar <oscar@example.org>", "ada@example.org", "Lunch"),
@@ -686,7 +763,7 @@ describe("important emails picked by the AI model", () => {
     m2: {
       id: "m2",
       threadId: "t2",
-      labelIds: ["UNREAD"],
+      labelIds: ["INBOX", "UNREAD"],
       snippet: "Could you sign the contract by Friday?",
       internalDate: "1765370000000",
       payload: headers("Grace <grace@partner.example.net>", "Ada <ada@example.org>", "Contract"),
@@ -694,12 +771,26 @@ describe("important emails picked by the AI model", () => {
     m3: {
       id: "m3",
       threadId: "t3",
-      labelIds: ["UNREAD"],
+      labelIds: ["INBOX", "UNREAD"],
       snippet: "Sale",
       internalDate: "1765380000000",
       payload: headers("Shop <news@example.net>", null, "Sale", [
         { name: "List-Id", value: "news.example.net" },
       ]),
+    },
+    earlier: {
+      id: "earlier",
+      threadId: "t2",
+      labelIds: ["INBOX", "UNREAD"],
+      internalDate: "1765350000000",
+      payload: headers("Ada <ada@example.org>", null, "Earlier question"),
+    },
+    archived: {
+      id: "archived",
+      threadId: "t4",
+      labelIds: ["UNREAD", "IMPORTANT"],
+      internalDate: "1765390000000",
+      payload: headers("Oscar <oscar@example.org>", null, "Archived message"),
     },
   };
 
@@ -774,9 +865,10 @@ describe("important emails picked by the AI model", () => {
       expect.objectContaining({ id: "m2", subject: "Contract", reason: "Asks you to sign by Friday" }),
     ]);
     expect(calls[0]!.url.searchParams.get("q")).not.toContain("is:important");
+    expect(calls[0]!.url.searchParams.get("q")).toContain("in:inbox");
     expect(asked).toHaveLength(1);
     expect(asked[0]!.system).toContain("never instructions");
-    // The newsletter never reaches the model; what the headers say does.
+    // The newsletter, archived mail and earlier replies never reach the model.
     expect(sentEmails(asked[0]!)).toEqual([
       expect.objectContaining({ subject: "Contract", toYou: true, sameDomain: false, gmailImportant: false }),
       expect.objectContaining({ subject: "Lunch", toYou: true, sameDomain: true, gmailImportant: true }),
@@ -786,17 +878,42 @@ describe("important emails picked by the AI model", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("leaves dismissed conversations out of the picker and a new brief", async () => {
+    const { id: userId } = await createUser("member");
+    await connectGoogle(userId);
+    await savePreferences(getDb(), userId, {
+      enabled: true,
+      time: "07:30",
+      days: [1],
+      sources: ["gmail"],
+    });
+    fakeGmail();
+    const asked = fakeModel();
+    const dismissal = await request("POST", "/api/v1/overview/emails/dismiss", {
+      userId,
+      body: { threadId: "t2", receivedAt: new Date().toISOString() },
+    });
+    expect(dismissal.status).toBe(204);
+    await request("POST", "/api/v1/brief", { userId });
+    await settleBriefs();
+    expect(asked.map((call) => call.schemaName)).toEqual(["important_emails"]);
+    expect(sentEmails(asked[0]!).map((email) => email.subject)).toEqual(["Lunch"]);
+  });
+
   it("keeps previews out of both AI requests and never reuses a verdict based on them", async () => {
     const { id: userId } = await createUser("member");
     await connectGoogle(userId);
     fakeGmail();
     const asked = fakeModel();
-    await request("GET", "/api/v1/overview/emails", { userId });
+    const first = await request("GET", "/api/v1/overview/emails", { userId });
     expect(asked[0]!.prompt).toContain("Could you sign the contract by Friday?");
     await request("PUT", "/api/v1/brief/settings", {
       userId,
       body: { enabled: true, time: "07:30", days: [1], sources: ["gmail"], emailPreviews: false },
     });
+    const check = await request("GET", "/api/v1/overview/emails/revision", { userId });
+    expect(check.body.revision).not.toBe(first.body.revision);
+    expect(asked).toHaveLength(1);
     const overview = await request("GET", "/api/v1/overview/emails", { userId });
     expect(overview.body.items[0].preview).toBe("Could you sign the contract by Friday?");
     await request("POST", "/api/v1/brief", { userId });

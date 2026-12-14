@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, ExternalLink, Video } from "lucide-react";
+import { toast } from "sonner";
 import type { AgendaItem } from "@hub/shared/api/agenda";
 import type { Provider } from "@hub/shared/api/connections";
 import type { Meeting, SourceState, Task } from "@hub/shared/api/overview";
@@ -17,7 +18,7 @@ import { OverviewCard } from "@/components/overview-card";
 import { TasksSection } from "@/components/tasks-section";
 import { useTimeZone } from "@/hooks/use-me";
 import { ConnectButton } from "./connections-card";
-import { useMeetings, useTasks } from "./day-api";
+import { useDismissEmail, useMeetings, useTasks } from "./day-api";
 import { messages } from "./day-messages";
 import { MeetingPrep } from "./prep";
 
@@ -293,6 +294,35 @@ export function NotionTasks() {
 export function EmailTitle({ item }: { item: AgendaItem }) {
   const t = useT(messages);
   return <>{item.title || t("noSubject")}</>;
+}
+
+export function DismissEmailButton({ item }: { item: AgendaItem }) {
+  const t = useT(messages);
+  const dismiss = useDismissEmail();
+  const receivedAt = item.at;
+  if (!receivedAt) return null;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="text-muted-foreground"
+      aria-label={t("dismissEmail", { subject: item.title || t("noSubject") })}
+      title={t("dismissHint")}
+      disabled={dismiss.isPending}
+      onClick={() =>
+        dismiss.mutate(
+          { threadId: item.id, receivedAt },
+          {
+            onSuccess: () => toast.success(t("dismissed")),
+            onError: () => toast.error(t("dismissFailed")),
+          },
+        )
+      }
+    >
+      {t("dismiss")}
+    </Button>
+  );
 }
 
 /** An invitation's first line in the agenda: its title and when it starts. */

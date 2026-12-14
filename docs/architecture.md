@@ -199,9 +199,20 @@ calendar event into one shape (`CalendarEvent`): the people invited without
 rooms, the person's answer, and whether it is with others (`withOthers`);
 the day, Coming up, meeting prep and Meetings all read that shape
 (`calendarOf`, `calendarEventOf`). For important emails it asks
-the brief module for a picker while the brief is active: with one, it reads
-all unread emails and lets the model pick; without one, or when the picker
-gives up, Gmail's marker decides. `agenda.ts` offers the Notion tasks with
+the brief module for a picker while the brief is active. Without one, or
+when the picker gives up, Gmail's marker decides. `google.ts` keeps the
+newest matching unread inbox message per Gmail thread before selection.
+The agenda uses the thread ID for the row and the picker uses the message
+ID for its verdict. `dismissals.ts` keeps a per-connection hash of each
+dismissed thread and its message timestamp in the Google connection's
+`details`. The next dismissal prunes entries outside the one-day window.
+Both the agenda and new briefs skip dismissed messages.
+
+While emails are visible, Overview checks `GET /api/v1/overview/emails/revision`
+every 30 seconds and on return to the tab. A matching revision lets it
+reuse the rows after a single Gmail list request. Changes to the matching
+message IDs or the connection, including dismissals, trigger a full read.
+`agenda.ts` offers the Notion tasks with
 a due date, the important emails and the meetings that need the person to
 the [agenda](#agenda). `prep.ts` prepares a meeting with others
 (`GET /api/v1/overview/meetings/<id>/prep`): it reads the one event with
@@ -210,8 +221,8 @@ their teams) and sums up the rest by domain. It asks the
 [index](#search) for strong matches among decisions and Handbook pages
 (`strongMatches` in `knowledge/search.ts`: named by reference, every word
 of the title, or found both by words and by meaning). The overview
-reads when the person looks and stores nothing it read; Notion's task
-databases found so far are kept, because its search is not complete.
+reads while the person looks and stores no message or meeting content.
+It keeps Notion's task databases found so far because its search is incomplete.
 Provider errors never carry response bodies.
 
 ## Agenda

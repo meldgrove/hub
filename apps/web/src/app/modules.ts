@@ -39,11 +39,15 @@ export type AgendaPart = {
   name: Labels;
   icon: ComponentType<{ className?: string }>;
   Title?: ComponentType<{ item: AgendaItem }>;
+  /** An action beside the item, separate from the link to the original. */
+  Action?: ComponentType<{ item: AgendaItem }>;
   State?: ComponentType<{ state: Exclude<SourceState, "ok"> }>;
   /** More about an item, below it (default: nothing), e.g. a meeting's prep. */
   Details?: ComponentType<{ item: AgendaItem }>;
   /** How long a read stays fresh, for sources outside the Hub (default 0: read on every visit). */
   staleTime?: number;
+  /** Check for changes while this source has items on the visible overview. */
+  watch?: { interval: number; revision: (signal: AbortSignal) => Promise<string | null> };
 };
 
 /** A card on My settings, below the person's own settings. */

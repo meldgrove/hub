@@ -10,8 +10,8 @@ tasks.
 
 - The Hub only reads, and only for the person who connected the account.
   Nobody else, admins included, sees what it reads.
-- It reads when the person opens the overview and stores none of it: no
-  meetings, guests, descriptions, emails or tasks. It stores the tokens, encrypted with
+- It reads while the overview is open. It stores no meeting or email
+  content or tasks. It stores the tokens, encrypted with
   `ENCRYPTION_KEY`, and the account's name. The
   [morning brief](morning-brief.md) keeps what the AI model wrote, 30 days.
   [Meetings](meetings.md) keeps a meeting's title, times and people (names
@@ -22,6 +22,21 @@ tasks.
   Connections in Notion.
 - When Google or Notion ends the access (password change, removed in the
   account), the overview asks the person to connect again.
+
+## Important emails
+
+**Needs you today** shows one row per Gmail conversation, with the newest
+matching unread message in your inbox. Read or archive the conversation
+in Gmail to remove it. Hub checks again when you return to the Overview
+tab and every 30 seconds while it shows emails.
+
+Choose **Dismiss** to hide a conversation in Hub and leave Gmail unchanged.
+This works across your devices. A new important reply can bring the
+conversation back. Dismissed messages are also left out of new morning
+briefs. Briefs already written stay as they are.
+
+Hub saves a hash of the conversation ID and the time of the message you
+dismissed with your Google connection. Disconnecting clears these choices.
 
 ## Open time on Overview
 
@@ -121,14 +136,14 @@ use **Connect** for contact lookup.
 
 ## What the overview reads
 
-| Part             | Source                                                                                                                                                                                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Today's meetings | The person's main Google calendar, today in their time zone; without events they declined, working locations, out of office, focus time and birthdays.                                                                                                                                                                                           |
-| Meetings to log  | The same calendar, the last two working days: meetings that ended, with at least one other person; without all-day, private and confidential events and those they declined ([Meetings](meetings.md)).                                                                                                                                           |
-| Important emails | Gmail: unread, from the last day, not in Promotions, Social, Updates or Forums; without mailing lists, newsletters and automatic messages. When you include Gmail in your [morning brief](morning-brief.md#important-emails), AI picks important emails using sender, subject and optional previews. Otherwise Gmail’s important marker decides. |
-| Coming meetings  | Unanswered invitations on the same calendar for the next 7 days from tomorrow (Coming up).                                                                                                                                                                                                                                                       |
-| Meeting prep     | The same calendar, one event when its prep is shown: its title, description and the addresses of the people invited (below).                                                                                                                                                                                                                     |
-| Notion tasks     | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group. The overview shows those due in the next 7 days and overdue; My tasks shows all of them.                                                                                                       |
+| Part             | Source                                                                                                                                                                                                                                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Today's meetings | The person's main Google calendar, today in their time zone; without events they declined, working locations, out of office, focus time and birthdays.                                                                                                                                                                           |
+| Meetings to log  | The same calendar, the last two working days: meetings that ended, with at least one other person; without all-day, private and confidential events and those they declined ([Meetings](meetings.md)).                                                                                                                           |
+| Important emails | Unread Gmail inbox messages from the last day, excluding Promotions, Social, Updates, Forums, mailing lists, newsletters and automatic messages. With Gmail in your [morning brief](morning-brief.md#important-emails), AI picks emails using sender, subject and optional previews. Otherwise Gmail’s important marker decides. |
+| Coming meetings  | Unanswered invitations on the same calendar for the next 7 days from tomorrow (Coming up).                                                                                                                                                                                                                                       |
+| Meeting prep     | The same calendar, one event when its prep is shown: its title, description and the addresses of the people invited (below).                                                                                                                                                                                                     |
+| Notion tasks     | Notion: in every database of the type Tasks the person shared with the Hub, the pages assigned to them whose status is not in the Complete group. The overview shows those due in the next 7 days and overdue; My tasks shows all of them.                                                                                       |
 
 ## Meeting prep
 

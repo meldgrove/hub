@@ -20,6 +20,7 @@ const meeting = (overrides: Partial<Meeting> = {}): Meeting => ({
 
 const email = (overrides: Partial<Email> = {}): Email => ({
   id: "message-1",
+  threadId: "thread-1",
   from: { name: "Ada Lovelace", email: "ada@example.org" },
   subject: "Draft for the board",
   preview: "Could you look at section 3 before Friday?",

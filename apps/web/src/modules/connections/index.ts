@@ -5,6 +5,7 @@ import { CrmLink } from "./crm-account";
 import { routes, adminRoutes } from "./routes";
 import { ConnectionsCard } from "./connections-card";
 import {
+  DismissEmailButton,
   EmailTitle,
   GmailState,
   ManageAccountsLink,
@@ -14,8 +15,9 @@ import {
   NotionTasks,
 } from "./day";
 import { MeetingDetails } from "./prep";
+import { inboxRevision } from "./day-api";
 
-/** Like the meetings: the overview reads the person's accounts at most every two minutes. */
+/** Calendar and Notion reads stay fresh for two minutes. */
 const FRESH = 2 * 60_000;
 
 /** Each person's own Google, Notion and CRM accounts. */
@@ -50,8 +52,11 @@ export const connectionsModule: WebModule = {
       name: { en: "Gmail", de: "Gmail" },
       icon: Mail,
       Title: EmailTitle,
+      Action: DismissEmailButton,
       State: GmailState,
       staleTime: FRESH,
+      // Recheck on return from Gmail and while mail is visible on the overview.
+      watch: { interval: 30_000, revision: inboxRevision },
     },
     // The Meetings card already says when Google cannot be read.
     {

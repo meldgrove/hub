@@ -55,9 +55,11 @@ requests. The model still gets senders and subjects. Turn off **Gmail** or
 the whole brief to send no email data to the model. The overview then uses
 Gmail’s own important marker.
 
-The picker looks at up to 30 unread emails from the last day. It skips
-Promotions, Social, Updates, Forums, mailing lists, newsletters and
-automatic messages.
+The picker looks at up to 30 conversations with unread inbox messages
+from the last day. It skips Promotions, Social, Updates, Forums, mailing
+lists, newsletters and automatic messages. It considers the newest
+matching message in each conversation and skips messages you
+[dismissed on Overview](connected-accounts.md#important-emails).
 
 - Besides the fields above, it receives whether you are in To or only in Cc,
   whether the sender shares your email domain and whether Gmail marked the

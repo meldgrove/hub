@@ -159,6 +159,7 @@ describe("the agenda", () => {
       items: [
         {
           id: "m1",
+          threadId: "thread1",
           from: { name: "Lena Park", email: "lena@example.org" },
           subject: "Grant report",
           preview: "When can we expect it?",
@@ -181,7 +182,7 @@ describe("the agenda", () => {
 
     expect((await agenda(dan, "gmail")).body.items).toEqual([
       {
-        id: "m1",
+        id: "thread1",
         source: "gmail",
         kind: "email",
         action: null,

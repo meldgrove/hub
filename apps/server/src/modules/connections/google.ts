@@ -301,16 +301,14 @@ export async function googleEvent(
 }
 
 /**
- * The emails the overview looks at: unread, from the last day, in none of the
+ * Unread inbox messages from the last day, in none of the
  * bulk categories. Newsletters and automatic messages that slip through are
  * recognised by their headers. "important" adds Gmail's own marker; "unread"
  * leaves the choice to the AI model.
  */
-export const EMAIL_QUERIES = {
-  important:
-    "is:unread is:important newer_than:1d -category:promotions -category:social -category:updates -category:forums",
-  unread: "is:unread newer_than:1d -category:promotions -category:social -category:updates -category:forums",
-} as const;
+const unread =
+  "in:inbox is:unread newer_than:1d -category:promotions -category:social -category:updates -category:forums";
+export const EMAIL_QUERIES = { important: `${unread} is:important`, unread } as const;
 
 /** How many emails each query asks Gmail for. */
 const EMAIL_RESULTS: Record<keyof typeof EMAIL_QUERIES, number> = { important: 25, unread: 40 };
@@ -379,12 +377,8 @@ export function isBulk(headers: Map<string, string>, from: string | null): boole
   return from !== null && AUTOMATED_SENDER.test(from);
 }
 
-/** The person's emails of one query, newest first (sender, subject and preview only). */
-export async function googleEmails(
-  token: string,
-  account: string,
-  which: keyof typeof EMAIL_QUERIES,
-): Promise<EmailCandidate[]> {
+/** Only the IDs, so checking for changes takes one request even in a busy inbox. */
+export async function googleMessageIds(token: string, which: keyof typeof EMAIL_QUERIES) {
   const list = new URL(`${GMAIL_API}/users/me/messages`);
   list.search = new URLSearchParams({
     q: EMAIL_QUERIES[which],
@@ -394,43 +388,57 @@ export async function googleEmails(
     "google",
     await providerFetch("google", list.toString(), { headers: auth(token) }),
   );
+  return (ids.messages ?? []).map(({ id }) => id);
+}
+
+/** The newest eligible message in each conversation, newest first. */
+export async function googleEmails(token: string, account: string, ids: string[]): Promise<EmailCandidate[]> {
   const messages = await Promise.all(
-    (ids.messages ?? []).map(async ({ id }) => {
+    ids.map(async (id) => {
       const url = new URL(`${GMAIL_API}/users/me/messages/${encodeURIComponent(id)}`);
       url.searchParams.set("format", "metadata");
       for (const header of HEADERS) url.searchParams.append("metadataHeaders", header);
       url.searchParams.set("fields", "id,threadId,labelIds,snippet,internalDate,payload/headers");
-      return providerJson<GmailMessage>(
-        "google",
-        await providerFetch("google", url.toString(), { headers: auth(token) }),
-      );
+      const response = await providerFetch("google", url.toString(), { headers: auth(token) });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      return providerJson<GmailMessage>("google", response);
     }),
   );
   const own = account.toLowerCase();
-  const candidates: EmailCandidate[] = [];
+  const conversations = new Map<string, EmailCandidate>();
   for (const message of messages) {
+    // The person may have read, archived or deleted it since Gmail listed it.
+    if (!message?.labelIds?.includes("INBOX") || !message.labelIds.includes("UNREAD")) continue;
+    const threadId = message.threadId || message.id;
+    const received = Number(message.internalDate);
+    const receivedAt = new Date(Number.isFinite(received) ? received : Date.now()).toISOString();
+    const previous = conversations.get(threadId);
+    if (previous && previous.email.receivedAt >= receivedAt) continue;
     const headers = new Map(
       (message.payload?.headers ?? []).map((header) => [header.name.toLowerCase(), header.value]),
     );
     const from = parseAddress(headers.get("from") ?? "");
     if (isBulk(headers, from.email)) continue;
-    const received = Number(message.internalDate);
-    candidates.push({
+    conversations.set(threadId, {
       email: {
         id: message.id,
+        threadId,
         from,
         subject: headers.get("subject")?.trim() ?? "",
         preview: decodeEntities(message.snippet ?? ""),
-        receivedAt: new Date(Number.isFinite(received) ? received : Date.now()).toISOString(),
-        url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${encodeURIComponent(message.threadId ?? message.id)}`,
+        receivedAt,
+        url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${encodeURIComponent(threadId)}`,
         reason: null,
       },
-      gmailImportant: message.labelIds?.includes("IMPORTANT") ?? false,
+      gmailImportant: message.labelIds.includes("IMPORTANT"),
       toPerson: (headers.get("to") ?? "")
         .split(",")
         .some((part) => parseAddress(part).email?.toLowerCase() === own),
       sameDomain: from.email !== null && domainOf(from.email) === domainOf(own),
     });
   }
-  return candidates.sort((a, b) => b.email.receivedAt.localeCompare(a.email.receivedAt));
+  return [...conversations.values()].sort((a, b) => b.email.receivedAt.localeCompare(a.email.receivedAt));
 }

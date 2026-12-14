@@ -70,7 +70,10 @@ export const meetingListSchema = z.object({
 export type MeetingList = z.infer<typeof meetingListSchema>;
 
 export const emailSchema = z.object({
+  /** One message, used for the importance decision. */
   id: z.string(),
+  /** The conversation, used for the row in the agenda. */
+  threadId: z.string(),
   from: z.object({ name: z.string().nullable(), email: z.string().nullable() }),
   subject: z.string(),
   /** Gmail's short preview of the text. */
@@ -83,6 +86,17 @@ export const emailSchema = z.object({
 });
 export type Email = z.infer<typeof emailSchema>;
 
+/** Hide the conversation through the message the person saw. A newer reply can still appear. */
+export const dismissEmailSchema = z.object({
+  threadId: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+  receivedAt: z.iso.datetime(),
+});
+export type DismissEmail = z.infer<typeof dismissEmailSchema>;
+
+/** A quick check of the unread inbox. Null when a full read is needed. */
+export const inboxRevisionSchema = z.object({ revision: z.string().nullable() });
+export type InboxRevision = z.infer<typeof inboxRevisionSchema>;
+
 /**
  * Who picked the important emails: the installation's AI model (for people
  * who use the morning brief) or Gmail's own marker.
@@ -94,6 +108,7 @@ export const emailListSchema = z.object({
   state: sourceStateSchema,
   items: z.array(emailSchema),
   pickedBy: emailPickerSchema,
+  revision: z.string().optional(),
 });
 export type EmailList = z.infer<typeof emailListSchema>;
 

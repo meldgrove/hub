@@ -72,6 +72,8 @@ export type AgendaQuery = z.infer<typeof agendaQuerySchema>;
 /** One source's part of a person's agenda. */
 export const agendaPartSchema = z.object({
   source: agendaSourceSchema,
+  /** Opaque value for sources that can cheaply check whether anything changed. */
+  revision: z.string().optional(),
   /** Whether the source could be read (sources outside the Hub can be not connected). */
   state: sourceStateSchema,
   /** Today in the person's time zone (YYYY-MM-DD). */
