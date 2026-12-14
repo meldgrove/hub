@@ -11,3 +11,20 @@ export const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 });
+
+/**
+ * When /me answers with someone else (they signed in in another tab), the
+ * data cached for the previous person goes: every other query starts over.
+ */
+export function forgetPreviousPerson(client: QueryClient) {
+  let person: string | undefined;
+  return client.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.query.queryKey[0] !== "me") return;
+    const id = (event.query.state.data as { id?: string } | undefined)?.id;
+    if (!id) return;
+    if (person !== undefined && id !== person) {
+      void client.resetQueries({ predicate: (query) => query.queryKey[0] !== "me" });
+    }
+    person = id;
+  });
+}
