@@ -46,8 +46,15 @@ function AccountCard({ me }: { me: Me }) {
         </dl>
         <p className="text-muted-foreground flex gap-2">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{t("accountHint")}</span>
+          <span>{t(me.nativeAccountUrl ? "nativeAccountHint" : "accountHint")}</span>
         </p>
+        {me.nativeAccountUrl ? (
+          <Button className="justify-self-start" variant="outline" size="sm" asChild>
+            <a href={me.nativeAccountUrl} target="_blank" rel="noopener noreferrer">
+              {t("editAccount")}
+            </a>
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   );

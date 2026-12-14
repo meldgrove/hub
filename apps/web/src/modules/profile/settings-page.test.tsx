@@ -39,6 +39,18 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("kim@example.org")).toBeInTheDocument();
     expect(screen.getByText("Member")).toBeInTheDocument();
     expect(screen.getByText("Programs")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit name and passkeys" })).not.toBeInTheDocument();
+  });
+
+  it("opens native account settings at the issuer", async () => {
+    const nativeAccountUrl = "https://login.example.org/account";
+    stubFetch({ body: { ...member, nativeAccountUrl } });
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Edit name and passkeys" })).toHaveAttribute(
+      "href",
+      nativeAccountUrl,
+    );
+    expect(screen.getByText(/next time you sign in/)).toBeInTheDocument();
   });
 
   it("saves the language", async () => {
