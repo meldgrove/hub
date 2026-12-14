@@ -45,6 +45,24 @@ export function createApp() {
       },
       referrerPolicy: "strict-origin-when-cross-origin",
       crossOriginEmbedderPolicy: false,
+      // Least privilege for browser features (Permissions-Policy): the Hub uses none of
+      // these, so a script that got into a page cannot ask for the camera, the microphone,
+      // the location or a device. Take a feature off this list when the Hub starts using it.
+      permissionsPolicy: {
+        camera: [],
+        microphone: [],
+        geolocation: [],
+        displayCapture: [],
+        payment: [],
+        usb: [],
+        bluetooth: [],
+        serial: [],
+        hid: [],
+        midi: [],
+        accelerometer: [],
+        gyroscope: [],
+        magnetometer: [],
+      },
     }),
   );
 
