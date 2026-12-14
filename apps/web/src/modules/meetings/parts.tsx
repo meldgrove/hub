@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import type { OpenMeeting } from "@hub/shared/api/meetings";
+import type { MeetingSeries, OpenMeeting } from "@hub/shared/api/meetings";
 import type { SourceState } from "@hub/shared/api/overview";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
@@ -21,8 +21,8 @@ export function useWhen() {
     t("when", { day: format.day(start), start: format.time(start), end: format.time(end) });
 }
 
-/** A meeting of the person's calendar that waits for its log: Log, or Don't log. */
-export function OpenMeetingRow({ meeting }: { meeting: OpenMeeting }) {
+/** Under a series heading, a date can still be logged after dismissing its reminder. */
+export function OpenMeetingRow({ meeting, series }: { meeting: OpenMeeting; series?: MeetingSeries }) {
   const t = useT(messages);
   const when = useWhen();
   const act = useMeetingAction();
@@ -34,7 +34,7 @@ export function OpenMeetingRow({ meeting }: { meeting: OpenMeeting }) {
       if (what === "log") await openLog(meeting);
       else {
         await act("post", "/skips", { eventId: meeting.eventId });
-        toast.success(t("dontLogDone"));
+        toast.success(t(meeting.seriesId ? "dismissed" : "dontLogDone"));
       }
     } catch (error) {
       toast.error(errorMessage(error));
@@ -44,8 +44,10 @@ export function OpenMeetingRow({ meeting }: { meeting: OpenMeeting }) {
   };
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1">
-        <p className="font-medium break-words">{meeting.title ?? t("untitled")}</p>
+      <div className="min-w-0 flex-[1_1_12rem]">
+        {(!series || series.title !== meeting.title) && (
+          <p className="font-medium break-words">{meeting.title ?? t("untitled")}</p>
+        )}
         <p className="text-muted-foreground text-sm">
           {when(meeting.start, meeting.end)} · {t("others", { count: meeting.others })}
         </p>
@@ -56,11 +58,13 @@ export function OpenMeetingRow({ meeting }: { meeting: OpenMeeting }) {
           {t("draftReady")}
         </Badge>
       ) : null}
-      <div className="flex gap-2">
-        <Button variant="ghost" size="sm" disabled={pending !== null} onClick={() => void run("skip")}>
-          {pending === "skip" ? <Spinner /> : null}
-          {t("dontLog")}
-        </Button>
+      <div className="ml-auto flex flex-wrap justify-end gap-2">
+        {!series && (
+          <Button variant="ghost" size="sm" disabled={pending !== null} onClick={() => void run("skip")}>
+            {pending === "skip" ? <Spinner /> : null}
+            {t(meeting.seriesId ? "dismissReminder" : "dontLog")}
+          </Button>
+        )}
         <Button size="sm" disabled={pending !== null} onClick={() => void run("log")}>
           {pending === "log" ? <Spinner /> : null}
           {meeting.logId ? t("openLog") : t("log")}

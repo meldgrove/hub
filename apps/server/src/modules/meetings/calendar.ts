@@ -1,11 +1,17 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import type { MeetingsOverview, OpenMeeting, UnloggedList } from "@hub/shared/api/meetings";
+import type {
+  MeetingSeries,
+  MeetingsOverview,
+  OpenMeeting,
+  SeriesReminder,
+  UnloggedList,
+} from "@hub/shared/api/meetings";
 import type { SourceState } from "@hub/shared/api/overview";
 import { moduleActive } from "../../core/modules";
 import { dayBounds, startOfDate, zoneOrUtc } from "../../core/time";
 import type { DbOrTx } from "../../db/client";
 import { users } from "../../db/schema";
-import { AppError, notFound } from "../../http/errors";
+import { AppError, conflict, notFound } from "../../http/errors";
 import { calendarEventOf, calendarOf, type CalendarEvent, type Person } from "../connections";
 import { skipMeeting, startLog, type Writer } from "./commands";
 import {
@@ -18,12 +24,18 @@ import {
   UNLOGGED_DAYS,
 } from "./rules";
 import { internalDomains } from "./settings";
-import { meetingDecisions, meetingDrafts, meetings, meetingSkips } from "./schema";
+import {
+  meetingDecisions,
+  meetingDismissals,
+  meetingDrafts,
+  meetingReminders,
+  meetings,
+  meetingSkips,
+} from "./schema";
 
 /*
  * Meetings from the person's calendar (Connections): which ones wait for
- * their log, and logs started from them. Nothing of the calendar is stored
- * until someone logs a meeting.
+ * their log, personal reminders, and logs started from them.
  */
 
 /** What the Hub knows about calendar meetings: their logs and the "Don't log" choices. */
@@ -61,28 +73,32 @@ async function knownMeetings(db: DbOrTx, keys: string[]) {
   };
 }
 
-/** The meetings of `entries` that ended and wait for their log, the latest first. */
-async function waiting(db: DbOrTx, entries: CalendarEvent[], now: Date): Promise<OpenMeeting[]> {
-  const ended = entries.filter((entry) => isLoggable(entry) && Date.parse(entry.end) <= now.getTime());
-  const { logs, skipped } = await knownMeetings(db, ended.map(calendarKeyOf));
-  return ended
-    .flatMap((entry) => {
-      const key = calendarKeyOf(entry);
-      const log = logs.get(key);
-      if (skipped.has(key) || log?.written) return [];
-      return [
-        {
-          eventId: entry.id,
-          title: entry.title,
-          start: entry.start,
-          end: entry.end,
-          others: entry.attendees.filter((attendee) => !attendee.self).length,
-          logId: log?.id ?? null,
-          draft: log?.draft ?? false,
-        },
-      ];
-    })
+function endedMeetings(entries: CalendarEvent[], now: Date) {
+  return entries
+    .filter((entry) => isLoggable(entry) && Date.parse(entry.end) <= now.getTime())
     .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+}
+
+/** Whether a meeting still needs a log is shared, independent of anyone's reminders. */
+async function waiting(db: DbOrTx, ended: CalendarEvent[]): Promise<OpenMeeting[]> {
+  const { logs, skipped } = await knownMeetings(db, ended.map(calendarKeyOf));
+  return ended.flatMap((entry) => {
+    const key = calendarKeyOf(entry);
+    const log = logs.get(key);
+    if (skipped.has(key) || log?.written) return [];
+    return [
+      {
+        eventId: entry.id,
+        seriesId: entry.seriesId,
+        title: entry.title,
+        start: entry.start,
+        end: entry.end,
+        others: entry.attendees.filter((attendee) => !attendee.self).length,
+        logId: log?.id ?? null,
+        draft: log?.draft ?? false,
+      },
+    ];
+  });
 }
 
 /** The person's meetings between two instants, or why they cannot be read. */
@@ -91,8 +107,8 @@ async function calendar(db: DbOrTx, person: Person, start: Date, end: Date) {
   return calendarOf(person, { start, end });
 }
 
-/** Recent calendar meetings waiting for a log. */
-export async function meetingsOverview(
+/** AI apps see all recent meetings waiting for a log, including dismissed dates. */
+export async function recentMeetings(
   db: DbOrTx,
   person: Person,
   now = new Date(),
@@ -101,7 +117,37 @@ export async function meetingsOverview(
   const day = dayBounds(now, zone);
   const read = await calendar(db, person, startOfDate(askSince(day.date), zone), day.end);
   if (read.state !== "ok") return { state: read.state, toLog: [], today: [] };
-  return { state: "ok", toLog: await waiting(db, read.items, now), today: [] };
+  return { state: "ok", toLog: await waiting(db, endedMeetings(read.items, now)), today: [] };
+}
+
+async function remindersOf(db: DbOrTx, userId: string) {
+  const rows = await db
+    .select({ id: meetingReminders.seriesId })
+    .from(meetingReminders)
+    .where(eq(meetingReminders.userId, userId));
+  return new Set(rows.map((row) => row.id));
+}
+
+/** Only the overview filters by personal reminder choices. */
+export async function meetingsOverview(
+  db: DbOrTx,
+  person: Person,
+  now = new Date(),
+): Promise<MeetingsOverview> {
+  const recent = await recentMeetings(db, person, now);
+  if (!recent.toLog.some((meeting) => meeting.seriesId)) return recent;
+  const [enabled, dismissals] = await Promise.all([
+    remindersOf(db, person.id),
+    db
+      .select({ id: meetingDismissals.eventId })
+      .from(meetingDismissals)
+      .where(eq(meetingDismissals.userId, person.id)),
+  ]);
+  const dismissed = new Set(dismissals.map((row) => row.id));
+  const toLog = recent.toLog.filter(
+    ({ seriesId, eventId }) => !seriesId || (enabled.has(seriesId) && !dismissed.has(eventId)),
+  );
+  return { ...recent, toLog };
 }
 
 /** The person's meetings of the last `UNLOGGED_DAYS` days without a log (the meetings page). */
@@ -109,8 +155,17 @@ export async function unloggedMeetings(db: DbOrTx, person: Person, now = new Dat
   const zone = zoneOrUtc(person.timeZone);
   const day = dayBounds(now, zone);
   const read = await calendar(db, person, startOfDate(daysBefore(day.date, UNLOGGED_DAYS), zone), now);
-  if (read.state !== "ok") return { state: read.state, items: [] };
-  return { state: "ok", items: await waiting(db, read.items, now) };
+  if (read.state !== "ok") return { state: read.state, items: [], series: [] };
+  const ended = endedMeetings(read.items, now);
+  const [items, enabled] = await Promise.all([waiting(db, ended), remindersOf(db, person.id)]);
+  // Keep the switch available even when every recent date already has a log.
+  const series = new Map<string, MeetingSeries>();
+  for (const { seriesId, id, title } of ended) {
+    if (seriesId && !series.has(seriesId)) {
+      series.set(seriesId, { id: seriesId, eventId: id, title, enabled: enabled.has(seriesId) });
+    }
+  }
+  return { state: "ok", items, series: [...series.values()] };
 }
 
 /** A meeting of the person's calendar that may be logged, read again from the calendar. */
@@ -171,8 +226,25 @@ export async function logFromCalendar(
   });
 }
 
-/** "Don't log" a meeting of the person's calendar. */
+/** The calendar determines the series, never a caller-supplied series ID. */
+export async function setSeriesReminder(db: DbOrTx, person: Person, input: SeriesReminder) {
+  const { seriesId } = await loggableEntry(db, person, input.eventId);
+  if (!seriesId) throw conflict("This meeting is not part of a series", "not_recurring");
+  if (input.enabled) {
+    await db.insert(meetingReminders).values({ userId: person.id, seriesId }).onConflictDoNothing();
+  } else {
+    await db
+      .delete(meetingReminders)
+      .where(and(eq(meetingReminders.userId, person.id), eq(meetingReminders.seriesId, seriesId)));
+  }
+}
+
+/** A recurring date can only be dismissed personally. One-offs still close for everyone. */
 export async function skipFromCalendar(db: DbOrTx, person: Person, eventId: string) {
   const entry = await loggableEntry(db, person, eventId);
+  if (entry.seriesId) {
+    await db.insert(meetingDismissals).values({ userId: person.id, eventId: entry.id }).onConflictDoNothing();
+    return;
+  }
   await skipMeeting(db, person.id, calendarKeyOf(entry));
 }

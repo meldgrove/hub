@@ -56,8 +56,8 @@ describe("a meeting's key", () => {
     expect(calendarKeyOf({ id: "c", uid: null, originalStart: null, start: "2026-12-10T09:00:00Z" })).toBe(
       "c|2026-12-10T09:00:00.000Z",
     );
-    expect(seriesKeyOf({ recurring: true, uid: "weekly@google.com" })).toBe("weekly@google.com");
-    expect(seriesKeyOf({ recurring: false, uid: "single@google.com" })).toBeNull();
+    expect(seriesKeyOf({ seriesId: "weekly", uid: "weekly@google.com" })).toBe("weekly@google.com");
+    expect(seriesKeyOf({ seriesId: null, uid: "single@google.com" })).toBeNull();
   });
 });
 

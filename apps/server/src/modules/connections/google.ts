@@ -170,8 +170,8 @@ export type CalendarEvent = {
   id: string;
   /** The event's iCalendar UID: the same in every invited person's calendar. */
   uid: string | null;
-  /** One event of a series. */
-  recurring: boolean;
+  /** The series in this person's calendar, or null for a one-off. */
+  seriesId: string | null;
   /** For an event of a series: the start it has in the series, also when it was moved. */
   originalStart: string | null;
   /** Null for events whose details the person may not see. */
@@ -227,7 +227,7 @@ function eventOf(event: GoogleEvent): CalendarEvent | null {
   return {
     id: event.id,
     uid: event.iCalUID ?? null,
-    recurring: Boolean(event.recurringEventId),
+    seriesId: event.recurringEventId ?? null,
     originalStart: event.originalStartTime?.dateTime ?? event.originalStartTime?.date ?? null,
     title: event.summary?.trim() || null,
     start,

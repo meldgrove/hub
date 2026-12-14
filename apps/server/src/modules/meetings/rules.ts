@@ -21,8 +21,8 @@ export function calendarKeyOf(entry: Pick<CalendarEvent, "id" | "uid" | "origina
 }
 
 /** The series of a recurring meeting; null for a single one. */
-export function seriesKeyOf(entry: Pick<CalendarEvent, "recurring" | "uid">): string | null {
-  return entry.recurring && entry.uid ? entry.uid : null;
+export function seriesKeyOf(entry: Pick<CalendarEvent, "seriesId" | "uid">): string | null {
+  return entry.seriesId ? entry.uid : null;
 }
 
 /**

@@ -9,6 +9,7 @@ import type { Me } from "@hub/shared/api/users";
 import { meQuery } from "@/hooks/use-me";
 import { LogPage } from "./log-page";
 import { MeetingsCard } from "./meetings-card";
+import { MeetingsPage } from "./meetings-page";
 
 const KIM = "7d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a10";
 const LEA = "8d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a11";
@@ -96,6 +97,66 @@ const log = (overrides: Partial<MeetingLog> = {}): MeetingLog => ({
   ...overrides,
 });
 
+const weekly = {
+  eventId: "kim-weekly-10",
+  seriesId: "kim-weekly",
+  title: "Weekly sync",
+  start: "2026-12-10T13:00:00Z",
+  end: "2026-12-10T13:30:00Z",
+  others: 2,
+  logId: null,
+  draft: false,
+};
+
+describe("recurring meetings", () => {
+  it("groups dates under one personal switch and lets me log a date with reminders off", async () => {
+    const series = { id: weekly.seriesId, eventId: weekly.eventId, title: weekly.title, enabled: false };
+    const items = [
+      weekly,
+      { ...weekly, eventId: "kim-weekly-03", start: "2026-12-03T13:00:00Z", end: "2026-12-03T13:30:00Z" },
+    ];
+    const calls = fakeApi({
+      "GET /api/v1/meetings/unlogged": { state: "ok", items, series: [series] },
+      "GET /api/v1/meetings/logs": { items: [], more: false },
+      "POST /api/v1/meetings/logs/from-calendar": { id: LOG },
+    });
+    renderWithRouter(<MeetingsPage />);
+    const expand = await screen.findByRole("button", { name: "Recurring meetings" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(expand);
+    const toggle = screen.getByRole("switch", { name: /Remind me after each meeting.*Weekly sync/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: "Don't log" })).not.toBeInTheDocument();
+    const dates = within(screen.getByRole("list", { name: weekly.title })).getAllByRole("button", {
+      name: "Log",
+    });
+    expect(dates).toHaveLength(2);
+    await userEvent.click(toggle);
+    expect(calls).toContainEqual({
+      method: "PUT",
+      path: "/api/v1/meetings/reminders",
+      body: { eventId: weekly.eventId, enabled: true },
+    });
+    await userEvent.click(dates[1]!);
+    expect(calls).toContainEqual({
+      method: "POST",
+      path: "/api/v1/meetings/logs/from-calendar",
+      body: { eventId: "kim-weekly-03" },
+    });
+  });
+
+  it("offers a personal dismissal on the overview", async () => {
+    const calls = fakeApi({ "GET /api/v1/meetings/overview": { state: "ok", toLog: [weekly], today: [] } });
+    renderWithRouter(<MeetingsCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss for me" }));
+    expect(calls).toContainEqual({
+      method: "POST",
+      path: "/api/v1/meetings/skips",
+      body: { eventId: weekly.eventId },
+    });
+  });
+});
+
 describe("the overview's card", () => {
   it("asks about meetings that ended, and Don't log closes one, also after someone opened its log", async () => {
     const overview: MeetingsOverview = {
@@ -103,6 +164,7 @@ describe("the overview's card", () => {
       toLog: [
         {
           eventId: "kim-budget",
+          seriesId: null,
           title: "Budget review",
           start: "2026-12-10T09:00:00Z",
           end: "2026-12-10T10:00:00Z",

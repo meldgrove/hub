@@ -29,8 +29,9 @@ export type PersonRef = z.infer<typeof personRefSchema>;
 
 /** A meeting of the person's calendar that waits for its log. */
 export const openMeetingSchema = z.object({
-  /** The calendar event, for "Log" and "Don't log". */
+  /** The event and its series in this person's calendar. */
   eventId: z.string(),
+  seriesId: z.string().nullable(),
   title: z.string().nullable(),
   start: z.string(),
   end: z.string(),
@@ -51,13 +52,29 @@ export const meetingsOverviewSchema = z.object({
 });
 export type MeetingsOverview = z.infer<typeof meetingsOverviewSchema>;
 
-/** The person's meetings of the last two weeks without a log. */
-export const unloggedListSchema = z.object({ state: sourceStateSchema, items: z.array(openMeetingSchema) });
+/** A recent series and the event used to change its reminders. */
+export const meetingSeriesSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  title: z.string().nullable(),
+  enabled: z.boolean(),
+});
+export type MeetingSeries = z.infer<typeof meetingSeriesSchema>;
+
+/** Unlogged dates and all eligible series from the last two weeks. */
+export const unloggedListSchema = z.object({
+  state: sourceStateSchema,
+  items: z.array(openMeetingSchema),
+  series: z.array(meetingSeriesSchema),
+});
 export type UnloggedList = z.infer<typeof unloggedListSchema>;
 
-/** A meeting of the calendar: "Log" opens its log, "Don't log" closes it for everyone. */
+/** A meeting in the caller's calendar. */
 export const calendarMeetingSchema = z.object({ eventId: z.string().trim().min(1).max(1024) });
 export type CalendarMeeting = z.infer<typeof calendarMeetingSchema>;
+
+export const seriesReminderSchema = calendarMeetingSchema.extend({ enabled: z.boolean() });
+export type SeriesReminder = z.infer<typeof seriesReminderSchema>;
 
 // ---------------------------------------------------------------------------
 // Meeting logs
