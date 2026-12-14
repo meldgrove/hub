@@ -54,7 +54,7 @@ export const BUILT_IN_PROPERTIES: Record<BuiltInKey, { label: string; type: Prop
   title: { label: "Title", type: "text", help: "Required. The page's name." },
   description: { label: "Description", type: "text", help: "One sentence; shown in lists and search." },
   type: { label: "Page type", type: "select", help: "One of the space's page types." },
-  status: { label: "Status", type: "select", help: "draft (only editors see it), active, or deprecated." },
+  status: { label: "Status", type: "select", help: "draft (only for editors), active, or deprecated." },
   tags: { label: "Tags", type: "list", help: "Words that group pages across spaces; lowercase." },
   owner: { label: "Owner", type: "person", help: "Email address of the person who keeps the page correct." },
   reviewed: { label: "Last reviewed", type: "date", help: "YYYY-MM-DD: when someone last checked the page." },

@@ -23,6 +23,7 @@ import {
   itemsOf,
   itemsVersion,
   loadChangeSet,
+  proposesDraft,
   requireAccess,
   titleOf,
   type ChangeSetAccess,
@@ -392,6 +393,7 @@ export async function revertChangeSet(
             baseRevision: null,
             path: before.path,
             markdown: before.markdown,
+            draft: proposesDraft(before.markdown),
           });
         }
         continue;
@@ -404,6 +406,7 @@ export async function revertChangeSet(
         baseRevision: last.number,
         path: before.path,
         markdown: before.markdown,
+        draft: proposesDraft(before.markdown),
       });
     }
     if (items.length > 0) await tx.insert(changeSetItems).values(items);

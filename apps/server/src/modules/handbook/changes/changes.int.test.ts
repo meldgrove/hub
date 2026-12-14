@@ -492,6 +492,81 @@ describe("change sets", () => {
     }
   });
 
+  it("keeps change sets that propose a draft with the editors, who alone propose one", async () => {
+    const { editor, reader, laptop } = await setup();
+    const plan = "---\ntitle: Plan\nstatus: draft\n---\n\nSecret.\n";
+    const as = (userId: string) => ({
+      open: async (title: string) =>
+        (await request("POST", "/api/v1/handbook/change-sets", { userId, body: { space: "it", title } })).body
+          .number as number,
+      put: (number: number, body: Record<string, unknown>) =>
+        request("PUT", `/api/v1/handbook/change-sets/${number}/pages`, { userId, body }),
+      get: (number: number, rest = "") =>
+        request("GET", `/api/v1/handbook/change-sets/${number}${rest}`, { userId }),
+      list: async () =>
+        (await request("GET", "/api/v1/handbook/change-sets?status=all", { userId })).body.items as unknown[],
+      openCount: async () =>
+        (await request("GET", "/api/v1/handbook/spaces/it", { userId })).body.openChangeSets as number,
+    });
+    const ed = as(editor.id);
+    const rea = as(reader.id);
+
+    // A new page proposed as a draft, by an editor's AI app: it has no live page yet.
+    const agent = await createToken(editor.id, "Claude");
+    const number = await ed.open("Plan");
+    const proposed = await request("PUT", `/api/v1/handbook/change-sets/${number}/pages`, {
+      token: agent,
+      body: { path: "plan", markdown: plan },
+    });
+    expect(proposed.status).toBe(200);
+    const planId = (await ed.get(number)).body.items[0].pageId as string;
+    expect((await rea.get(number)).status).toBe(404);
+    expect((await rea.get(number, `/pages/${planId}`)).status).toBe(404);
+    expect(await rea.list()).toEqual([]);
+    expect([await rea.openCount(), await ed.openCount()]).toEqual([0, 1]);
+    expect((await ed.get(number, `/pages/${planId}`)).body.proposed).toContain("Secret.");
+
+    // Proposed as an active page instead, every reader of the space may read it.
+    await ed.put(number, { pageId: planId, markdown: plan.replace("status: draft\n", "") });
+    expect((await rea.get(number)).status).toBe(200);
+    // An update that makes a live page a draft is a draft proposal too.
+    await ed.put(number, {
+      pageId: laptop.id,
+      markdown: laptop.markdown.replace("---\n\n", "status: draft\n---\n\n"),
+    });
+    expect((await rea.get(number)).status).toBe(404);
+    await request("POST", `/api/v1/handbook/change-sets/${number}/pages/${laptop.id}/edit`, {
+      userId: editor.id,
+      body: { edits: [{ oldText: "status: draft\n", newText: "" }] },
+    });
+    expect((await rea.get(number)).status).toBe(200);
+
+    // Readers do not see drafts, so they cannot propose one either: by file or by edit.
+    const own = await rea.open("Mine");
+    const refused = await rea.put(own, { path: "mine", markdown: plan });
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.fields).toEqual({ status: "Only editors of this space can propose a draft" });
+    expect((await rea.put(own, { path: "mine", markdown: plan.replace("status: draft\n", "") })).status).toBe(
+      200,
+    );
+    const mineId = (await rea.get(own)).body.items[0].pageId as string;
+    const edited = await request("POST", `/api/v1/handbook/change-sets/${own}/pages/${mineId}/edit`, {
+      userId: reader.id,
+      body: { edits: [{ oldText: "title: Plan\n", newText: "title: Plan\nstatus: draft\n" }] },
+    });
+    expect(edited.status).toBe(422);
+    // An editor makes it a draft in the reader's change set: it is the editors' from then on.
+    expect((await ed.put(own, { pageId: mineId, markdown: plan })).status).toBe(200);
+    expect((await rea.get(own)).status).toBe(404);
+
+    // Once merged, the page decides: hidden while it is a draft, readable when it is published.
+    await request("POST", `/api/v1/handbook/change-sets/${own}/submit`, { userId: editor.id, body: {} });
+    expect((await mergeChangeSet(own, { userId: editor.id })).status).toBe(200);
+    expect((await rea.get(own)).status).toBe(404);
+    await liveSave(mineId, plan.replace("status: draft\n", ""), 1);
+    expect((await rea.get(own)).status).toBe(200);
+  });
+
   it("merges a suggestion from the revision it was written from, keeping live changes and moves", async () => {
     const { editor, reader, space, laptop } = await setup();
     const v1 = laptop.markdown;

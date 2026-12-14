@@ -30,9 +30,10 @@ Reference. A change to properties or page types that would make existing
 pages invalid is refused with the pages named.
 
 **Status:** `draft` pages, and every page below a draft, are only for the
-space's owners and editors until the draft is published (`active`).
-`deprecated` pages show a notice, with `replaced_by` pointing to the newer
-page.
+space's owners and editors until the draft is published (`active`). The
+same goes for a change set that suggests a draft: only they see it, and
+only they (and their AI apps) can suggest one. `deprecated` pages show a
+notice, with `replaced_by` pointing to the newer page.
 
 Markdown with GitHub's additions: headings, lists, task lists, tables,
 links, code, and callouts (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`,

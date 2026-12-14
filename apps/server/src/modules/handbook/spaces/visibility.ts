@@ -10,11 +10,12 @@ import { abilitiesOf, readableSpace, roleFrom, type SpaceContext } from "./acces
  * What a principal may see of pages and change sets. Only the spaces they
  * may read count (`readableSpace`). Drafts, the pages below them, the
  * trash, and change sets that change a draft or a page below one (live or
- * in the trash) or put a page below a draft are only for those whose
- * abilities in the space include `seeDrafts` (`spaceAbilities`, the only
- * source of that rule); every other live page is for everyone who reads the
- * space. A draft thus hides its whole subtree until it is published. Lists,
- * counts and reads of pages and change sets filter through here.
+ * in the trash), put a page below a draft or propose a draft are only for
+ * those whose abilities in the space include `seeDrafts` (`spaceAbilities`,
+ * the only source of that rule); every other live page is for everyone who
+ * reads the space. A draft thus hides its whole subtree until it is
+ * published. Lists, counts and reads of pages and change sets filter
+ * through here.
  */
 export type Visibility = {
   /** The viewer may read this space. */
@@ -25,8 +26,9 @@ export type Visibility = {
   trashedPages(columns?: PageColumns): SQL;
   /**
    * SQL condition on `change_sets`: it changes no draft and no page below a
-   * live draft (live or in the trash) and puts no page below a live draft,
-   * unless the viewer sees the drafts of the space.
+   * live draft (live or in the trash), puts no page below a live draft and,
+   * until it is merged, proposes no draft, unless the viewer sees the drafts
+   * of the space.
    */
   changeSets(): SQL;
   /** The viewer may see this page (live or in the trash): its status and its ancestors decide. */
@@ -121,9 +123,12 @@ function visibility(readable: ReadonlySet<string>, draftSpaces: ReadonlySet<stri
     // "handbook_change_sets" written out: inside the subquery an unqualified id would mean i.id or p.id.
     const space = sql`"handbook_change_sets"."space_id"`;
     // The page an item changes (none for new pages), and the path it puts a page at.
+    // A file that would make its page a draft (i.draft) is as private as a draft, for
+    // as long as it is a proposal: after the merge the page itself decides.
     const hidesNothing = sql`not exists (select 1 from handbook_change_set_items i left join handbook_pages p on p.id = i.page_id
       where i.change_set_id = "handbook_change_sets"."id"
-        and (p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)} or ${draftAbove(space, sql`i.path`)}))`;
+        and (p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)} or ${draftAbove(space, sql`i.path`)}
+          or (i.draft and "handbook_change_sets"."status" <> 'merged')))`;
     const seen = ids.length === 0 ? hidesNothing : sql`(${hidesNothing} or ${space} in (${idList(ids)}))`;
     return and(inReadable(space), seen)!;
   };

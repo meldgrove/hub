@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import { readFrontmatterValues, splitFrontmatter } from "@hub/shared/handbook/page";
+import { normalizeNewlines, readFrontmatterValues, splitFrontmatter } from "@hub/shared/handbook/page";
 import type { ChangeSetEventKind, ChangeSetStatus } from "@hub/shared/api/handbook/changes";
 import type { DbOrTx } from "../../../db/client";
 import { users } from "../../../db/schema";
@@ -87,7 +87,7 @@ export async function loadChangeSet(
   if (!changeSet) throw notFound("No such change set");
   const space = await getSpaceById(db, changeSet.spaceId);
   const context = await spaceContext(db, principal, space);
-  // Drafts and the pages below them are only for the space's editors: so are change sets that change them.
+  // Drafts and the pages below them are only for the space's editors: so are change sets that change or propose them.
   if (!(await spaceVisibility(context).canSeeChangeSet(db, changeSet))) {
     throw notFound("No such change set");
   }
@@ -137,6 +137,26 @@ export function titleOf(markdown: string | null | undefined): string | null {
   if ("error" in read) return null;
   const title = read.values.title;
   return typeof title === "string" && title.trim() ? title.trim() : null;
+}
+
+/** A line of raw frontmatter that makes the page a draft. */
+const DRAFT_LINE = /^status:[ \t]*["']?draft["']?[ \t]*$/m;
+
+/**
+ * Whether a proposed file makes its page a draft (the `draft` of its item).
+ * A file whose frontmatter cannot be read, as with conflict blocks after
+ * "Update from live", counts as one when any of its lines says so: in doubt
+ * the change set stays with those who see drafts.
+ */
+export function proposesDraft(markdown: string | null | undefined): boolean {
+  if (!markdown) return false;
+  const parts = splitFrontmatter(markdown);
+  const read = parts ? readFrontmatterValues(parts.yaml) : null;
+  if (read && !("error" in read)) {
+    const status = read.values.status;
+    return typeof status === "string" && status.trim() === "draft";
+  }
+  return DRAFT_LINE.test(normalizeNewlines(parts?.yaml ?? markdown));
 }
 
 export async function itemsOf(db: DbOrTx, changeSetId: string): Promise<ItemRow[]> {

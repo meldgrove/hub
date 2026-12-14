@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { ChangeSetCreate } from "@hub/shared/api/handbook/changes";
 import { applyEdits, lineStats, mergeText, type TextEdit } from "@hub/shared/handbook/merge";
 import { parentPath, pathProblem } from "@hub/shared/handbook/paths";
+import type { ParsedPage } from "@hub/shared/handbook/page";
 import type { Db, DbOrTx } from "../../../db/client";
 import { changeSetItems, changeSets, pages } from "../schema";
 import type { Principal } from "../principal";
@@ -17,6 +18,7 @@ import {
   itemsOf,
   livePageById,
   loadChangeSet,
+  proposesDraft,
   requireAccess,
   resolveInChangeSet,
   revisionPath,
@@ -131,6 +133,17 @@ async function checkPathFree(tx: DbOrTx, changeSet: ChangeSetRow, pageId: string
   }
 }
 
+/**
+ * 422 for a draft proposed by someone who does not see the space's drafts.
+ * Drafts are for its editors alone, to read and to propose: nobody writes a
+ * change set they may not see afterwards.
+ */
+function checkMayPropose(access: ChangeSetAccess, page: ParsedPage) {
+  if (page.frontmatter.status !== "draft" || access.context.abilities.seeDrafts) return;
+  const message = "Only editors of this space can propose a draft";
+  throw validationError({ status: message }, message);
+}
+
 type Upsert = {
   pageId: string;
   action: "create" | "update" | "delete";
@@ -164,6 +177,7 @@ async function saveItem(
       baseRevision: next.baseRevision,
       path: next.path,
       markdown: next.markdown,
+      draft: proposesDraft(next.markdown),
       updatedById: principal.id,
       updatedAt: new Date(),
     };
@@ -204,7 +218,8 @@ export async function putPage(
     const access = await loadChangeSet(tx, principal, number, { forUpdate: true });
     requireAccess(access, "edit");
     const space = access.context.space;
-    const file = canonicalize(input.markdown, space).markdown;
+    const { markdown: file, page } = canonicalize(input.markdown, space);
+    checkMayPropose(access, page);
     let target: { item: ItemRow | null; live: PageRow | null };
     if (input.pageId) {
       target = await targetById(tx, access, input.pageId);
@@ -306,7 +321,8 @@ export async function editPage(
     const result = applyEdits(current, edits);
     if (!result.ok)
       throw validationError({ [`edits.${result.index}.oldText`]: result.message }, result.message);
-    const file = canonicalize(result.text, access.context.space).markdown;
+    const { markdown: file, page } = canonicalize(result.text, access.context.space);
+    checkMayPropose(access, page);
     const action = target.item?.action === "create" ? "create" : "update";
     return saveItem(
       tx,
@@ -442,6 +458,7 @@ export async function rebaseItem(db: Db, principal: Principal, number: number, p
     const values = {
       baseRevision: live.revision,
       markdown,
+      draft: proposesDraft(markdown),
       path,
       updatedById: principal.id,
       updatedAt: new Date(),

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   index,
   integer,
   jsonb,
@@ -379,6 +380,12 @@ export const changeSetItems = pgTable(
     path: text("path").notNull(),
     /** The proposed file; null for deletes. */
     markdown: text("markdown"),
+    /**
+     * The proposed file makes the page a draft. Such a change set is only for
+     * those who see drafts (spaces/visibility.ts), like the draft itself.
+     * Every write of `markdown` sets it with `proposesDraft` (changes/model.ts).
+     */
+    draft: boolean("draft").notNull().default(false),
     updatedById: uuid("updated_by_id").references(() => users.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
