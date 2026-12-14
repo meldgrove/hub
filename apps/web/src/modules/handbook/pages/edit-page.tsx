@@ -347,6 +347,8 @@ function Editor({ init }: { init: EditorInit }) {
 
   const lockBlocks =
     live && !suggesting && (lockStatus === "locked" || lockStatus === "acquiring" || lockStatus === "failed");
+  // Until the person restores or discards their draft, typing (and its autosave) would replace it.
+  const draftPending = live && draftOpen && Boolean(init.draft);
   // An expired lock still saves when nobody else took the page meanwhile (the server checks).
   const canSaveLive = lockStatus === "held" || lockStatus === "expired";
   const saveDisabled = saving || (!suggesting && !canSaveLive) || !dirty;
@@ -433,7 +435,7 @@ function Editor({ init }: { init: EditorInit }) {
           {lock.state.by ? t("lostText", { name: lock.state.by }) : t("lostTextUnknown")}
         </EditorBanner>
       ) : null}
-      {live && draftOpen && init.draft ? (
+      {draftPending && init.draft ? (
         <EditorBanner
           icon={<Pencil />}
           title={t("draftTitle")}
@@ -545,6 +547,7 @@ function Editor({ init }: { init: EditorInit }) {
       <PageEditor
         file={file}
         onChange={setFile}
+        readOnly={draftPending}
         space={init.space}
         path={init.path}
         fields={fields}

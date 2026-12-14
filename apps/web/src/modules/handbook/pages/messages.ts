@@ -101,7 +101,7 @@ export const messages = defineMessages({
     textCopied: "Text copied",
     saveAsSuggestion: "Save as suggestion",
     draftTitle: "You have unsaved changes",
-    draftText: "From {time}, based on revision {revision}.",
+    draftText: "From {time}, based on revision {revision}. Restore or discard them to edit.",
     restoreDraft: "Restore them",
     discardDraft: "Discard",
     draftRestored: "Your unsaved changes are back",
@@ -242,7 +242,8 @@ export const messages = defineMessages({
     textCopied: "Text kopiert",
     saveAsSuggestion: "Als Vorschlag speichern",
     draftTitle: "Du hast ungespeicherte Änderungen",
-    draftText: "Von {time}, auf Grundlage von Version {revision}.",
+    draftText:
+      "Von {time}, auf Grundlage von Version {revision}. Stell sie wieder her oder verwirf sie, um zu bearbeiten.",
     restoreDraft: "Wiederherstellen",
     discardDraft: "Verwerfen",
     draftRestored: "Deine ungespeicherten Änderungen sind wieder da",
