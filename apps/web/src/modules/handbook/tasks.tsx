@@ -4,6 +4,7 @@ import { GitPullRequestArrow } from "lucide-react";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent } from "@meldgrove/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useQuietDay } from "@/app/quiet-mode";
 import { TasksSection } from "@/components/tasks-section";
 import { defineMessages, useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
@@ -36,6 +37,7 @@ const messages = defineMessages({
 export function HandbookTasks() {
   const t = useT(messages);
   const format = useFormatter();
+  const quietDay = useQuietDay();
   const spaces = useQuery(spacesQuery);
   const inReview = useQuery(changeSetListQuery({ status: "in_review" }));
   // Spaces from GitHub have no change sets.
@@ -47,6 +49,7 @@ export function HandbookTasks() {
   if (spaces.isPending || (spaces.isSuccess && reviewed.size === 0)) return null;
   const waiting = (inReview.data?.items ?? []).filter((item) => reviewed.has(item.space.slug));
   const error = spaces.error ?? inReview.error;
+  if (quietDay && !error) return null;
   return (
     <TasksSection
       title={t("title")}

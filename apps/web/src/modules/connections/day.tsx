@@ -10,7 +10,9 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Skeleton } from "@meldgrove/ui/skeleton";
 import { EmptyState, ErrorState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
-import { useFormatter } from "@/lib/format";
+import { useQuietDay } from "@/app/quiet-mode";
+import { useClearMonday } from "@/app/modules";
+import { dayInZone, useFormatter } from "@/lib/format";
 import { OverviewCard } from "@/components/overview-card";
 import { TasksSection } from "@/components/tasks-section";
 import { useTimeZone } from "@/hooks/use-me";
@@ -95,7 +97,7 @@ function nextWithOthers(meetings: Meeting[], now: number): string | null {
   );
 }
 
-function MeetingRow({ meeting, next }: { meeting: Meeting; next: boolean }) {
+function MeetingRow({ meeting, next, quiet = false }: { meeting: Meeting; next: boolean; quiet?: boolean }) {
   const t = useT(messages);
   const format = useFormatter();
   const title = meeting.title ?? t("noTitle");
@@ -106,11 +108,11 @@ function MeetingRow({ meeting, next }: { meeting: Meeting; next: boolean }) {
     meeting.response === "tentative" ? t("tentative") : null,
   ].filter(Boolean);
   return (
-    <li className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-start gap-x-4 py-3 first:pt-0 last:pb-0">
-      <div className="text-muted-foreground text-sm tabular-nums">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:gap-y-0">
+      <div className="text-muted-foreground self-center text-sm tabular-nums sm:self-start">
         {meeting.allDay ? t("allDay") : `${format.time(meeting.start)}–${format.time(meeting.end)}`}
       </div>
-      <div className="min-w-0">
+      <div className="col-span-full row-start-2 min-w-0 sm:col-span-1 sm:row-start-auto">
         {meeting.url ? (
           <a href={meeting.url} {...external} className="font-medium break-words hover:underline">
             {title}
@@ -132,11 +134,20 @@ function MeetingRow({ meeting, next }: { meeting: Meeting; next: boolean }) {
       ) : null}
       {/* Under the meeting; on a phone across the whole row. */}
       {meeting.withOthers ? (
-        <div className="col-start-1 col-end-4 min-w-0 sm:col-start-2">
-          <MeetingPrep id={meeting.id} open={next} eager />
+        <div className="col-span-full min-w-0 sm:col-start-2">
+          <MeetingPrep id={meeting.id} open={next} eager={!quiet} />
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** Only fetch meeting prep on demand in quiet mode. */
+export function NextMeeting({ meeting }: { meeting: Meeting }) {
+  return (
+    <ul>
+      <MeetingRow meeting={meeting} next={false} quiet />
+    </ul>
   );
 }
 
@@ -163,16 +174,14 @@ export function Meetings() {
 }
 
 /** The due date of a task, from a date or a date and time. */
-function dueOf(task: Task, today: string): { overdue: boolean; date: string } | null {
+function dueOf(task: Task, timeZone?: string): string | null {
   if (!task.due) return null;
-  const date = task.due.slice(0, 10);
-  return { overdue: date < today, date };
+  return task.due.length > 10 ? dayInZone(timeZone, new Date(task.due)) : task.due;
 }
 
-function TaskRow({ task, today }: { task: Task; today: string }) {
+function TaskRow({ task, today, due }: { task: Task; today: string; due: string | null }) {
   const t = useT(messages);
   const format = useFormatter();
-  const due = dueOf(task, today);
   return (
     <li className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1">
@@ -185,52 +194,65 @@ function TaskRow({ task, today }: { task: Task; today: string }) {
         </p>
       </div>
       {due ? (
-        <Badge variant={due.overdue ? "destructive" : due.date === today ? "default" : "secondary"}>
-          {due.date === today ? t("dueToday") : t("due", { date: format.date(due.date) })}
+        <Badge variant={due < today ? "destructive" : due === today ? "default" : "secondary"}>
+          {due === today ? t("dueToday") : t("due", { date: format.date(due) })}
         </Badge>
       ) : null}
     </li>
   );
 }
 
-/** Today's date (YYYY-MM-DD) in the person's time zone. */
-function todayIn(timeZone: string | undefined): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
 export function Tasks({ timeZone }: { timeZone: string | undefined }) {
   const t = useT(messages);
   const query = useTasks();
-  const today = todayIn(timeZone);
+  const quietDay = useQuietDay();
+  const today = quietDay ?? dayInZone(timeZone);
   const noSources = query.data?.state === "ok" && query.data.sources === 0;
+  const items = (query.data?.items ?? [])
+    .map((task) => ({ task, due: dueOf(task, timeZone) }))
+    .filter(({ due }) => !quietDay || (due !== null && due <= quietDay));
+  if (quietDay && query.isSuccess && !items.length) {
+    const { state } = query.data;
+    if (state === "unavailable")
+      return <p className="text-sm text-muted-foreground">{t("unavailable", { provider: "Notion" })}</p>;
+    if (state !== "ok") return <NotionState state={state} />;
+    if (!noSources) return null;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        {t("noTaskDatabases")}
+        <ConnectButton provider="notion" size="sm" variant="outline" again />
+      </div>
+    );
+  }
   return (
-    <SourceView
-      provider="notion"
-      query={query}
-      empty={
-        noSources ? (
-          <EmptyState
-            title={t("noTaskDatabases")}
-            description={t("noTaskDatabasesText")}
-            action={<ConnectButton provider="notion" variant="outline" again />}
+    <TasksSection title={t("notionTasks")}>
+      <Card className="py-4">
+        <CardContent className="px-4">
+          <SourceView
+            provider="notion"
+            query={query}
+            empty={
+              noSources ? (
+                <EmptyState
+                  title={t("noTaskDatabases")}
+                  description={t("noTaskDatabasesText")}
+                  action={<ConnectButton provider="notion" variant="outline" again />}
+                />
+              ) : (
+                <EmptyState title={t("noTasks")} description={t("noTasksText")} />
+              )
+            }
+            render={() => (
+              <ul className="divide-y">
+                {items.map(({ task, due }) => (
+                  <TaskRow key={task.id} task={task} today={today} due={due} />
+                ))}
+              </ul>
+            )}
           />
-        ) : (
-          <EmptyState title={t("noTasks")} description={t("noTasksText")} />
-        )
-      }
-      render={(items: Task[]) => (
-        <ul className="divide-y">
-          {items.map((task) => (
-            <TaskRow key={task.id} task={task} today={today} />
-          ))}
-        </ul>
-      )}
-    />
+        </CardContent>
+      </Card>
+    </TasksSection>
   );
 }
 
@@ -247,6 +269,9 @@ export function ManageAccountsLink() {
 /** The overview's cards: the person's day from their accounts. */
 export function MeetingsCard() {
   const t = useT(messages);
+  const quietDay = useQuietDay();
+  const clearMonday = useClearMonday();
+  if (quietDay || clearMonday) return null;
   return (
     <OverviewCard
       id="overview-meetings"
@@ -261,16 +286,7 @@ export function MeetingsCard() {
 
 /** The section on My tasks: every open Notion task, also those without a due date. */
 export function NotionTasks() {
-  const t = useT(messages);
-  return (
-    <TasksSection title={t("notionTasks")}>
-      <Card className="py-4">
-        <CardContent className="px-4">
-          <Tasks timeZone={useTimeZone()} />
-        </CardContent>
-      </Card>
-    </TasksSection>
-  );
+  return <Tasks timeZone={useTimeZone()} />;
 }
 
 /** An email's first line in the agenda: its subject. */

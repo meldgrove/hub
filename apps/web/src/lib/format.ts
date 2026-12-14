@@ -2,6 +2,16 @@ import { useMemo } from "react";
 import { INTL_LOCALE, useLocale, type Locale } from "@/i18n";
 import { useTimeZone } from "@/hooks/use-me";
 
+/** Calendar date (YYYY-MM-DD) in the person's time zone. */
+export function dayInZone(timeZone: string | undefined, date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 3600],
   ["month", 30 * 24 * 3600],

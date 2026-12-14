@@ -8,14 +8,14 @@ import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@meldgrove/ui/field";
 import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
-import { AboutCard, AppearanceCard, KeyboardShortcutsCard } from "@meldgrove/ui/settings-cards";
+import { AboutCard, KeyboardShortcutsCard } from "@meldgrove/ui/settings-cards";
 import { useMe } from "@/hooks/use-me";
 import { browserTimeZone, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
 import { useRoleLabel } from "@/lib/labels";
 import { REPOSITORY_URL } from "@/lib/repository";
-import { useTheme } from "@/lib/theme";
+import { Appearance } from "./appearance";
 import { useModules } from "@/app/modules";
 import { useUpdateMe } from "@/hooks/use-update-me";
 import { timeZones } from "@/lib/time-zones";
@@ -141,7 +141,6 @@ function RegionCard({ me }: { me: Me }) {
 export function SettingsPage() {
   const t = useT(messages);
   const me = useMe();
-  const { theme, setTheme } = useTheme();
   const settings = useModules().flatMap((module) => module.settings ?? []);
   return (
     <Page className="max-w-3xl">
@@ -151,7 +150,7 @@ export function SettingsPage() {
       {settings.map(({ id, Component }) => (
         <Component key={id} />
       ))}
-      <AppearanceCard value={theme} onChange={setTheme} />
+      <Appearance />
       <KeyboardShortcutsCard />
       {/* The software's name, also when an installation renames the app. */}
       <AboutCard appName="Hub" repositoryUrl={REPOSITORY_URL} />

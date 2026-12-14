@@ -6,6 +6,7 @@ import type { CrmFollowUps, CrmFollowUpChange } from "@hub/shared/api/crm";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
 import { Card, CardContent } from "@meldgrove/ui/card";
+import { useQuietDay } from "@/app/quiet-mode";
 import { OverviewCard } from "@/components/overview-card";
 import { TasksSection } from "@/components/tasks-section";
 import { api, ApiError, errorMessage } from "@/lib/api";
@@ -122,10 +123,8 @@ function FollowUp({
   );
 }
 
-// A private panel, outside the agenda that feeds the AI morning brief.
-function Panel({ overview }: { overview: boolean }) {
-  const t = useT(crmMessages);
-  const accounts = useQuery({ ...connectionsQuery, refetchInterval: 60000 });
+function useFollowUps(load: boolean) {
+  const accounts = useQuery({ ...connectionsQuery, enabled: load, refetchInterval: 60000 });
   const crm = accounts.data?.crm;
   const binding = crm?.binding;
   const origin = crm?.origin;
@@ -133,15 +132,31 @@ function Panel({ overview }: { overview: boolean }) {
   const query = useQuery({
     queryKey: ["crm-follow-ups", binding],
     queryFn: ({ signal }) => api.post<CrmFollowUps>(path, { binding }, undefined, signal),
-    enabled: allowed,
+    enabled: load && allowed,
     gcTime: 0,
     retry: false,
     refetchInterval: 60000,
   });
-  if (!allowed || query.isPending) return null;
+  return { accounts, query, binding, origin, allowed };
+}
+
+/** Observe the panel's existing read. No extra CRM request or details in the agenda. */
+export function useNoDueFollowUps() {
+  const { accounts, query, allowed } = useFollowUps(false);
+  if (!accounts.isSuccess) return false;
+  if (!accounts.data.crm?.followUps) return true;
+  return allowed && query.isSuccess && query.data.items.every((item) => item.dueDate > query.data.today);
+}
+
+// A private panel, outside the agenda that feeds the AI morning brief.
+function Panel({ overview }: { overview: boolean }) {
+  const t = useT(crmMessages);
+  const onlyDue = !!useQuietDay() || overview;
+  const { query, binding, origin, allowed } = useFollowUps(true);
+  if (!allowed || !binding || !origin || query.isPending) return null;
   const data = query.data;
-  const items = data?.items.filter((item) => !overview || item.dueDate <= data.today);
-  if (overview && !query.isError && !items?.length) return null;
+  const items = data?.items.filter((item) => !onlyDue || item.dueDate <= data.today);
+  if (onlyDue && !query.isError && !items?.length) return null;
   const content = query.isError ? (
     <div role="alert">
       {t("problem")}{" "}

@@ -86,6 +86,10 @@ export type SwitchableModule = Extract<WebModule, { core?: false }>;
 /** Every module; `router.tsx` provides them. */
 export const ModulesContext = createContext<readonly WebModule[]>([]);
 
+/** A single illustration covers the empty Overview sections on a clear Monday. */
+export const ClearMondayContext = createContext(false);
+export const useClearMonday = () => useContext(ClearMondayContext);
+
 /** Every module, also those that are off (Administration → Modules). */
 export function useAllModules(): readonly WebModule[] {
   return useContext(ModulesContext);

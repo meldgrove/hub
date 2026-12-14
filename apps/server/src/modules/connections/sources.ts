@@ -91,9 +91,11 @@ async function read<T>(
 export async function calendarOf(
   person: Person,
   range: { start: Date; end: Date; timeZone?: string },
-): Promise<{ state: SourceState; items: CalendarEvent[] }> {
+): Promise<{ state: SourceState; items: CalendarEvent[]; complete: boolean }> {
   const result = await read(person, "google", "calendar", (_, token) => googleEvents(token, range));
-  return result.state === "ok" ? { state: "ok", items: result.value } : { state: result.state, items: [] };
+  return result.state === "ok"
+    ? { state: "ok", ...result.value }
+    : { state: result.state, items: [], complete: false };
 }
 
 /** One event of the person's main calendar with its description; null when it is not there. */
@@ -108,10 +110,11 @@ export async function calendarEventOf(
 /** Today's meetings in the person's main calendar, in their time zone, without declined ones and addresses. */
 export async function meetingsOf(person: Person, now = new Date()): Promise<MeetingList> {
   const timeZone = zoneOrUtc(person.timeZone);
-  const { start, end } = dayBounds(now, timeZone);
+  const { date, start, end } = dayBounds(now, timeZone);
   const events = await calendarOf(person, { start, end, timeZone });
   return {
     state: events.state,
+    ...(events.complete ? { completeDay: date } : {}),
     items: events.items.flatMap((event) =>
       event.response === "declined"
         ? []

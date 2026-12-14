@@ -110,6 +110,15 @@ MCP server while it is active, such as `get_meeting_log` for Meetings.
 **My tasks** gathers Logbook requests, Handbook reviews and optional
 Notion tasks for the signed-in person (`tasks` in a `WebModule`).
 
+**Appearance** under My settings lets you choose Light, Dark or Device
+setting. Pulling the cord in the lake illustration switches between light
+and dark. The choice stays in this browser.
+
+**[Quiet mode](connected-accounts.md#quiet-mode)** is a timed view shared
+by Overview and My tasks. It keeps overdue work, today's deadlines and
+the next timed meeting in view. An optional line holds one thing to focus
+on for this session, private to the tab.
+
 ### Meetings
 
 **Meeting log**: notes, a transcript and decisions from one meeting.

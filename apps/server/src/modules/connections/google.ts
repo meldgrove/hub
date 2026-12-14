@@ -250,7 +250,7 @@ function eventOf(event: GoogleEvent): CalendarEvent | null {
 export async function googleEvents(
   token: string,
   range: { start: Date; end: Date; timeZone?: string },
-): Promise<CalendarEvent[]> {
+): Promise<{ items: CalendarEvent[]; complete: boolean }> {
   const url = new URL(`${CALENDAR_API}/calendars/primary/events`);
   url.search = new URLSearchParams({
     timeMin: range.start.toISOString(),
@@ -260,13 +260,24 @@ export async function googleEvents(
     orderBy: "startTime",
     // Enough for a busy week (Coming up reads 7 days).
     maxResults: "250",
-    fields: `items(${EVENT_FIELDS})`,
+    fields: `nextPageToken,items(${EVENT_FIELDS})`,
   }).toString();
-  const answer = await providerJson<{ items?: GoogleEvent[] }>(
+  const answer = await providerJson<{ items?: GoogleEvent[]; nextPageToken?: string }>(
     "google",
     await providerFetch("google", url.toString(), { headers: auth(token) }),
   );
-  return (answer.items ?? []).flatMap((event) => eventOf(event) ?? []);
+  // Focus time and absences aren't meetings, but neither are they free time.
+  // Keep the normal meeting list even when we can't infer availability.
+  let complete = !answer.nextPageToken && Array.isArray(answer.items);
+  const items = (answer.items ?? []).flatMap((raw) => {
+    const event = eventOf(raw);
+    if (event) return [event];
+    if (raw.status !== "cancelled" && raw.eventType !== "birthday" && raw.eventType !== "workingLocation") {
+      complete = false;
+    }
+    return [];
+  });
+  return { items, complete };
 }
 
 /**

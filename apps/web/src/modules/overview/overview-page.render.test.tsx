@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@hub/shared/api/users";
+import { QuietSessionProvider } from "@/app/quiet-mode";
 import { ModulesContext, type WebModule } from "@/app/modules";
 import { renderWithProviders, stubFetch } from "@/test-utils";
 import { OverviewPage } from "./overview-page";
@@ -43,7 +44,9 @@ function renderPage(active: Me["modules"]) {
   return renderWithProviders(
     <ModulesContext.Provider value={modules}>
       <Suspense fallback={null}>
-        <OverviewPage />
+        <QuietSessionProvider>
+          <OverviewPage />
+        </QuietSessionProvider>
       </Suspense>
     </ModulesContext.Provider>,
   );
@@ -78,7 +81,9 @@ describe("MyTasksPage", () => {
     return renderWithProviders(
       <ModulesContext.Provider value={withTasks}>
         <Suspense fallback={null}>
-          <MyTasksPage />
+          <QuietSessionProvider>
+            <MyTasksPage />
+          </QuietSessionProvider>
         </Suspense>
       </ModulesContext.Provider>,
     );

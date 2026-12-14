@@ -5,8 +5,10 @@ import { api } from "@/lib/api";
 /** Read from the person's accounts each time; a short cache keeps page changes quick. */
 const fresh = { staleTime: 2 * 60_000, refetchOnWindowFocus: true, retry: 1 } as const;
 
-export function useMeetings() {
+export function useMeetings({ enabled = true, watch = false } = {}) {
   return useQuery({
+    enabled,
+    refetchInterval: watch ? fresh.staleTime : false,
     queryKey: ["overview", "meetings"] as const,
     queryFn: ({ signal }) => api.get<MeetingList>("/overview/meetings", undefined, signal),
     ...fresh,

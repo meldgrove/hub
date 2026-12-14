@@ -4,6 +4,7 @@ import { TASK_KINDS, type Task } from "@hub/shared/api/proposals";
 import { Badge } from "@meldgrove/ui/badge";
 import { Card, CardContent } from "@meldgrove/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useQuietDay } from "@/app/quiet-mode";
 import { TasksSection } from "@/components/tasks-section";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
@@ -35,17 +36,20 @@ export function LogbookTasks() {
   const t = useT(messages);
   const format = useFormatter();
   const tasks = useTasks();
+  const quietDay = useQuietDay();
+  const items = tasks.data?.items.filter((task) => !quietDay || (task.due && task.due <= quietDay)) ?? [];
+  if (quietDay && tasks.isSuccess && !items.length) return null;
   return (
     <TasksSection title={t("title")}>
       {tasks.isPending ? (
         <LoadingState />
       ) : tasks.isError ? (
         <ErrorState error={tasks.error} onRetry={() => void tasks.refetch()} />
-      ) : tasks.data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState icon={<CheckCircle2 />} title={t("noTasks")} description={t("noTasksHint")} />
       ) : (
         <ul className="grid gap-2">
-          {tasks.data.items.map((task) => (
+          {items.map((task) => (
             <li key={task.key}>
               <Card className="py-3">
                 <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4">
