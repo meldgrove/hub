@@ -6,7 +6,7 @@ import { getDb } from "../../db/client";
 import { users, switcherPairs } from "../../db/schema";
 import { config, resetConfigForTests } from "../../config";
 import { resetDatabase, createUser, request } from "../../test/helpers";
-import { switchIdentity } from "../../switch-access";
+import { switchAccess, switchIdentity } from "../../switch-access";
 import { change, receive, list } from "./service";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
@@ -140,6 +140,63 @@ it("keeps CRM visible after sign-out only for an enabled, exact Keycloak group m
   remote.mockResolvedValueOnce(Response.json({ ok: false }));
   expect(await list(person)).toEqual([]);
   expect(remote).toHaveBeenCalledTimes(1);
+});
+
+it("shares one live check across the menu and respects each app's group rules", async () => {
+  vi.stubEnv("DIRECTORY", "keycloak");
+  resetConfigForTests();
+  await resetDatabase();
+  const remote = fakePeers();
+  const owner = await switchIdentity((await createUser("superadmin")).id);
+  for (const app of peers) expect(await change(owner, { app, action: "connect", code: nonce() })).toBe(true);
+  const user = await createUser("member");
+  const person = await switchIdentity(user.id);
+  if (!person) throw new Error("Missing member");
+  await db
+    .update(users)
+    .set({ roleCheckedAt: new Date(1) })
+    .where(eq(users.id, user.id));
+  const account = person.issuer.replace("/realms/", "/admin/realms/") + "/users/" + person.subject;
+  let paths = ["/hub/people", "/staff"];
+  let reads = 0;
+  remote.mockImplementation(async (url) => {
+    const peer = peers.find((id) => url === address(id) + "/api/v1/hooks/switcher");
+    if (peer) {
+      const hash = createHmac("sha256", credentials.get(peer)!)
+        .update(JSON.stringify(["switcher-group", person.issuer, person.subject, "/staff"]))
+        .digest("base64url");
+      return Response.json({ keycloakGroupHashes: [hash] });
+    }
+    if (url === person.issuer + "/protocol/openid-connect/token")
+      return Response.json({ access_token: "keycloak" });
+    if (url === account) return Response.json({ id: person.subject, enabled: true });
+    if (url.startsWith(account + "/groups?")) {
+      reads++;
+      return Response.json(paths.map((path) => ({ id: path, name: "staff", path })));
+    }
+    throw new Error("Unexpected request");
+  });
+  const fromEvent = async () => {
+    const menu = await receive(address("event"), origin, {
+      action: "list",
+      app: "event",
+      identity: person,
+      token: credentials.get("event"),
+    });
+    return menu?.applications?.map((link) => link.name);
+  };
+  expect(await fromEvent()).toEqual(["Hub", "CRM", "IAM", "Helpdesk", "Backups"]);
+  expect(reads).toBe(1);
+  expect(await switchAccess(person)).toBeNull();
+  expect(await list(person)).toEqual([]);
+  paths = ["/staff/operations"];
+  expect(await fromEvent()).toEqual(["Helpdesk"]);
+  paths = ["/staff-other"];
+  expect(await fromEvent()).toEqual([]);
+  expect(reads).toBe(3);
+  await db.update(users).set({ staffDisabled: true }).where(eq(users.id, user.id));
+  paths = ["/hub"];
+  expect(await fromEvent()).toEqual([]);
 });
 
 it("hides stale links when a connection is removed during a check", async () => {

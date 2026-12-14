@@ -55,14 +55,22 @@ able to confirm access from current local assignments or fresh directory
 information. Unknown, denied and unavailable apps stay hidden. Opening a
 shortcut still requires the destination's sign-in and permission checks.
 
-With `DIRECTORY=keycloak`, Hub can recheck CRM access when a previously
-verified `groups` claim expires. CRM must have an active mapping to the
-same issuer and subject and use full group paths. It sends keyed hashes
-of the allowed paths for this person. Hub uses its existing directory
-client to check that the account is enabled and a direct group path
-matches exactly. This only controls the shortcut. No CRM session, role
-or grant is renewed. If groups are only available at sign-in, sign in
-directly to refresh them.
+With `DIRECTORY=keycloak`, Hub can check the same account again when
+previously verified groups expire. Each app must still have an active
+assignment for the same issuer and subject. Hub checks the enabled
+account and its direct group paths once per menu. A connected app sends
+keyed hashes of the allowed paths for this person. Hub keeps the
+memberships private.
+
+- CRM and Backups require an exact full path. IAM also accepts a
+  configured name for a top-level group. IAM superadmin groups count
+  only for people reviewed for that role.
+- Helpdesk and Hub also accept subgroups of their role groups.
+- Event checks local assignments or live IAM status independently.
+
+For external sign-in claims, use `groups` with full Keycloak group paths.
+If groups are only available at sign-in, sign in directly to refresh them.
+This check only controls shortcuts. It never renews a session, role or grant.
 
 The menu refreshes on focus and every 30 seconds. It keeps the current
 person's links visible while waiting for the result. Connected apps request

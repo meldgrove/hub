@@ -190,7 +190,7 @@ export function createKeycloakClient(options?: {
         throw error;
       });
       // A missing full path cannot establish an exact match for another app.
-      if (options?.requireEnabled) return groups.flatMap(({ path }) => (path ? [path] : []));
+      if (options?.requireEnabled) return groups.flatMap(({ path }) => (path?.startsWith("/") ? [path] : []));
       return groups.map((group) => group.path ?? `/${group.name}`);
     },
     async membersOf(groupPath) {
