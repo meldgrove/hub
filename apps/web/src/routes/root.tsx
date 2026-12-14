@@ -5,8 +5,9 @@ import { Toaster } from "@meldgrove/ui/sonner";
 import { Button } from "@meldgrove/ui/button";
 import { EmptyState } from "@meldgrove/ui/states";
 import { common } from "@/i18n/common";
-import { UIProvider, useT } from "@/i18n";
-import { useAppLocale } from "@/hooks/use-me";
+import { browserLocale, UIProvider, useT } from "@/i18n";
+import { CalmSessionProvider } from "@/app/calm-mode";
+import { useLoadedMe } from "@/hooks/use-me";
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -29,13 +30,16 @@ function NotFound() {
 
 /** Every page in the person's language (My settings); before sign-in, the browser's. */
 function Root() {
-  const locale = useAppLocale();
+  const me = useLoadedMe();
+  const locale = me?.locale ?? browserLocale();
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
   return (
     <UIProvider locale={locale}>
-      <Outlet />
+      <CalmSessionProvider key={me?.id} personId={me?.id}>
+        <Outlet />
+      </CalmSessionProvider>
       {/* Above the sticky save bars of forms, so a toast never covers Save. */}
       <Toaster richColors closeButton offset={{ bottom: 80 }} mobileOffset={{ bottom: 80 }} />
     </UIProvider>

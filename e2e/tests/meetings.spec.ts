@@ -29,6 +29,14 @@ test("people log a meeting: notes, a decision for the Logbook and a transcript",
 
   // Notes and a decision.
   await fiona.getByLabel("Notes").fill("Paper prices went up; recycled paper costs the same now.");
+  await fiona.getByRole("button", { name: "Calm mode", exact: true }).click();
+  await expect(fiona.getByRole("textbox", { name: "Transcript" })).toBeHidden();
+  await expect(fiona.getByLabel("Notes")).toHaveValue(
+    "Paper prices went up; recycled paper costs the same now.",
+  );
+  await fiona.getByRole("button", { name: "Show details" }).click();
+  await expect(fiona.getByRole("textbox", { name: "Transcript" })).toBeVisible();
+  await fiona.getByRole("button", { name: "End calm mode" }).click();
   await fiona.getByRole("button", { name: "Save notes" }).click();
   await expect(fiona.getByText("Notes saved")).toBeVisible();
   await fiona.getByRole("textbox", { name: "Decision", exact: true }).fill(DECISION);

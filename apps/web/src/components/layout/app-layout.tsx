@@ -3,7 +3,7 @@ import { updateTransport } from "@/lib/update-transport";
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, Search, ShieldCheck, X } from "lucide-react";
 import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
@@ -20,7 +20,8 @@ import { queryClient } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
 import { useModules } from "@/app/modules";
 import { adminNavigationFor, breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
-import { QuietSessionProvider } from "@/app/quiet-mode";
+import { clearCalmMode, useCalmSession } from "@/app/calm-mode";
+import { HeaderActions } from "./header-actions";
 import { PageCrumbsContext, type PageCrumbs } from "@/app/page-crumbs";
 import { useRoleLabel } from "@/lib/labels";
 import { useUpdateMe } from "@/hooks/use-update-me";
@@ -56,12 +57,7 @@ let lastHubPage: { pathname: string; search: Record<string, unknown> } = { pathn
 
 /** The signed-in Hub: its sidebar, and for admins the way into the administration at the right of the header. */
 export function AppLayout() {
-  const me = useMe();
-  return (
-    <QuietSessionProvider key={me.id}>
-      <HubFrame area="hub" />
-    </QuietSessionProvider>
-  );
+  return <HubFrame area="hub" />;
 }
 
 /** The administration: its own sidebar and two ways back to the Hub in the header. */
@@ -80,6 +76,9 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // The page on screen: `location` is already the next one while it loads, e.g. `/admin`.
   const shown = useRouterState({ select: (state) => state.resolvedLocation });
+  const [session] = useCalmSession();
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  if (openOn && (!session || openOn !== pathname)) setOpenOn(null);
   const roleLabel = useRoleLabel();
   const { theme, setTheme } = useTheme();
   const appName = useAuthConfig()?.appName || DEFAULT_APP_NAME;
@@ -137,6 +136,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
 
   const signOut = async () => {
     const result = await authClient.signOut();
+    clearCalmMode();
     queryClient.clear();
     finishSignOut(result.data);
   };
@@ -154,6 +154,22 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
 
   const frame = (
     <AppFrame
+      sidebarOpen={session ? openOn === pathname : undefined}
+      onSidebarOpenChange={
+        session
+          ? (open) => {
+              setOpenOn(open ? pathname : null);
+              // The shared frame writes its cookie after this callback even when controlled.
+              // Opening the sidebar for a moment must not change the usual layout on reload.
+              const cookie = document.cookie.split("; ").find((part) => part.startsWith("sidebar_state="));
+              queueMicrotask(() => {
+                document.cookie = cookie
+                  ? cookie + "; path=/; max-age=604800"
+                  : "sidebar_state=; path=/; max-age=0";
+              });
+            }
+          : undefined
+      }
       applications={applications}
       app={{ name: DEFAULT_APP_NAME, icon: appIcons.hub, href: area === "admin" ? "/admin" : "/" }}
       nav={nav}
@@ -172,14 +188,16 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       onSignOut={() => void signOut()}
       breadcrumbs={area === "admin" ? [{ label: appName, href: "/" }, ...breadcrumbs] : breadcrumbs}
       headerEnd={
-        hasRole(me.role, "superadmin") ? (
-          <>
-            <UpdateButton />
-            {headerEnd}
-          </>
-        ) : (
-          headerEnd
-        )
+        <>
+          {session && (
+            <HeaderLink label={t("search")} to="/search">
+              <Search />
+            </HeaderLink>
+          )}
+          <HeaderActions />
+          {hasRole(me.role, "superadmin") && <UpdateButton />}
+          {headerEnd}
+        </>
       }
       search={{
         find,
@@ -187,6 +205,11 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       }}
     >
       <PageCrumbsContext.Provider value={setPageCrumbs}>
+        {session?.intention.trim() && (
+          <p className="mx-auto max-w-4xl break-words px-5 pt-4 text-sm text-muted-foreground sm:px-8">
+            {session.intention}
+          </p>
+        )}
         <Outlet />
       </PageCrumbsContext.Provider>
     </AppFrame>

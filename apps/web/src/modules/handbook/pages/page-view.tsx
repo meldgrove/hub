@@ -47,6 +47,7 @@ import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
 import { cn } from "@meldgrove/ui/utils";
 import { initials, saveTextFile } from "../util";
+import { useCalmDetails } from "@/components/calm-details";
 import { useT } from "@/i18n";
 import { syncPoll } from "../git/api";
 import { GitSourceNotice, useFollowSync } from "../git/git-notice";
@@ -431,6 +432,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
   const queryClient = useQueryClient();
   const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { calm, toggle } = useCalmDetails();
   const article = useRef<HTMLElement>(null);
   useScrollToAnchor(true);
   const body = splitFrontmatter(page.markdown)?.body ?? page.body;
@@ -504,7 +506,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
             </p>
           ) : null}
 
-          <div className="mt-8 flex items-center gap-3">
+          <div hidden={calm} className="mt-8 flex items-center gap-3">
             <Avatar className="size-11">
               <AvatarFallback className="bg-amber-100 text-[0.9375rem] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
                 {initials(person)}
@@ -653,7 +655,8 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
             variant="article"
           />
 
-          {page.tags.length > 0 ? (
+          {toggle}
+          {!calm && page.tags.length > 0 ? (
             <div aria-label={t("tags")} className="mt-12 flex flex-wrap gap-2">
               {page.tags.map((tag) => (
                 <Link
@@ -668,7 +671,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
             </div>
           ) : null}
 
-          <Facts page={page} space={space} />
+          {!calm && <Facts page={page} space={space} />}
 
           {page.children.length > 0 ? (
             <section aria-labelledby="page-children" className="mt-10">
@@ -703,7 +706,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
             </section>
           ) : null}
 
-          {page.backlinks.length > 0 ? (
+          {!calm && page.backlinks.length > 0 ? (
             <section aria-labelledby="page-backlinks" className="mt-10">
               <h2 id="page-backlinks" className="mb-3 text-base font-bold">
                 {t("backlinks")}
@@ -727,7 +730,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
             </section>
           ) : null}
 
-          <p className="text-muted-foreground mt-10 border-t pt-5 text-xs">
+          <p hidden={calm} className="text-muted-foreground mt-10 border-t pt-5 text-xs">
             {page.updatedBy
               ? t("lastChange", {
                   time: format.relative(page.updatedAt),
@@ -746,7 +749,7 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
           </p>
         </article>
         <aside className="hidden pt-[13.5rem] @6xl:block">
-          <TableOfContents article={article} body={body} />
+          {!calm && <TableOfContents article={article} body={body} />}
         </aside>
       </div>
 

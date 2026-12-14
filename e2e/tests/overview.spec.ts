@@ -33,3 +33,35 @@ test("The overview and My tasks keep Logbook requests without a task provider", 
   await expect(oscar.getByText("Standing desks for everyone", { exact: false }).first()).toBeVisible();
   await oscar.context().close();
 });
+
+test("Calm mode follows the person across Hub and reloads without the private reminder", async ({
+  browser,
+}) => {
+  const page = await signIn(browser, "ada");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Calm mode").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator('[data-slot="sidebar"]')).toHaveAttribute("data-state", "collapsed");
+  await button("Calm mode options").click();
+  const reminder = page.getByRole("textbox", { name: /One thing to focus on/ });
+  await reminder.pressSequentially("Check the draft");
+  await button("25 min").click();
+  const timer = button("End calm mode").getByText(/^Calm until /);
+  await expect(timer).toBeVisible();
+  const end = await timer.innerText();
+  await page.getByRole("link", { name: "Open the administration" }).click();
+  await expect(page.getByRole("link", { name: "Back to Hub" })).toBeVisible();
+  await expect(page.getByText("Check the draft")).toBeVisible();
+  await page.reload();
+  await expect(timer).toHaveText(end);
+  await expect(page.getByText("Check the draft")).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to Hub" }).click();
+  await button("Show or hide the sidebar").click();
+  await sidebar(page).getByRole("link", { name: "My tasks" }).click();
+  await expect(button("Show everything")).toBeVisible();
+  await expect(page.locator('[data-slot="sidebar"]')).toHaveAttribute("data-state", "collapsed");
+  await page.keyboard.press("c");
+  await expect(button("Calm mode")).toBeVisible();
+  await expect(page.locator('[data-slot="sidebar"]')).toHaveAttribute("data-state", "expanded");
+  await page.context().close();
+});

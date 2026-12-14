@@ -114,10 +114,11 @@ Notion tasks for the signed-in person (`tasks` in a `WebModule`).
 setting. Pulling the cord in the lake illustration switches between light
 and dark. The choice stays in this browser.
 
-**[Quiet mode](connected-accounts.md#quiet-mode)** is a timed view shared
-by Overview and My tasks. It keeps overdue work, today's deadlines and
-the next timed meeting in view. An optional line holds one thing to focus
-on for this session, private to the tab.
+**[Calm mode](connected-accounts.md#calm-mode)** folds away the sidebar
+and secondary details across Hub. Overview and My tasks keep overdue
+work, today's deadlines and the next timed meeting in view. The mode and
+its optional timer survive reloads in this tab. The optional private
+reminder clears on reload.
 
 ### Meetings
 

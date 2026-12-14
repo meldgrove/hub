@@ -26,9 +26,13 @@ const tasks = [
   { title: "Undated idea", due: null },
 ].map((task) => ({ ...task, id: task.title, url: "https://example.org", source: "Office" }));
 
-function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", "logbook"]) {
+function openHub(
+  path: "/" | "/tasks",
+  modules: Me["modules"] = ["connections", "logbook"],
+  id = "7d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a10",
+) {
   const me: Me = {
-    id: "7d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a10",
+    id,
     email: "kim@example.org",
     name: "Kim Example",
     role: "member",
@@ -108,14 +112,14 @@ function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", 
     history: createMemoryHistory({ initialEntries: [path] }),
     queryClient: client,
   });
-  render(
+  const { unmount } = render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return { fetch, client, router, mail, dismiss, inbox, brief };
+  return { fetch, client, router, mail, dismiss, inbox, brief, unmount };
 }
 
 beforeEach(() => {
@@ -124,6 +128,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(today + "T12:00:00Z"));
 });
 afterEach(() => {
+  sessionStorage.clear();
+  localStorage.removeItem("meldgrove.shortcuts");
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -302,14 +308,131 @@ describe("Gmail on the overview", () => {
   });
 });
 
-describe("Quiet mode", () => {
+describe("Calm mode", () => {
+  it("starts immediately even just before a meeting and stays on without a timer", async () => {
+    const { client, unmount } = openHub("/tasks");
+    client.setQueryData(["overview", "meetings"], { state: "ok", items: [meeting("12:04")] });
+    await click("Calm mode");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Planning")).toBeInTheDocument();
+    await click("Calm mode options");
+    expect(screen.queryByText("25 min")).toBeNull();
+    expect(screen.getByText(/within five minutes/)).toBeInTheDocument();
+    unmount();
+    vi.setSystemTime(new Date(today + "T14:00:00Z"));
+    openHub("/tasks");
+    await click("Show everything");
+    expect(await screen.findByText("Undated idea")).toBeInTheDocument();
+    await click("End calm mode");
+    await click("Calm mode");
+    expect(screen.queryByText("Undated idea")).toBeNull();
+    expect(screen.getByText("Show everything")).toBeInTheDocument();
+  });
+
+  it("restores the original deadline, never the private line or another person's session", async () => {
+    const first = openHub("/tasks", []);
+    await click("Calm mode");
+    await click("Calm mode options");
+    fireEvent.change(focus(), { target: { value: "Private reminder" } });
+    fireEvent.keyDown(focus(), { key: "c" });
+    await click("25 min");
+    expect(JSON.stringify(sessionStorage)).not.toContain("Private reminder");
+    first.unmount();
+    vi.setSystemTime(new Date(today + "T12:06:00Z"));
+    const second = openHub("/", []);
+    expect(await screen.findByText("Calm until 13:25")).toBeInTheDocument();
+    await click("Calm mode options");
+    expect(focus()).toHaveValue("");
+    second.unmount();
+    openHub("/tasks", [], "another-person");
+    expect(await screen.findByRole("button", { name: "Calm mode" })).toBeInTheDocument();
+    expect(sessionStorage.getItem("hub.calm")).toBeNull();
+  });
+
+  it("ignores an expired timer on reload and still works with storage blocked", async () => {
+    const first = openHub("/tasks", []);
+    await click("Calm mode");
+    await click("Calm mode options");
+    await click("25 min");
+    first.unmount();
+    vi.setSystemTime(new Date(today + "T12:26:00Z"));
+    const second = openHub("/tasks", []);
+    expect(await screen.findByRole("button", { name: "Calm mode" })).toBeInTheDocument();
+    expect(sessionStorage.getItem("hub.calm")).toBeNull();
+    second.unmount();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    openHub("/tasks", []);
+    await click("Calm mode");
+    await click("End calm mode");
+  });
+
+  it("respects the single-letter preference and leaves the button available", async () => {
+    localStorage.setItem("meldgrove.shortcuts", "off");
+    openHub("/tasks", []);
+    const button = await screen.findByRole("button", { name: "Calm mode" });
+    fireEvent.keyDown(document, { key: "c" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("advances to the next meeting without ending an untimed session", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now: new Date(today + "T14:59:30Z"),
+      shouldAdvanceTime: true,
+    });
+    openHub("/tasks");
+    await click("Calm mode");
+    await screen.findByText("Planning");
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.getByText("Wrap-up")).toBeInTheDocument();
+    expect(screen.queryByText("Planning")).toBeNull();
+    await click("End calm mode");
+  });
+
+  it.each(["/", "/tasks"] as const)("updates due work after a night away on %s", async (path) => {
+    openHub(path);
+    await click("Calm mode");
+    await screen.findByText("Book a room");
+    expect(screen.queryByText("Tomorrow in Berlin")).toBeNull();
+    act(() => {
+      vi.setSystemTime(new Date(today + "T23:15:00Z"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(screen.getByText("Tomorrow in Berlin")).toBeInTheDocument();
+    if (path === "/") expect(screen.getByText(/Tuesday.*15 December/)).toBeInTheDocument();
+  });
+
+  it("can remove a timer without ending the view", async () => {
+    openHub("/tasks", []);
+    await screen.findByRole("button", { name: "Calm mode" });
+    fireEvent.keyDown(document, { key: "c" });
+    await click("Calm mode options");
+    await click("25 min");
+    await click("Calm mode options");
+    await click("When I turn it off");
+    act(() => {
+      vi.setSystemTime(new Date(today + "T13:00:00Z"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await click("End calm mode");
+    expect(sessionStorage.getItem("hub.calm")).toBeNull();
+  });
+
   it("shares the timer and private line across pages but reveals hidden work only on request", async () => {
     const { fetch, router } = openHub("/");
     expect(await screen.findByText("Invitation")).toBeInTheDocument();
-    await click("Quiet mode");
+    await click("Calm mode");
+    await click("Calm mode options");
     fireEvent.change(focus(), { target: { value: "Write opening" } });
     await click("Until 15:55");
-    expect(screen.getByText("Quiet until 15:55")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 15:55")).toBeInTheDocument();
     expect(screen.getByText("Planning")).toBeInTheDocument();
     expect(screen.queryByText("Wrap-up")).not.toBeInTheDocument();
     expect(screen.queryByText("Invitation")).not.toBeInTheDocument();
@@ -318,8 +441,8 @@ describe("Quiet mode", () => {
     expect(screen.getByText("Book a room")).toBeInTheDocument();
     await act(() => router.navigate({ to: "/tasks" }));
     expect(await screen.findByText(/Team budget/)).toBeInTheDocument();
-    expect(focus()).toHaveValue("Write opening");
-    expect(screen.getByText("Quiet until 15:55")).toBeInTheDocument();
+    expect(screen.getByText("Write opening")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 15:55")).toBeInTheDocument();
     expect(screen.getByText("Order chairs")).toBeInTheDocument();
     expect(screen.getByText("Book a room")).toBeInTheDocument();
     expect(screen.queryByText(/New office/)).not.toBeInTheDocument();
@@ -329,38 +452,43 @@ describe("Quiet mode", () => {
     expect(screen.getByText(/New office/)).toBeInTheDocument();
     expect(screen.getByText("Undated idea")).toBeInTheDocument();
     expect(screen.getByText("Tomorrow in Berlin")).toBeInTheDocument();
+    await click("Calm mode options");
     fireEvent.change(focus(), { target: { value: "Rewrite opening" } });
+    fireEvent.keyDown(focus(), { key: "Enter" });
     await act(() => router.navigate({ to: "/" }));
-    expect(focus()).toHaveValue("Rewrite opening");
+    expect(screen.getByText("Rewrite opening")).toBeInTheDocument();
     expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
-    await click("End quiet mode");
+    await click("End calm mode");
     expect(screen.getByText("Coming up")).toBeInTheDocument();
-    await click("Quiet mode");
+    await click("Calm mode");
+    await click("Calm mode options");
     expect(focus()).toHaveValue("");
     expect(JSON.stringify(fetch.mock.calls)).not.toContain("opening");
   });
 
   it("shortens a session for an earlier meeting, never extends it and ends inside the buffer", async () => {
     const { client } = openHub("/tasks");
-    await click("Quiet mode");
+    await click("Calm mode");
+    await click("Calm mode options");
     await click("Until 15:55");
     const replace = (time: string) =>
       client.setQueryData(["overview", "meetings"], { state: "ok", items: [meeting(time)] });
     replace("12:30");
-    expect(await screen.findByText("Quiet until 13:25")).toBeInTheDocument();
+    expect(await screen.findByText("Calm until 13:25")).toBeInTheDocument();
     replace("14:00");
     await waitFor(() => expect(screen.getByText("15:00–17:00")).toBeInTheDocument());
-    expect(screen.getByText("Quiet until 13:25")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 13:25")).toBeInTheDocument();
     replace("12:04");
-    expect(await screen.findByRole("button", { name: "Quiet mode" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Calm mode" })).toBeInTheDocument();
     expect(screen.getByText("Undated idea")).toBeInTheDocument();
   });
 
   it("works without connected accounts and restores the page on waking after expiry", async () => {
     const { fetch } = openHub("/tasks", []);
-    await click("Quiet mode");
+    await click("Calm mode");
+    await click("Calm mode options");
     await click("25 min");
-    expect(screen.getByText("Quiet until 13:25")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 13:25")).toBeInTheDocument();
     expect(screen.queryByText("No module with tasks is on")).not.toBeInTheDocument();
     act(() => {
       vi.setSystemTime(new Date(today + "T12:26:00Z"));
@@ -373,12 +501,13 @@ describe("Quiet mode", () => {
   it("keeps a failed calendar visible and still offers both fixed durations", async () => {
     const { client } = openHub("/tasks");
     client.setQueryData(["overview", "meetings"], { state: "reconnect", items: [] });
-    await click("Quiet mode");
-    expect(screen.getByText(/Calendar unavailable/)).toBeInTheDocument();
+    await click("Calm mode");
+    await click("Calm mode options");
+    expect(screen.getAllByText(/Calendar unavailable/).length).toBeGreaterThan(0);
     expect(screen.getByText("25 min")).toBeInTheDocument();
     await click("60 min");
     expect(screen.getByText(/Calendar unavailable/)).toBeInTheDocument();
-    expect(screen.getByText("Quiet until 14:00")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 14:00")).toBeInTheDocument();
   });
 
   it("skips all-day and past events and only offers time that fits before the next meeting", async () => {
@@ -391,11 +520,12 @@ describe("Quiet mode", () => {
         meeting("12:20"),
       ],
     });
-    await click("Quiet mode");
+    await click("Calm mode");
+    await click("Calm mode options");
     expect(screen.queryByText("25 min")).not.toBeInTheDocument();
     expect(screen.queryByText("60 min")).not.toBeInTheDocument();
     await click("Until 13:15");
-    expect(screen.getByText("Quiet until 13:15")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 13:15")).toBeInTheDocument();
     expect(screen.getAllByText("Planning")).toHaveLength(1);
   });
 
@@ -410,7 +540,8 @@ describe("Quiet mode", () => {
       today,
     });
     expect(await screen.findByText("No meetings today")).toBeInTheDocument();
-    await click("Quiet mode");
+    await click("Calm mode");
+    await click("Calm mode options");
     await click("25 min");
     expect(screen.queryByText("No meetings today")).not.toBeInTheDocument();
     expect(screen.queryByText("Needs you today")).not.toBeInTheDocument();
@@ -418,7 +549,7 @@ describe("Quiet mode", () => {
     await click("Show everything");
     expect(screen.getByText("No meetings today")).toBeInTheDocument();
     await click("Show less");
-    expect(screen.getByText("Quiet until 13:25")).toBeInTheDocument();
+    expect(screen.getByText("Calm until 13:25")).toBeInTheDocument();
     expect(screen.queryByText("No meetings today")).not.toBeInTheDocument();
   });
 });

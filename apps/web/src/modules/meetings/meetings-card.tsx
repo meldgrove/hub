@@ -3,7 +3,7 @@ import { NotebookPen } from "lucide-react";
 import { Button } from "@meldgrove/ui/button";
 import { Skeleton } from "@meldgrove/ui/skeleton";
 import { EmptyState, ErrorState } from "@meldgrove/ui/states";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { useClearMonday } from "@/app/modules";
 import { OverviewCard } from "@/components/overview-card";
 import { useT } from "@/i18n";
@@ -40,11 +40,11 @@ function Content({ query }: { query: ReturnType<typeof useMeetingsOverview> }) {
 /** The overview's card: meetings to log. */
 export function MeetingsCard() {
   const t = useT(messages);
-  const quietDay = useQuietDay();
+  const calmDay = useCalmDay();
   const clearMonday = useClearMonday();
   const query = useMeetingsOverview();
   if (clearMonday) return null;
-  if (quietDay) {
+  if (calmDay) {
     if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (!query.data || query.data.state === "ok") return null;
     return (

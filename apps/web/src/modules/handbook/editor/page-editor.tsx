@@ -9,6 +9,7 @@ import { Button } from "@meldgrove/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meldgrove/ui/sheet";
 import { cn } from "@meldgrove/ui/utils";
+import { HeaderActions } from "@/components/layout/header-actions";
 import { defineMessages, useT } from "@/i18n";
 import { bodyOf, valuesOf, withBody, withValues, type Values } from "./file";
 import { PropertiesForm, propertyErrors } from "./properties-form";
@@ -290,16 +291,22 @@ export function PageEditor(props: PageEditorProps) {
   return (
     <div className="flex min-h-svh flex-col">
       <header className="bg-background/90 supports-[backdrop-filter]:bg-background/75 sticky top-0 z-40 border-b backdrop-blur">
-        <div className="flex h-14 items-center gap-1.5 px-2 sm:gap-2.5 sm:px-4">
+        <div className="flex min-h-14 flex-wrap items-center gap-1.5 px-2 py-2 sm:gap-2.5 sm:px-4">
           {props.back}
-          <div className="flex min-w-0 flex-1 items-center gap-3 text-sm">
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-3 text-sm",
+              props.status && "max-md:order-last max-md:basis-full max-md:px-2",
+            )}
+          >
             <span className="hidden min-w-0 truncate md:inline">{props.context}</span>
             {props.status ? (
-              <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[0.8125rem] [&>svg]:size-3.5 [&>svg]:shrink-0">
+              <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 wrap-anywhere text-[0.8125rem] [&>svg]:size-3.5 [&>svg]:shrink-0">
                 {props.status}
               </span>
             ) : null}
           </div>
+          <HeaderActions compact />
           {props.blocked ? null : (
             <>
               <div

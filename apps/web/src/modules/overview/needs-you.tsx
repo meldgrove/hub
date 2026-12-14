@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, ListChecks, Sparkles } from "lucide-react";
 import { orderAgenda, standingOf, type AgendaItem } from "@hub/shared/api/agenda";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { useClearMonday, type AgendaPart } from "@/app/modules";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
@@ -13,7 +13,7 @@ import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useFormatter } from "@/lib/format";
 import { AGENDA_DAYS, useAgenda, useAgendaParts } from "./agenda-api";
-import { quietMessages } from "./quiet-messages";
+import { calmMessages } from "./calm-messages";
 import { messages } from "./messages";
 
 /** A path in the Hub, not another site. */
@@ -119,30 +119,30 @@ export function AgendaRow({ item, part, today }: { item: AgendaItem; part: Agend
 export function NeedsYouCard() {
   const t = useT(messages);
   const tc = useT(common);
-  const tq = useT(quietMessages);
-  const quietDay = useQuietDay();
+  const tq = useT(calmMessages);
+  const calmDay = useCalmDay();
   const clearMonday = useClearMonday();
   const locale = useLocale();
   const parts = useAgendaParts();
-  const results = useAgenda(parts, AGENDA_DAYS, { watch: !quietDay });
+  const results = useAgenda(parts, AGENDA_DAYS, { watch: !calmDay });
   if (parts.length === 0) return null;
 
   const loaded = results.flatMap((result, index) =>
     result.data ? [{ part: parts[index]!, data: result.data }] : [],
   );
-  const today = quietDay ?? loaded[0]?.data.today;
+  const today = calmDay ?? loaded[0]?.data.today;
   const partOf = new Map(parts.map((part) => [part.source, part]));
   const items = today
     ? orderAgenda(
         loaded.flatMap(({ data }) => data.items),
         today,
-      ).filter((item) => needsYouToday(item, today) && (!quietDay || item.due !== null))
+      ).filter((item) => needsYouToday(item, today) && (!calmDay || item.due !== null))
     : [];
   const pending = results.some((result) => result.isPending);
   const failed = results.flatMap((result, index) =>
     result.isError ? [{ part: parts[index]!, retry: result.refetch }] : [],
   );
-  const rest = quietDay ? 0 : loaded.reduce((sum, { data }) => sum + data.rest, 0);
+  const rest = calmDay ? 0 : loaded.reduce((sum, { data }) => sum + data.rest, 0);
   const notices = loaded.flatMap(({ part, data }) =>
     data.state !== "ok" && part.State ? [{ part, state: data.state }] : [],
   );
@@ -151,7 +151,7 @@ export function NeedsYouCard() {
     const State = part.State!;
     return <State key={part.source} state={state} />;
   });
-  if ((quietDay || clearMonday) && !pending && !items.length && !failed.length) {
+  if ((calmDay || clearMonday) && !pending && !items.length && !failed.length) {
     if (!rest) return sourceNotices;
     return (
       <Link to="/tasks" className="text-muted-foreground w-fit text-sm hover:underline">
@@ -163,7 +163,7 @@ export function NeedsYouCard() {
     <OverviewCard
       id="overview-needs-you"
       title={t("needsYou")}
-      hint={quietDay ? tq("due") : t("needsYouHint")}
+      hint={calmDay ? tq("due") : t("needsYouHint")}
       icon={<ListChecks />}
     >
       {items.length > 0 && today ? (
@@ -183,7 +183,7 @@ export function NeedsYouCard() {
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
         </div>
-      ) : !quietDay && items.length === 0 && failed.length === 0 ? (
+      ) : !calmDay && items.length === 0 && failed.length === 0 ? (
         <EmptyState title={t("nothing")} description={t("nothingText")} />
       ) : null}
       {failed.length + notices.length > 0 || rest > 0 ? (

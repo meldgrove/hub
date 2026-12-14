@@ -1,7 +1,7 @@
 import { LayoutDashboard } from "lucide-react";
 import { EmptyState } from "@meldgrove/ui/states";
 import { ClearMondayContext, useModules, type OverviewPart } from "@/app/modules";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { useMe, useTimeZone } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
@@ -11,7 +11,7 @@ import { messages } from "./messages";
 import { NeedsYouCard } from "./needs-you";
 import { ClearingCard, MuseumPrint } from "./moments";
 import { useDayMoments } from "./use-day-moments";
-import { QuietPage } from "./quiet-page";
+import { CalmPage, useDayClock } from "./calm-page";
 
 type Key = "greetingMorning" | "greetingDay" | "greetingEvening";
 
@@ -37,37 +37,38 @@ export function OverviewPage() {
   const me = useMe();
   const format = useFormatter();
   const timeZone = useTimeZone();
-  const now = new Date();
+  const now = useDayClock();
   const firstName = (me.name || me.email).split(/\s+/)[0] ?? "";
   const parts = useModules().flatMap((module) => module.overview ?? []);
   const at = (place: OverviewPart["place"]) => parts.filter((part) => part.place === place);
   const header = at("header");
   return (
-    <QuietPage
+    <CalmPage
       page="overview"
+      now={now}
       title={t(greetingFor(now, timeZone), { name: firstName })}
       description={format.day(now.toISOString())}
       actions={render(header)}
     >
       <Day today={[...at("top"), ...at("today")]} />
-    </QuietPage>
+    </CalmPage>
   );
 }
 
 function Day({ today }: { today: OverviewPart[] }) {
   const t = useT(messages);
   const agenda = useAgendaParts();
-  const quietDay = useQuietDay();
+  const calmDay = useCalmDay();
   const { day, gap, clearMonday, comingUp } = useDayMoments();
   if (!today.length && !agenda.length) {
-    return quietDay ? null : (
+    return calmDay ? null : (
       <EmptyState icon={<LayoutDashboard />} title={t("empty")} description={t("emptyText")} />
     );
   }
   return (
     <ClearMondayContext.Provider value={clearMonday}>
-      <section aria-labelledby={quietDay ? undefined : "overview-today"} className="grid gap-4 empty:hidden">
-        {!quietDay && (
+      <section aria-labelledby={calmDay ? undefined : "overview-today"} className="grid gap-4 empty:hidden">
+        {!calmDay && (
           <h2 id="overview-today" className="text-lg font-semibold">
             {t("today")}
           </h2>
@@ -80,7 +81,7 @@ function Day({ today }: { today: OverviewPart[] }) {
         {render(today)}
         <NeedsYouCard />
       </section>
-      {!quietDay && comingUp && agenda.length > 0 ? (
+      {!calmDay && comingUp && agenda.length > 0 ? (
         <section aria-labelledby="overview-coming-up" className="grid gap-4">
           <div>
             <h2 id="overview-coming-up" className="text-lg font-semibold">

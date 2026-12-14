@@ -2,7 +2,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { Me } from "@hub/shared/api/users";
 import { hasRole, type Role } from "@hub/shared/roles";
 import { api } from "@/lib/api";
-import { browserLocale, browserTimeZone, type Locale } from "@/i18n";
+import { browserTimeZone } from "@/i18n";
 
 export const meQuery = { queryKey: ["me"] as const, queryFn: () => api.get<Me>("/me"), staleTime: 60_000 };
 
@@ -15,13 +15,8 @@ export function useMe(): Me {
  * The signed-in person once the app has loaded them, without fetching: the
  * sign-in page and the root route read it too.
  */
-function useLoadedMe(): Me | undefined {
+export function useLoadedMe(): Me | undefined {
   return useQuery({ ...meQuery, enabled: false }).data;
-}
-
-/** The person's language; before sign-in, the browser's. */
-export function useAppLocale(): Locale {
-  return useLoadedMe()?.locale ?? browserLocale();
 }
 
 /** The person's time zone; without one, the browser's. */

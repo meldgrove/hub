@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useModules } from "@/app/modules";
-import { useQuietSession } from "@/app/quiet-mode";
+import { useCalmSession } from "@/app/calm-mode";
 import { useTimeZone } from "@/hooks/use-me";
 import { dayInZone } from "@/lib/format";
 import { useMeetings, useNoDueFollowUps } from "@/modules/connections";
@@ -40,7 +40,7 @@ function useClearing(read: Read | null) {
 }
 
 export function useDayMoments() {
-  const [session] = useQuietSession();
+  const [session] = useCalmSession();
   const modules = useModules();
   const enabled = modules.some((module) => module.id === "connections") && !session;
   const zone = useTimeZone();
