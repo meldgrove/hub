@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -11,7 +10,6 @@ import {
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
-import type { Brief, BriefPoint } from "@hub/shared/api/brief";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
@@ -20,10 +18,13 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { EmptyState } from "@meldgrove/ui/states";
 import { useQuietDay } from "@/app/quiet-mode";
 import { useClearMonday } from "@/app/modules";
+import { useNowAt } from "@/hooks/use-now-at";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
+import { DismissEmailButton } from "@/modules/connections";
 import { useBrief, useWriteBrief } from "./api";
+import { useCurrentBrief, type CurrentBrief, type CurrentPoint } from "./current";
 import { messages } from "./messages";
 
 /** The server writes a brief again after ten minutes. */
@@ -34,7 +35,7 @@ const ICONS = { meeting: CalendarDays, email: Mail, task: CheckSquare, decision:
 /** A path in the Hub (a decision), not another site. */
 const isOwnPage = (url: string) => url.startsWith("/") && !url.startsWith("//");
 
-function Point({ point }: { point: BriefPoint }) {
+function Point({ point }: { point: CurrentPoint }) {
   const t = useT(messages);
   const Icon = point.kind ? ICONS[point.kind] : Circle;
   return (
@@ -75,12 +76,14 @@ function Point({ point }: { point: BriefPoint }) {
           </>
         ) : null}
       </span>
+      {point.email && <DismissEmailButton item={point.email} />}
     </li>
   );
 }
 
-function ReadyBrief({ brief }: { brief: Brief }) {
+function ReadyBrief({ brief }: { brief: CurrentBrief }) {
   const t = useT(messages);
+  if (brief.cleared) return null;
   if (!brief.summary && brief.points.length === 0) {
     if (brief.unread.length) return <p>{t("incomplete")}</p>;
     return <EmptyState title={t("nothing")} description={t("nothingText")} icon={<Sparkles />} />;
@@ -99,17 +102,6 @@ function ReadyBrief({ brief }: { brief: Brief }) {
   );
 }
 
-/** True from `at` (ms) on; re-renders when that moment comes. */
-function useReached(at: number | null) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (at === null || at <= Date.now()) return;
-    const timer = setTimeout(() => setTick((tick) => tick + 1), at - Date.now());
-    return () => clearTimeout(timer);
-  }, [at]);
-  return at !== null && at <= Date.now();
-}
-
 /** The morning brief at the top of the overview. Hidden without an AI model or when turned off. */
 export function BriefCard() {
   const t = useT(messages);
@@ -117,10 +109,12 @@ export function BriefCard() {
   const query = useBrief();
   const write = useWriteBrief();
   const state = query.data;
-  const written = state?.state === "ready" && state.brief ? Date.parse(state.brief.createdAt) : null;
+  const brief = useCurrentBrief(state?.brief);
+  const rewriteAt =
+    state?.state === "ready" && brief ? Date.parse(brief.createdAt) + REWRITE_AFTER_MS : Infinity;
   const quietDay = useQuietDay();
   const clearMonday = useClearMonday();
-  const canRewrite = useReached(written === null ? null : written + REWRITE_AFTER_MS);
+  const canRewrite = useNowAt([rewriteAt]) >= rewriteAt;
   if (query.isError || !state || state.state === "unavailable" || state.state === "off") {
     if (!quietDay && query.isPending) return <Skeleton className="h-32" aria-hidden />;
     return null;
@@ -128,7 +122,6 @@ export function BriefCard() {
 
   const start = () => write.mutate(undefined, { onError: (error) => toast.error(errorMessage(error)) });
   const busy = write.isPending || state.state === "writing";
-  const brief = state.brief;
   const unread = brief?.unread.length ? (
     <Alert>
       <TriangleAlert />
@@ -138,6 +131,19 @@ export function BriefCard() {
     </Alert>
   ) : null;
   if (quietDay && state.state !== "failed") return unread;
+  if (state.state === "ready" && brief?.cleared) {
+    return (
+      <>
+        {unread}
+        {canRewrite && (
+          <Button type="button" className="w-fit" variant="ghost" size="sm" onClick={start} disabled={busy}>
+            <Sparkles aria-hidden />
+            {t("updateBrief")}
+          </Button>
+        )}
+      </>
+    );
+  }
   if (clearMonday && state.state === "ready" && !brief?.summary && !brief?.points.length && !unread)
     return null;
 
@@ -197,7 +203,7 @@ export function BriefCard() {
       );
       break;
     case "ready":
-      body = <ReadyBrief brief={state.brief!} />;
+      body = <ReadyBrief brief={brief!} />;
       break;
   }
 

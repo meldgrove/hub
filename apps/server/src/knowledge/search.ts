@@ -354,10 +354,23 @@ async function ranked(db: DbOrTx, query: string, limit: number, signal: AbortSig
 /** References in a text, as documents have them (such as `LB-12`). */
 const REFS = /\b[A-Z][A-Z0-9]{0,9}-\d{1,9}\b/g;
 
+type MatchKind = {
+  sources: string[];
+  types: string[] | null;
+  /** Require a direct reference or the meeting title as a phrase in the document title. */
+  titleOnly?: boolean;
+};
+
+const phrase = (title: string) =>
+  ` ${title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+
 /**
  * The documents that clearly belong to a text with a title, such as a
  * meeting's title and description (meeting prep), best first: those whose
- * reference it names (`LB-12`), those with every word of the title when the
+ * reference or path it names (`LB-12`), those with every word of the title when the
  * title has at least two words that narrow a search, and those found both
  * by words and by meaning for the whole text. Nothing merely near in
  * meaning or sharing a word or two. Up to `limit` of each kind (`types` of
@@ -366,12 +379,12 @@ const REFS = /\b[A-Z][A-Z0-9]{0,9}-\d{1,9}\b/g;
 export async function strongMatches<K extends string>(
   db: DbOrTx,
   viewer: Viewer,
-  text: { title: string; body: string },
-  kinds: Record<K, { sources: string[]; types: string[] | null }>,
+  text: { title: string; body: string; paths?: string[] },
+  kinds: Record<K, MatchKind>,
   limit: number,
   signal: AbortSignal,
 ): Promise<Record<K, SearchHit[]>> {
-  const wanted = Object.entries(kinds) as [K, { sources: string[]; types: string[] | null }][];
+  const wanted = Object.entries(kinds) as [K, MatchKind][];
   const scope: Scope = {
     hidden: await hiddenSources(db),
     only: [...new Set(wanted.flatMap(([, kind]) => kind.sources))],
@@ -379,12 +392,21 @@ export async function strongMatches<K extends string>(
   };
   const whole = `${text.title}\n${text.body}`;
   const refs = [...new Set(whole.toUpperCase().match(REFS) ?? [])].slice(0, 20);
+  const paths = text.paths ?? [];
   const [named, titled, words, meaning] = await Promise.all([
-    refs.length > 0
+    refs.length || paths.length
       ? db
           .select()
           .from(knowledgeDocuments)
-          .where(and(inArray(sql`upper(${knowledgeDocuments.ref})`, refs), visible(scope)))
+          .where(
+            and(
+              or(
+                inArray(sql`upper(${knowledgeDocuments.ref})`, refs),
+                inArray(knowledgeDocuments.path, paths),
+              ),
+              visible(scope),
+            ),
+          )
       : Promise.resolve([]),
     // Only the title's words, so that none of it reads as search syntax ("or", quotes).
     searchWords(db, text.title).then((titleWords) =>
@@ -394,23 +416,26 @@ export async function strongMatches<K extends string>(
     semanticMatches(db, whole, 20, visible(scope), signal),
   ]);
   const near = new Set(meaning.map((match) => match.documentId));
-  const rows = [
-    ...named,
-    ...titled.filter((found) => found.precise).map((found) => found.row),
-    ...words.filter((found) => near.has(found.row.id)).map((found) => found.row),
-  ];
-  const unique = rows.filter((row, index) => rows.findIndex((other) => other.id === row.id) === index);
+  const precise = titled.filter((found) => found.precise).map((found) => found.row);
+  const related = words.filter((found) => near.has(found.row.id)).map((found) => found.row);
+  const title = phrase(text.title);
   return Object.fromEntries(
-    wanted.map(([key, kind]) => [
-      key,
-      unique
-        .filter(
-          (row) =>
-            kind.sources.includes(row.source) && (kind.types === null || kind.types.includes(row.type)),
-        )
-        .slice(0, limit)
-        .map((row) => hitOf(row, null)),
-    ]),
+    wanted.map(([key, kind]) => {
+      const rows = kind.titleOnly
+        ? [...named, ...precise.filter((row) => phrase(row.title).includes(title))]
+        : [...named, ...precise, ...related];
+      const unique = rows.filter((row, index) => rows.findIndex((other) => other.id === row.id) === index);
+      return [
+        key,
+        unique
+          .filter(
+            (row) =>
+              kind.sources.includes(row.source) && (kind.types === null || kind.types.includes(row.type)),
+          )
+          .slice(0, limit)
+          .map((row) => hitOf(row, null)),
+      ];
+    }),
   ) as Record<K, SearchHit[]>;
 }
 

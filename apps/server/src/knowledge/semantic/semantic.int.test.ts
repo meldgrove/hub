@@ -477,10 +477,14 @@ describe("search by meaning", () => {
       db,
       await personViewer(db, member),
       meeting,
-      { pages: { sources: ["pages"], types: null } },
+      {
+        pages: { sources: ["pages"], types: null },
+        byTitle: { sources: ["pages"], types: null, titleOnly: true },
+      },
       3,
       never,
     );
     expect(found.pages.map((hit) => hit.title)).toEqual(["Book a meeting room"]);
+    expect(found.byTitle).toEqual([]);
   });
 });

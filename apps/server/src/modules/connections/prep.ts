@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { MeetingPrep } from "@hub/shared/api/overview";
+import { config } from "../../config";
 import { getDb, type DbOrTx } from "../../db/client";
 import { teams, users, userTeams } from "../../db/schema";
 import { personViewer } from "../../knowledge/readers";
@@ -96,6 +97,20 @@ function plain(description: string): string {
     .slice(0, DESCRIPTION_CHARS);
 }
 
+/** Keep explicit Hub links, including destinations a calendar hides behind HTML link text. */
+function linkedPaths(description: string) {
+  const origin = config().APP_URL;
+  const paths = new Set<string>();
+  for (const match of description.matchAll(/(?:^|[\s"'(=<>])((?:https?:\/\/|\/handbook\/)[^\s"'<>)]*)/gi)) {
+    const url = URL.parse(match[1]!, origin);
+    if (url?.origin === origin && url.pathname.startsWith("/handbook/")) {
+      paths.add(url.pathname.replace(/[.,/]+$/, ""));
+      if (paths.size >= 20) break;
+    }
+  }
+  return [...paths];
+}
+
 /** The addresses of the others invited (no rooms). */
 const othersOf = (meeting: CalendarEvent) =>
   meeting.attendees.flatMap((attendee) => (attendee.self ? [] : [attendee.email]));
@@ -110,14 +125,14 @@ export async function prepFor(
   const db = getDb();
   const { people, guests } = await whoIsComing(db, personId, othersOf(meeting));
   const viewer = await personViewer(db, personId);
-  const text = { title: meeting.title ?? "", body: plain(description) };
+  const text = { title: meeting.title ?? "", body: plain(description), paths: linkedPaths(description) };
   const { decisions, pages } = await strongMatches(
     db,
     viewer,
     text,
     {
       decisions: { sources: ["logbook"], types: ["decision"] },
-      pages: { sources: ["handbook"], types: null },
+      pages: { sources: ["handbook"], types: null, titleOnly: true },
     },
     MOST,
     signal,

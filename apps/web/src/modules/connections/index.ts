@@ -78,5 +78,5 @@ export const connectionsModule: WebModule = {
 // For other modules.
 export { useNoDueFollowUps } from "./crm-follow-ups";
 export { useMeetings } from "./day-api";
-export { NextMeeting } from "./day";
+export { DismissEmailButton, NextMeeting } from "./day";
 export { useConnectResult } from "./connections-card";

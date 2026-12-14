@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BriefState } from "@hub/shared/api/brief";
 import type { Me } from "@hub/shared/api/users";
 import { ThemeProvider } from "@/lib/theme";
 import { createAppRouter } from "@/router";
@@ -51,11 +52,26 @@ function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", 
   ];
   const dismiss = { status: 204 };
   const inbox = { revision: "initial" };
+  const brief: BriefState = {
+    state: "ready",
+    scheduledAt: null,
+    brief: {
+      date: today,
+      createdAt: today + "T11:05:00Z",
+      summary: "Plan the review and confirm the invitation.",
+      points: [
+        { kind: "meeting", text: "Prepare for the review.", url: null, endsAt: today + "T12:00:00Z" },
+        { kind: "email", text: "Confirm the invitation.", url: mail[0]!.url, receivedAt: mail[0]!.at },
+      ],
+      unread: [],
+    },
+  };
   const fetch = routeFetch({
     "GET /api/v1/me": { body: me },
     "GET /api/v1/auth-config": { body: { appName: "Hub" } },
     "GET /api/v1/switcher": { body: { applications: [] } },
     "GET /api/v1/connections": { body: { crm: null } },
+    "GET /api/v1/brief": { body: brief },
     "GET /api/v1/overview/meetings": { body: { state: "ok", items: [meeting("15:00"), later] } },
     "GET /api/v1/overview/tasks": { body: { state: "ok", sources: 1, items: tasks } },
     "GET /api/v1/logbook/tasks": {
@@ -99,7 +115,7 @@ function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", 
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return { fetch, client, router, mail, dismiss, inbox };
+  return { fetch, client, router, mail, dismiss, inbox, brief };
 }
 
 beforeEach(() => {
@@ -115,6 +131,118 @@ afterEach(() => {
 
 const click = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
 const focus = () => screen.getByRole("textbox", { name: /One thing/ });
+
+describe("Morning brief on Overview", () => {
+  const card = () => screen.queryByRole("region", { name: "Your morning brief" });
+
+  it("retires the meeting in both cards on an open page, including briefs with only a calendar link", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now: new Date(today + "T11:59:30Z"),
+      shouldAdvanceTime: true,
+    });
+    const { client, brief, fetch } = openHub("/", ["connections", "brief"]);
+    const url = "https://calendar.example.org/review";
+    brief.brief!.points[0] = { kind: "meeting", text: "Prepare for the review.", url };
+    const current = { ...meeting("11:00"), url, title: "Budget review", end: today + "T12:00:00Z" };
+    const allDay = {
+      ...meeting("00:00"),
+      allDay: true,
+      title: "Conference",
+      start: today,
+      end: "2026-12-15",
+    };
+    client.setQueryData(["overview", "meetings"], { state: "ok", items: [allDay, current, later] });
+    await screen.findByText("Budget review");
+    await screen.findByText("Prepare for the review.");
+    await screen.findByText("Plan the review and confirm the invitation.");
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.queryByText(/review/i)).toBeNull();
+    expect(screen.getByText("Conference")).toBeInTheDocument();
+    expect(screen.getByText("Wrap-up")).toBeInTheDocument();
+    expect(screen.getByText("Confirm the invitation.")).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/overview/meetings"))).toHaveLength(0);
+  });
+
+  it("drops the finished meeting and stale summary, then clears the card on return from Gmail", async () => {
+    const { mail, inbox, fetch } = openHub("/", ["connections", "brief"]);
+    await screen.findByText("Invitation");
+    expect(await screen.findByText("Confirm the invitation.")).toBeInTheDocument();
+    expect(screen.queryByText(/review/i)).toBeNull();
+    mail.length = 0;
+    inbox.revision = "read";
+    act(() => window.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(card()).toBeNull());
+    expect(screen.queryByText("Invitation")).toBeNull();
+    expect(screen.getByRole("button", { name: "Update morning brief" })).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/brief"))).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([url]) => url.includes("/agenda/gmail"))).toHaveLength(2);
+  });
+
+  it.each(["Your morning brief", "Needs you today"])(
+    "dismisses the same message in both cards from %s",
+    async (region) => {
+      openHub("/", ["connections", "brief"]);
+      await screen.findByText("Invitation");
+      await screen.findByText("Confirm the invitation.");
+      const section = within(screen.getByRole("region", { name: region }));
+      fireEvent.click(await section.findByRole("button", { name: "Dismiss “Invitation”" }));
+      await waitFor(() => expect(card()).toBeNull());
+      expect(screen.queryByText("Invitation")).toBeNull();
+      expect(screen.getByText("Order chairs")).toBeInTheDocument();
+    },
+  );
+
+  it("keeps a new reply in the agenda without reviving the old instruction", async () => {
+    const { client, mail } = openHub("/", ["connections", "brief"]);
+    await screen.findByText("Confirm the invitation.");
+    await screen.findByText("Invitation");
+    client.setQueryData(["overview", "agenda", "gmail", 7], {
+      today,
+      source: "gmail",
+      state: "ok",
+      rest: 0,
+      items: [{ ...mail[0], title: "Re: Invitation", at: today + "T11:50:00Z" }],
+    });
+    await screen.findByText("Re: Invitation");
+    await waitFor(() => expect(card()).toBeNull());
+  });
+
+  it("rechecks an older, empty inbox when a new brief has a message", async () => {
+    const { client, fetch } = openHub("/", ["connections", "brief"]);
+    client.setQueryData(
+      ["overview", "agenda", "gmail", 7],
+      { today, source: "gmail", state: "ok", items: [], rest: 0 },
+      { updatedAt: Date.now() - 60_000 },
+    );
+    // Only the brief changes, as when a scheduled brief finishes on an open page.
+    await screen.findByRole("button", { name: "Update morning brief" });
+    client.setQueryData<BriefState>(["overview", "brief"], (state) => ({
+      ...state!,
+      brief: { ...state!.brief!, createdAt: new Date().toISOString() },
+    }));
+    await screen.findByText("Invitation");
+    expect(screen.getByText("Confirm the invitation.")).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.includes("/agenda/gmail"))).toHaveLength(1);
+  });
+
+  it("retains other points and warnings and never infers completion from a failed read", async () => {
+    const { client, brief } = openHub("/", ["connections", "brief"]);
+    brief.brief!.points.push({ kind: "decision", text: "See the new policy.", url: "/logbook/LB-7" });
+    brief.brief!.unread.push("notion");
+    await screen.findByText("See the new policy.");
+    await screen.findByText("Invitation");
+    const key = ["overview", "agenda", "gmail", 7];
+    const empty = { today, source: "gmail", items: [], rest: 0 };
+    client.setQueryData(key, { ...empty, state: "reconnect" });
+    await waitFor(() => expect(screen.queryByText("Invitation")).toBeNull());
+    expect(screen.getByText("Confirm the invitation.")).toBeInTheDocument();
+    client.setQueryData(key, { ...empty, state: "ok" });
+    await waitFor(() => expect(screen.queryByText("Confirm the invitation.")).toBeNull());
+    expect(screen.getByText("See the new policy.")).toBeInTheDocument();
+    expect(screen.getByText(/Could not read all the data from Notion/)).toBeInTheDocument();
+  });
+});
 
 describe("Gmail on the overview", () => {
   it("dismisses a conversation separately from its link and leaves other work alone", async () => {
@@ -309,6 +437,16 @@ describe("Overview calendar changes", () => {
     client.setQueryData(["overview", "agenda", "gmail", 7], { ...empty, source: "gmail" });
     return client;
   }
+
+  it("keeps the brief update button after dismissing the last email on a clear Monday", async () => {
+    const { client } = openHub("/", ["connections", "brief"]);
+    client.setQueryData(calendar, free);
+    client.setQueryData(notion, { ...empty, source: "notion" });
+    const brief = await screen.findByRole("region", { name: "Your morning brief" });
+    fireEvent.click(await within(brief).findByRole("button", { name: "Dismiss “Invitation”" }));
+    await screen.findByRole("button", { name: "Frame it" });
+    expect(screen.getByRole("button", { name: "Update morning brief" })).toBeInTheDocument();
+  });
 
   it("frames the local date on a clear Monday, keeps upcoming work and withdraws the print when due work arrives", async () => {
     const client = clearDay();

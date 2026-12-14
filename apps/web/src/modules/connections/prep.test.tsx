@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgendaItem } from "@hub/shared/api/agenda";
@@ -60,11 +60,34 @@ const meeting = (id: string, from: number, to: number, attendees: number): Meeti
 // The router restores the scroll position, which jsdom doesn't implement.
 beforeEach(() => vi.spyOn(window, "scrollTo").mockImplementation(() => undefined));
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("meeting prep", () => {
+  it("opens the next prep when an ongoing meeting ends and clears the last meeting too", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const fetch = stubApi({
+      "/overview/meetings": {
+        state: "ok",
+        items: [meeting("now", -1, 1, 2), meeting("later", 1, 2, 2)],
+      },
+      "/overview/meetings/now/prep": prep,
+      "/overview/meetings/later/prep": onlyGuests,
+    });
+    renderWithRouter(<Meetings />);
+    await screen.findByText("Ada (Finance) · 2 people from partner.example.org");
+    await screen.findByRole("button", { name: "Prepared for you: who is coming" });
+    await act(() => vi.advanceTimersByTimeAsync(hour));
+    expect(screen.queryByText("Meeting now")).toBeNull();
+    expect(screen.getByText("2 people from partner.example.org")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(hour));
+    expect(screen.queryByText("Meeting later")).toBeNull();
+    expect(screen.getByText("No more meetings today")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("opens the next meeting with others; the others say in one line what is there", async () => {
     const fetch = stubApi({
       "/overview/meetings": {
@@ -76,7 +99,6 @@ describe("meeting prep", () => {
           meeting("later", 4, 5, 3),
         ],
       } satisfies MeetingList,
-      "/overview/meetings/past/prep": prep,
       "/overview/meetings/next/prep": prep,
       "/overview/meetings/later/prep": onlyGuests,
     });
@@ -95,10 +117,8 @@ describe("meeting prep", () => {
       expect.stringContaining("/alone/"),
     );
 
-    const past = within(row("past")).getByRole("button", {
-      name: "Prepared for you: 1 decision",
-    });
-    expect(past).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Meeting past")).toBeNull();
+    expect(fetch.mock.calls.map(([url]) => url)).not.toContainEqual(expect.stringContaining("/past/"));
     const next = within(row("next"));
     expect(next.getByRole("button", { name: "Prepared for you: 1 decision" })).toHaveAttribute(
       "aria-expanded",

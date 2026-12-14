@@ -39,6 +39,11 @@ export const meetingSchema = z.object({
 });
 export type Meeting = z.infer<typeof meetingSchema>;
 
+/** All-day events use local dates. The calendar already selects them for today. */
+export function remainingMeetings(meetings: Meeting[], now: number): Meeting[] {
+  return meetings.filter((meeting) => meeting.allDay || Date.parse(meeting.end) > now);
+}
+
 /** A link in a meeting's prep: a path in the Hub. */
 const prepLink = z.object({ ref: z.string().nullable(), title: z.string(), url: z.string() });
 

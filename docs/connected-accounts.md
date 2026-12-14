@@ -13,7 +13,8 @@ tasks.
 - It reads while the overview is open. It stores no meeting or email
   content or tasks. It stores the tokens, encrypted with
   `ENCRYPTION_KEY`, and the account's name. The
-  [morning brief](morning-brief.md) keeps what the AI model wrote, 30 days.
+  [morning brief](morning-brief.md) keeps the AI text, links, meeting end
+  times and email arrival times for 30 days.
   [Meetings](meetings.md) keeps a meeting's title, times and people (names
   and email addresses) once someone writes its log.
 - **Disconnect** deletes the tokens and asks Google or Notion to end the
@@ -30,10 +31,10 @@ matching unread message in your inbox. Read or archive the conversation
 in Gmail to remove it. Hub checks again when you return to the Overview
 tab and every 30 seconds while it shows emails.
 
-Choose **Dismiss** to hide a conversation in Hub and leave Gmail unchanged.
-This works across your devices. A new important reply can bring the
-conversation back. Dismissed messages are also left out of new morning
-briefs. Briefs already written stay as they are.
+Choose **Dismiss** in **Needs you today** or the morning brief to hide a
+conversation in both places and leave Gmail unchanged. This works across
+your devices. A new important reply can bring the conversation back to
+**Needs you today**. The old brief point stays hidden.
 
 Hub saves a hash of the conversation ID and the time of the message you
 dismissed with your Google connection. Disconnecting clears these choices.
@@ -44,7 +45,11 @@ On a Monday with no meetings and nothing waiting for you, **Frame it**
 reveals a dated landscape. The print contains no account or event details.
 Use **Back to Monday** to put it away. Upcoming work stays visible.
 
-While Overview is open, Hub checks today's meetings every two minutes.
+**Meetings** shows ongoing, upcoming and all-day events. Timed meetings
+disappear when they end, even if you leave Overview open. You can still
+[log a finished meeting](meetings.md).
+
+Hub checks today's calendar for changes every two minutes.
 If a change frees at least 15 minutes and leaves an uninterrupted hour
 or more, Overview shows the longest such stretch. **See before** shows
 the times that were booked. The comparison uses only complete reads from
@@ -153,10 +158,14 @@ Coming up it opens on a click.
 
 - **Who is coming**: Hub people with their teams; everyone else only by the
   domain of their address ("2 people from example.org").
-- **Decisions** and **Handbook pages**: at most 3 of each that clearly belong
-  to the meeting: the description names them (`LB-12`), they contain every
-  word of the title, or the search finds them both by words and by meaning
-  in the title and description. Only what the person may read.
+- **Handbook pages** appear when the invitation links to them or their
+  title contains the meeting title as a phrase with at least two meaningful
+  words. For example, “Budget review” can bring up “Budget review checklist”.
+- **Decisions** appear when the invitation names them (`LB-12`), they
+  contain every word of the meeting title, or the search finds them both
+  by words and by meaning in the title and description.
+
+Hub shows up to three readable pages and three readable decisions.
 
 The Hub reads the event from Google when the prep is shown and keeps
 nothing of it: the addresses and the description are not stored or logged,
