@@ -148,11 +148,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
   const frame = (
     <AppFrame
       applications={applications}
-      app={
-        area === "admin"
-          ? { name: t("admin"), description: appName, icon: <ShieldCheck />, href: "/admin" }
-          : { name: appName, icon: <LayoutDashboard /> }
-      }
+      app={{ name: DEFAULT_APP_NAME, icon: <LayoutDashboard />, href: area === "admin" ? "/admin" : "/" }}
       nav={nav}
       pathname={pathname}
       link={area === "admin" ? AdminLink : AppLink}

@@ -44,8 +44,8 @@ export function displayNameOf(user: KeycloakUser): string {
 export type KeycloakGroup = { id: string; name: string; path: string };
 
 export type KeycloakClient = {
-  /** The paths of a user's groups (direct memberships; subgroups imply their parents). */
-  userGroups(userId: string): Promise<string[]>;
+  /** Direct group paths. For an enabled user check, require explicit full paths. */
+  userGroups(userId: string, options?: { requireEnabled: true }): Promise<string[]>;
   /** Members of a group and of its subgroups, by user ID. */
   membersOf(groupPath: string): Promise<Map<string, KeycloakUser>>;
   /** The direct subgroups of a group (the teams of the teams group). */
@@ -177,7 +177,11 @@ export function createKeycloakClient(options?: {
   }
 
   return {
-    async userGroups(userId) {
+    async userGroups(userId, options) {
+      if (options?.requireEnabled) {
+        const user = await getJson(`/users/${encodeURIComponent(userId)}`, userSchema);
+        if (!user?.enabled || user.id !== userId) return [];
+      }
       const groups = await paged(
         `/users/${encodeURIComponent(userId)}/groups?briefRepresentation=true`,
         groupSchema,
@@ -185,6 +189,8 @@ export function createKeycloakClient(options?: {
         if (error instanceof DirectoryError && /was not found/.test(error.message)) return [];
         throw error;
       });
+      // A missing full path cannot establish an exact match for another app.
+      if (options?.requireEnabled) return groups.flatMap(({ path }) => (path?.startsWith("/") ? [path] : []));
       return groups.map((group) => group.path ?? `/${group.name}`);
     },
     async membersOf(groupPath) {

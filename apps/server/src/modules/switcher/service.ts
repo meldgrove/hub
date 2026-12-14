@@ -4,7 +4,9 @@ import { names, peers, type PairStatus, type Peer, type SwitchCommand } from "@h
 import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
 import { getPool } from "../../db/client";
-import { switchAccess } from "../../switch-access";
+import { showHubShortcut, switchAccess } from "../../switch-access";
+import { normalizeGroup } from "../../directory/groups";
+import { createKeycloakClient } from "../../directory/keycloak";
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const identity = z.strictObject({ issuer: z.string().min(1).max(1024), subject: z.string().min(1).max(512) });
@@ -106,23 +108,76 @@ export async function status(): Promise<PairStatus[]> {
     installations().map(async (peer) => ({ ...peer, connected: !!(await credential(peer)) })),
   );
 }
-const link = (id: Peer | "hub", origin: string) => ({ id, name: "Meldgrove " + names[id], origin });
+const link = (id: Peer | "hub", origin: string) => ({ id, name: names[id], origin });
+const approved = z.strictObject({ ok: z.literal(true) });
+const directoryCheck = z.strictObject({ keycloakGroupHashes: z.array(token).min(1) });
+
+// Read enabled membership once for this person's menu, only when needed.
+// Never store the result or pass it to the browser or a connected app.
+async function directoryGroups(person: Identity): Promise<string[]> {
+  if (config().DIRECTORY !== "keycloak" || person.issuer !== config().OIDC_ISSUER) return [];
+  try {
+    const signal = AbortSignal.timeout(1500);
+    const client = createKeycloakClient({
+      fetch: (url, init) => fetch(url, { ...init, signal, redirect: "error" }),
+    });
+    return await client.userGroups(person.subject, { requireEnabled: true });
+  } catch {
+    return [];
+  }
+}
+
+function matchesDirectory(
+  peer: Peer,
+  required: string[],
+  person: Identity,
+  credential: string,
+  paths: string[],
+) {
+  const hashes = new Set(required);
+  const matches = (path: string) =>
+    hashes.has(
+      createHmac("sha256", credential)
+        .update(JSON.stringify(["switcher-group", person.issuer, person.subject, path]))
+        .digest("base64url"),
+    );
+  // Helpdesk accepts subgroups of a role group. Other peers require an exact path.
+  if (peer !== "helpdesk") return paths.some(matches);
+  return paths.some((path) => {
+    let group = "/" + normalizeGroup(path);
+    while (group.length > 1) {
+      if (matches(group)) return true;
+      group = group.slice(0, group.lastIndexOf("/"));
+    }
+    return false;
+  });
+}
+
 async function destinations(person: Identity, source?: Peer) {
+  let membership: Promise<string[]> | undefined;
+  const groups = () => (membership ??= directoryGroups(person));
   const links = await Promise.all(
     installations().map(async (peer) => {
       if (peer.id === source) return [];
       const saved = await credential(peer);
       if (!saved) return [];
       const answer = await send(peer, { action: "check", token: saved.token, identity: person });
-      if (
-        !z.strictObject({ ok: z.literal(true) }).safeParse(answer).success ||
-        saved.proof !== (await credential(peer))?.proof
-      )
-        return [];
+      if (!approved.safeParse(answer).success) {
+        const check = directoryCheck.safeParse(answer);
+        if (
+          !check.success ||
+          peer.id === "event" ||
+          !matchesDirectory(peer.id, check.data.keycloakGroupHashes, person, saved.token, await groups())
+        )
+          return [];
+      }
+      if (saved.proof !== (await credential(peer))?.proof) return [];
       return [link(peer.id, peer.origin)];
     }),
   );
-  return links.flat();
+  const applications = links.flat();
+  if (source && (await showHubShortcut(person, groups))) applications.unshift(link("hub", config().APP_URL));
+  return applications;
 }
 export async function list(person: Identity | null) {
   if (!person || !(await switchAccess(person))) return [];
@@ -180,7 +235,6 @@ export async function receive(sender: string | undefined, target: string | undef
   }
   if (step.identity.issuer !== config().OIDC_ISSUER) return null;
   const applications = await destinations(step.identity, source.id);
-  if (await switchAccess(step.identity)) applications.unshift(link("hub", config().APP_URL));
   if (saved.proof !== (await credential(source))?.proof) return null;
   return { applications };
 }

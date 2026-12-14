@@ -1,7 +1,7 @@
 # Switch between Meldgrove apps
 
-Open the app name in the sidebar to see the apps available to the
-signed-in person. The checked app goes home in the current tab. Another
+The sidebar shows the short app name, even in administration. Open
+it to see the apps available to the signed-in person. The checked app goes home in the current tab. Another
 app opens in a new tab. Older frames have a separate switcher button
 beside the home link. On a phone, open the sidebar first.
 
@@ -45,19 +45,35 @@ Upgrading leaves existing personal switcher links inactive.
 
 Connected servers exchange the signed-in person's issuer and subject over
 HTTPS. Hub asks each destination whether that identity can enter. The
-answer contains no records, roles, groups, names or email addresses.
+answer contains no records, role names, group paths or email addresses.
 Hub authenticates each installation with a separate switcher credential.
 The credential is encrypted in Hub. The destination derives its copy
 from a random salt and its local secret. Neither appears in a menu URL.
 
 An open destination session is unnecessary. The destination must be
 able to confirm access from current local assignments or fresh directory
-information. If a provider supplies groups only at sign-in, sign in
-directly first to refresh them. Unknown, stale and unavailable apps stay
-hidden. Opening a shortcut still requires the destination's sign-in and
-permission checks.
+information. Unknown, denied and unavailable apps stay hidden. Opening a
+shortcut still requires the destination's sign-in and permission checks.
 
-The menu refreshes on focus and every 30 seconds. Connected apps request
+With `DIRECTORY=keycloak`, Hub can check the same account again when
+previously verified groups expire. Each app must still have an active
+assignment for the same issuer and subject. Hub checks the enabled
+account and its direct group paths once per menu. A connected app sends
+keyed hashes of the allowed paths for this person. Hub keeps the
+memberships private.
+
+- CRM and Backups require an exact full path. IAM also accepts a
+  configured name for a top-level group. IAM superadmin groups count
+  only for people reviewed for that role.
+- Helpdesk and Hub also accept subgroups of their role groups.
+- Event checks local assignments or live IAM status independently.
+
+For external sign-in claims, use `groups` with full Keycloak group paths.
+If groups are only available at sign-in, sign in directly to refresh them.
+This check only controls shortcuts. It never renews a session, role or grant.
+
+The menu refreshes on focus and every 30 seconds. It keeps the current
+person's links visible while waiting for the result. Connected apps request
 their menu through Hub. A person can switch from CRM to Event even if Hub
 itself is hidden. If Hub is offline, use each app directly.
 

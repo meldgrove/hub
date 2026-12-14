@@ -84,7 +84,7 @@ function Connection({ peer }: { peer: PairStatus }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Meldgrove {names[peer.id]}</CardTitle>
+        <CardTitle>{names[peer.id]}</CardTitle>
         <CardDescription className="break-all">{peer.origin}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
