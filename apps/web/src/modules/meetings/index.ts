@@ -2,6 +2,8 @@ import type { WebModule } from "@/app/modules";
 import { MeetingsCard } from "./meetings-card";
 import { adminRoutes, routes } from "./routes";
 
+export { useMeetingsOverview } from "./api";
+
 /** Meeting logs: what came out of each meeting. */
 export const meetingsModule: WebModule = {
   id: "meetings",

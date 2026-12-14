@@ -43,7 +43,7 @@ export function MeetingsCard() {
   const quietDay = useQuietDay();
   const clearMonday = useClearMonday();
   const query = useMeetingsOverview();
-  if (clearMonday && query.isSuccess && query.data.state === "ok" && !query.data.toLog.length) return null;
+  if (clearMonday) return null;
   if (quietDay) {
     if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (!query.data || query.data.state === "ok") return null;

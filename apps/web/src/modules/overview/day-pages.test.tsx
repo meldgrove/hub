@@ -242,8 +242,8 @@ describe("Overview calendar changes", () => {
   const free = { state: "ok", completeDay: today, items: [] };
   const frame = () => screen.queryByRole("button", { name: "Frame it" });
 
-  function clearDay() {
-    const { client } = openHub("/", ["connections"]);
+  function clearDay(modules: Me["modules"] = ["connections"]) {
+    const { client } = openHub("/", modules);
     client.setQueryData(calendar, free);
     client.setQueryData(notion, { ...empty, source: "notion" });
     client.setQueryData(["overview", "agenda", "gmail", 7], { ...empty, source: "gmail" });
@@ -272,6 +272,27 @@ describe("Overview calendar changes", () => {
     update(today);
     await waitFor(() => expect(frame()).toBeNull());
     expect(screen.getByText("Order chairs")).toBeInTheDocument();
+  });
+
+  it("waits for Friday's meeting to be logged before offering the Monday print", async () => {
+    const client = clearDay(["connections", "meetings"]);
+    const friday = {
+      eventId: "review",
+      title: "Friday review",
+      start: "2026-12-11T09:00:00Z",
+      end: "2026-12-11T10:00:00Z",
+      others: 2,
+      logId: null,
+      draft: false,
+    };
+    const logs = ["meetings", "overview"];
+    client.setQueryData(logs, { state: "ok", today: [], toLog: [] });
+    await screen.findByRole("button", { name: "Frame it" });
+    client.setQueryData(logs, { state: "ok", today: [], toLog: [friday] });
+    await screen.findByText("Friday review");
+    expect(frame()).toBeNull();
+    client.setQueryData(logs, { state: "ok", today: [], toLog: [] });
+    await screen.findByRole("button", { name: "Frame it" });
   });
 
   it("suppresses the invitation for an incomplete calendar, failed source or private follow-up", async () => {

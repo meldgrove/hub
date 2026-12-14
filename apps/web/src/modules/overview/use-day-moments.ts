@@ -4,6 +4,7 @@ import { useQuietSession } from "@/app/quiet-mode";
 import { useTimeZone } from "@/hooks/use-me";
 import { dayInZone } from "@/lib/format";
 import { useMeetings, useNoDueFollowUps } from "@/modules/connections";
+import { useMeetingsOverview } from "@/modules/meetings";
 import { AGENDA_DAYS, useAgenda, useAgendaParts } from "./agenda-api";
 import { findClearing, occupied, type Clearing } from "./clearing";
 import { needsYouToday } from "./needs-you";
@@ -40,8 +41,8 @@ function useClearing(read: Read | null) {
 
 export function useDayMoments() {
   const [session] = useQuietSession();
-  const connections = useModules().some((module) => module.id === "connections");
-  const enabled = connections && !session;
+  const modules = useModules();
+  const enabled = modules.some((module) => module.id === "connections") && !session;
   const zone = useTimeZone();
   const day = dayInZone(zone);
   const meetings = useMeetings({ enabled, watch: enabled });
@@ -69,9 +70,12 @@ export function useDayMoments() {
   const parts = useAgendaParts();
   const agenda = useAgenda(monday ? parts : [], AGENDA_DAYS, false);
   const crmClear = useNoDueFollowUps();
+  const logs = useMeetingsOverview(false);
   const clearMonday =
     !!monday &&
     crmClear &&
+    (!modules.some((module) => module.id === "meetings") ||
+      (logs.isSuccess && logs.data.state === "ok" && !logs.data.toLog.length)) &&
     agenda.length > 0 &&
     agenda.every(
       (result) =>
