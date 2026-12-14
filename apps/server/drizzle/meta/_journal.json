@@ -232,6 +232,13 @@
       "when": 1797250480723,
       "tag": "0032_personal_meeting_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797270169140,
+      "tag": "0033_change_set_hidden_events",
+      "breakpoints": true
     }
   ]
 }

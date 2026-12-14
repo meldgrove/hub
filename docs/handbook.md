@@ -32,7 +32,9 @@ pages invalid is refused with the pages named.
 **Status:** `draft` pages, and every page below a draft, are only for the
 space's owners and editors until the draft is published (`active`). The
 same goes for a change set that suggests a draft: only they see it, and
-only they (and their AI apps) can suggest one. `deprecated` pages show a
+only they (and their AI apps) can suggest one. Once such a change is taken
+out, others see the change set again, but not its history about the draft.
+`deprecated` pages show a
 notice, with `replaced_by` pointing to the newer page.
 
 Markdown with GitHub's additions: headings, lists, task lists, tables,

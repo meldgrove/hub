@@ -411,6 +411,8 @@ export const changeSetEvents = pgTable(
     pageId: uuid("page_id"),
     pagePath: text("page_path"),
     pageTitle: text("page_title"),
+    /** About a page only those who see drafts may see (`hidesFromReaders`); left out for everyone else. */
+    hidden: boolean("hidden").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("idx_handbook_change_set_events_change_set").on(table.changeSetId, table.createdAt)],
