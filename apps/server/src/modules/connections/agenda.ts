@@ -47,7 +47,7 @@ export const gmailAgenda: AgendaSource = {
   async read(person) {
     const emails = await emailsOf(person);
     const items = emails.items.map((email) => ({
-      id: email.id,
+      id: email.threadId,
       source: "gmail" as const,
       kind: "email" as const,
       action: null,
@@ -61,7 +61,7 @@ export const gmailAgenda: AgendaSource = {
       url: email.url,
       note: email.reason,
     }));
-    return { state: emails.state, items, rest: 0 };
+    return { state: emails.state, items, rest: 0, revision: emails.revision };
   },
 };
 

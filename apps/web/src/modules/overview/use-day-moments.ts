@@ -68,7 +68,7 @@ export function useDayMoments() {
   const gap = useClearing(meetings.isFetchedAfterMount ? read : null);
   const monday = read && !read.busy.length && new Date(day).getUTCDay() === 1;
   const parts = useAgendaParts();
-  const agenda = useAgenda(monday ? parts : [], AGENDA_DAYS, false);
+  const agenda = useAgenda(monday ? parts : [], AGENDA_DAYS, { enabled: false });
   const crmClear = useNoDueFollowUps();
   const logs = useMeetingsOverview(false);
   const clearMonday =

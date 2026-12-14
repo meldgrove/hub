@@ -188,9 +188,11 @@ and Handbook pages that clearly belong to it. Read when the person looks;
 nothing of the event is kept. _Avoid_: briefing (that is the morning
 brief).
 
-**Important email**: an unread email of the last day that matters to the
-person. AI picks it and gives a reason if the person includes Gmail in
-the morning brief. Otherwise Gmail’s important marker decides.
+**Important email**: an unread email from the last day in the person's
+Gmail inbox. Each conversation appears once. AI picks it and gives a
+reason if the person includes Gmail in the morning brief. Otherwise
+Gmail’s important marker decides. **Dismiss** hides the conversation in
+Hub through the message shown. A new reply can qualify again.
 
 **Morning brief**: a short summary of the day by the installation's AI
 model, at each person’s time, from their choice of Calendar, Gmail, Notion,

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { and, eq } from "drizzle-orm";
+import { dismissEmailSchema } from "@hub/shared/api/overview";
 import {
   PROVIDERS,
   providerSchema,
@@ -16,7 +17,7 @@ import crmRoutes from "./crm-routes";
 import { connectionRequests } from "./schema";
 import type { AppEnv } from "../../http/env";
 import { conflict, notFound } from "../../http/errors";
-import { requireFreshVerification, requireUser } from "../../http/middleware";
+import { jsonBody, requireFreshVerification, requireUser } from "../../http/middleware";
 import { logger } from "../../logger";
 import { googleAuthorizeUrl, googleExchange, missingGooglePermissions } from "./google";
 import { ProviderAccessError, ProviderError } from "./http";
@@ -30,7 +31,8 @@ import {
   saveConnection,
 } from "./store";
 import { prepFor } from "./prep";
-import { calendarEventOf, emailsOf, meetingsOf, tasksOf } from "./sources";
+import { dismissEmail } from "./dismissals";
+import { calendarEventOf, emailsOf, inboxRevision, meetingsOf, tasksOf } from "./sources";
 
 const router = new Hono<AppEnv>();
 router.route("/connections/crm", crmRoutes);
@@ -161,10 +163,7 @@ router.delete("/connections/:provider", async (c) => {
   return c.body(null, 204);
 });
 
-/*
- * The person's day from their own accounts, read when they look: nothing of
- * it is stored.
- */
+/** The person's day from their own accounts. Hub keeps no message or meeting content here. */
 router.get("/overview/meetings", async (c) => {
   const principal = requireUser(c);
   return c.json(await meetingsOf(principal));
@@ -186,6 +185,18 @@ router.get("/overview/meetings/:id/prep", async (c) => {
 router.get("/overview/emails", async (c) => {
   const principal = requireUser(c);
   return c.json(await emailsOf(principal));
+});
+
+router.get("/overview/emails/revision", async (c) => {
+  const principal = requireUser(c);
+  c.header("Cache-Control", "private, no-store");
+  return c.json(await inboxRevision(principal));
+});
+
+router.post("/overview/emails/dismiss", async (c) => {
+  const principal = requireUser(c);
+  await dismissEmail(principal.id, await jsonBody(c, dismissEmailSchema));
+  return c.body(null, 204);
 });
 
 router.get("/overview/tasks", async (c) => {

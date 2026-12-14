@@ -38,6 +38,19 @@ function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", 
     modules,
   };
   const empty = { today, state: "ok", items: [], rest: 0 };
+  const mail = [
+    {
+      id: "letter",
+      kind: "email",
+      source: "gmail",
+      title: "Invitation",
+      at: today + "T11:00:00Z",
+      due: null,
+      url: "https://example.org",
+    },
+  ];
+  const dismiss = { status: 204 };
+  const inbox = { revision: "initial" };
   const fetch = routeFetch({
     "GET /api/v1/me": { body: me },
     "GET /api/v1/auth-config": { body: { appName: "Hub" } },
@@ -67,21 +80,10 @@ function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", 
       },
     },
     "GET /api/v1/agenda/gmail": {
-      body: {
-        ...empty,
-        source: "gmail",
-        items: [
-          {
-            id: "letter",
-            kind: "email",
-            source: "gmail",
-            title: "Invitation",
-            due: null,
-            url: "https://example.org",
-          },
-        ],
-      },
+      body: { ...empty, source: "gmail", items: mail, revision: inbox.revision },
     },
+    "GET /api/v1/overview/emails/revision": { body: inbox },
+    "POST /api/v1/overview/emails/dismiss": dismiss,
     "GET /api/v1/agenda/calendar": { body: { ...empty, source: "calendar" } },
     "GET /api/v1/agenda/logbook": { body: { ...empty, source: "logbook" } },
   });
@@ -97,7 +99,7 @@ function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", 
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return { fetch, client, router };
+  return { fetch, client, router, mail, dismiss, inbox };
 }
 
 beforeEach(() => {
@@ -113,6 +115,64 @@ afterEach(() => {
 
 const click = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
 const focus = () => screen.getByRole("textbox", { name: /One thing/ });
+
+describe("Gmail on the overview", () => {
+  it("dismisses a conversation separately from its link and leaves other work alone", async () => {
+    const { fetch } = openHub("/");
+    expect(await screen.findByRole("link", { name: "Invitation" })).toHaveAttribute(
+      "href",
+      "https://example.org",
+    );
+    await click("Dismiss “Invitation”");
+    await waitFor(() => expect(screen.queryByText("Invitation")).toBeNull());
+    expect(screen.getByText("Order chairs")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/overview/emails/dismiss",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ threadId: "letter", receivedAt: today + "T11:00:00Z" }),
+      }),
+    );
+  });
+
+  it("keeps the row and allows a retry if dismissal fails", async () => {
+    const { dismiss } = openHub("/");
+    dismiss.status = 500;
+    await click("Dismiss “Invitation”");
+    expect(await screen.findByText("Could not hide the conversation. Try again.")).toBeInTheDocument();
+    expect(screen.getByText("Invitation")).toBeInTheDocument();
+    dismiss.status = 204;
+    await click("Dismiss “Invitation”");
+    await waitFor(() => expect(screen.queryByText("Invitation")).toBeNull());
+  });
+
+  it("rechecks mail on return from Gmail even when the previous read was just seconds ago", async () => {
+    const { mail, inbox } = openHub("/");
+    await screen.findByText("Invitation");
+    mail.length = 0;
+    inbox.revision = "archived";
+    act(() => window.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(screen.queryByText("Invitation")).toBeNull());
+  });
+
+  it("refreshes visible mail every 30 seconds and stops when the list is empty", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { fetch, mail, inbox } = openHub("/");
+    await screen.findByText("Invitation");
+    const reads = (suffix: string) => fetch.mock.calls.filter(([url]) => url.includes(suffix));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(reads("/overview/emails/revision")).toHaveLength(1);
+    expect(reads("/agenda/gmail")).toHaveLength(1);
+    mail.length = 0;
+    inbox.revision = "archived";
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    await waitFor(() => expect(screen.queryByText("Invitation")).toBeNull());
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(reads("/overview/emails/revision")).toHaveLength(2);
+    expect(reads("/agenda/gmail")).toHaveLength(2);
+    expect(reads("/agenda/notion")).toHaveLength(1);
+  });
+});
 
 describe("Quiet mode", () => {
   it("shares the timer and private line across pages but reveals hidden work only on request", async () => {

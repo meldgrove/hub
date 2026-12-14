@@ -21,10 +21,10 @@ type PickPerson = { id: string; locale: Locale; emailPreviews: boolean };
  * The important emails among the candidates, in their order, or null when the
  * model failed or (without `wait`) took too long.
  */
-export type EmailPicker = (
-  candidates: EmailCandidate[],
-  options?: { wait?: boolean },
-) => Promise<Email[] | null>;
+export type EmailPicker = {
+  emailPreviews: boolean;
+  pick(candidates: EmailCandidate[], options?: { wait?: boolean }): Promise<Email[] | null>;
+};
 
 /** How long the overview waits for the model; the answer still counts for the next look. */
 const WAIT_MS = 8_000;
@@ -61,8 +61,11 @@ export async function emailPicker(person: { id: string; locale: Locale }): Promi
   if (!connection) return null;
   const { enabled, sources, emailPreviews } = await preferencesOf(db, person.id);
   if (!enabled || (sources && !sources.includes("gmail"))) return null;
-  return (candidates, options) =>
-    pick({ ...person, emailPreviews }, connection, candidates, options?.wait ?? false);
+  return {
+    emailPreviews,
+    pick: (candidates, options) =>
+      pick({ ...person, emailPreviews }, connection, candidates, options?.wait ?? false),
+  };
 }
 
 async function pick(

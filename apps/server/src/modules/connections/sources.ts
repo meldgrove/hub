@@ -1,15 +1,18 @@
+import { createHash } from "node:crypto";
 import type { GooglePermission, Provider } from "@hub/shared/api/connections";
-import type { EmailList, MeetingList, SourceState, TaskList } from "@hub/shared/api/overview";
+import type { EmailList, InboxRevision, MeetingList, SourceState, TaskList } from "@hub/shared/api/overview";
 import type { Locale } from "@hub/shared/locale";
 import { moduleActive } from "../../core/modules";
-import { dayBounds, zoneOrUtc } from "../../core/time";
+import { dateIn, dayBounds, zoneOrUtc } from "../../core/time";
 import { getDb } from "../../db/client";
 import { AppError } from "../../http/errors";
 import { emailPicker } from "../brief";
+import { dismissedBy } from "./dismissals";
 import {
   googleEmails,
   googleEvent,
   googleEvents,
+  googleMessageIds,
   missingGooglePermissions,
   type CalendarEvent,
 } from "./google";
@@ -142,6 +145,27 @@ const EMAILS_SHOWN = 10;
 /** How many unread emails the AI model judges at most. */
 const EMAIL_CANDIDATES = 30;
 
+async function inbox(person: Person, connection: StoredConnection, token: string) {
+  const picker = (await moduleActive(getDb(), "brief")) ? await emailPicker(person) : null;
+  const ids = await googleMessageIds(token, picker ? "unread" : "important");
+  const today = dateIn(new Date(), zoneOrUtc(person.timeZone));
+  // Reuse a pick only for the same account, dismissals and AI permissions.
+  const revision = createHash("sha256")
+    .update(
+      JSON.stringify([connection.id, connection.updatedAt, person.locale, today, picker?.emailPreviews, ids]),
+    )
+    .digest("base64url");
+  return { ids, picker, revision };
+}
+
+/** Recheck the list without fetching previews or asking the model again. */
+export async function inboxRevision(person: Person): Promise<InboxRevision> {
+  const result = await read(person, "google", "email", (connection, token) =>
+    inbox(person, connection, token),
+  );
+  return { revision: result.state === "ok" ? result.value.revision : null };
+}
+
 /**
  * The person's important emails of the last day. For people who include
  * Gmail in the morning brief, the AI model picks them from their unread emails (the brief's
@@ -149,21 +173,25 @@ const EMAIL_CANDIDATES = 30;
  * when the model fails or, unless `waitForAi`, takes too long.
  */
 export async function emailsOf(person: Person, options: { waitForAi?: boolean } = {}): Promise<EmailList> {
-  const picker = (await moduleActive(getDb(), "brief")) ? await emailPicker(person) : null;
-  const result = await read(person, "google", "email", (connection, token) =>
-    googleEmails(token, connection.accountName, picker ? "unread" : "important"),
-  );
+  const result = await read(person, "google", "email", async (connection, token) => {
+    const { ids, picker, revision } = await inbox(person, connection, token);
+    const candidates = await googleEmails(token, connection.accountName, ids);
+    const dismissed = dismissedBy(connection);
+    return { candidates: candidates.filter(({ email }) => !dismissed(email)), picker, revision };
+  });
   if (result.state !== "ok") return { state: result.state, items: [], pickedBy: "gmail" };
-  const candidates = result.value;
+  const { candidates, picker, revision } = result.value;
   if (picker) {
-    const picked = await picker(candidates.slice(0, EMAIL_CANDIDATES), { wait: options.waitForAi });
-    if (picked) return { state: "ok", items: picked.slice(0, EMAILS_SHOWN), pickedBy: "ai" };
+    const picked = await picker.pick(candidates.slice(0, EMAIL_CANDIDATES), { wait: options.waitForAi });
+    if (picked) return { state: "ok", items: picked.slice(0, EMAILS_SHOWN), pickedBy: "ai", revision };
   }
   const important = candidates.filter((candidate) => candidate.gmailImportant);
   return {
     state: "ok",
     items: (picker ? important : candidates).slice(0, EMAILS_SHOWN).map((candidate) => candidate.email),
     pickedBy: "gmail",
+    // Let the next read retry a failed or late AI decision.
+    revision: picker ? undefined : revision,
   };
 }
 
