@@ -189,7 +189,8 @@ function PropertyField(props: {
             id={id}
             checked={props.value === true || props.value === "true"}
             disabled={props.disabled}
-            onCheckedChange={(checked) => props.onChange(checked ? true : null)}
+            // Off is "No" when the property is required, else no value.
+            onCheckedChange={(checked) => props.onChange(checked ? true : spec.required ? false : null)}
           />
           <span className="text-muted-foreground text-sm">{t("yes")}</span>
         </div>

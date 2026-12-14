@@ -215,6 +215,23 @@ describe("a meeting log", () => {
     expect(href.searchParams.get("link")).toBe(`${window.location.origin}/meetings/${LOG}`);
   });
 
+  it("adds an AI app's draft only while the notes have no unsaved changes", async () => {
+    const draft = {
+      id: "2b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+      app: "Claude",
+      author: { id: KIM, name: "Kim" },
+      text: "Anna sends the quote.",
+      createdAt: "2026-12-10T10:10:00.000Z",
+    };
+    fakeApi({ [`GET /api/v1/meetings/logs/${LOG}`]: log({ canEdit: true, drafts: [draft] }) });
+    renderWithRouter(<LogPage id={LOG} />);
+    const add = await screen.findByRole("button", { name: "Add to the notes" });
+    expect(add).toBeEnabled();
+    await userEvent.type(screen.getByLabelText("Notes"), " Venue booked.");
+    expect(add).toBeDisabled();
+    expect(screen.getByText("Save your notes first, then add a draft.")).toBeInTheDocument();
+  });
+
   it("adds a suggestion of the AI model only when the person confirms it", async () => {
     const suggestions: Suggestions = {
       decisions: ["Anna sends the quote by Friday."],

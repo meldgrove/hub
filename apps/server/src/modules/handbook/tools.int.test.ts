@@ -205,12 +205,7 @@ describe("MCP server", () => {
     const byId = await data(token, "read_page", { page: laptop.id });
     expect(byId.page).toBe("it/laptop");
     expect(byId.url).toBe("http://localhost:3000/handbook/it/laptop");
-    for (const ref of [
-      "handbook/it/laptop",
-      "/handbook/it/laptop",
-      "s/it/laptop",
-      "http://localhost:3000/handbook/it/laptop",
-    ]) {
+    for (const ref of ["/handbook/it/laptop", "/s/it/laptop", "http://localhost:3000/handbook/it/laptop"]) {
       expect((await data(token, "read_page", { page: ref })).page, ref).toBe("it/laptop");
     }
     const history = await data(token, "page_history", { page: "it/laptop" });

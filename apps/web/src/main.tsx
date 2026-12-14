@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { clearCalmMode } from "@/app/calm-mode";
-import { queryClient } from "@/lib/query";
+import { forgetPreviousPerson, queryClient } from "@/lib/query";
 import { setUnauthorizedHandler } from "@/lib/api";
 import { reportCaughtError, startErrorReporting } from "@/lib/error-reporting";
 import { ThemeProvider } from "@/lib/theme";
@@ -11,13 +11,15 @@ import { router } from "@/router";
 import "./styles.css";
 
 void startErrorReporting(() => router.state.matches.at(-1)?.fullPath);
+forgetPreviousPerson(queryClient);
 
-// A 401 anywhere means the session ended: show the sign-in page.
+// A 401 anywhere means the session ended: show the sign-in page, without the
+// data cached for the person whose session it was.
 setUnauthorizedHandler(() => {
   clearCalmMode();
   const path = window.location.pathname;
   if (!path.startsWith("/sign-in")) {
-    queryClient.removeQueries({ queryKey: ["me"] });
+    queryClient.clear();
     void router.navigate({ to: "/sign-in", search: { redirect: path + window.location.search } });
   }
 });

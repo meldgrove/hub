@@ -15,7 +15,7 @@ import {
   spaceContext,
   type SpaceContext,
 } from "../spaces/access";
-import { spaceVisibility } from "../spaces/visibility";
+import { hidesFromReaders, spaceVisibility } from "../spaces/visibility";
 import type { PageRow } from "../pages/core";
 
 /**
@@ -237,6 +237,7 @@ export async function addEvent(
     pageId: event.page?.id ?? null,
     pagePath: event.page?.path ?? null,
     pageTitle: event.page?.title ?? null,
+    hidden: event.page ? await hidesFromReaders(db, changeSet, event.page) : false,
   });
   await markFilesUsed(db, [event.body]);
 }

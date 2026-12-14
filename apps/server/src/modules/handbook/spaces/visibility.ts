@@ -88,6 +88,29 @@ function draftAbove(spaceId: Column | SQL, path: Column | SQL, except: string[] 
 }
 
 /**
+ * An event of a change set about this page is only for those who see the
+ * space's drafts: the page is a draft or below one, the change set proposes
+ * it as a draft, or an earlier event about it was hidden. The last keeps
+ * the history hidden after the change is taken out of the change set.
+ */
+export async function hidesFromReaders(
+  db: DbOrTx,
+  changeSet: { id: string; spaceId: string },
+  page: { id: string; path: string },
+): Promise<boolean> {
+  const result = await db.execute<{ hidden: boolean }>(sql`select (
+    exists (select 1 from handbook_pages p where p.id = ${page.id}
+      and (p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)}))
+    or ${draftAbove(sql`${changeSet.spaceId}::uuid`, sql`${page.path}`)}
+    or exists (select 1 from handbook_change_set_items i
+      where i.change_set_id = ${changeSet.id} and i.page_id = ${page.id} and i.draft)
+    or exists (select 1 from handbook_change_set_events e
+      where e.change_set_id = ${changeSet.id} and e.page_id = ${page.id} and e.hidden)
+  ) as hidden`);
+  return result.rows[0]?.hidden === true;
+}
+
+/**
  * `readable`: the spaces the viewer may read; `draftSpaces`: those of them
  * whose drafts the viewer sees.
  */

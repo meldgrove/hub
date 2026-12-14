@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { unzipSync } from "fflate";
 import { spaceAbilities, type SpaceRole } from "@hub/shared/handbook/roles";
 import { getDb, type DbOrTx } from "../../../db/client";
+import { migrationsFolder } from "../../../db/migrate";
 import { changeSetItems, changeSets, pages, spaces } from "../schema";
 import { fetchAsApp } from "../client";
 import type { Principal } from "../principal";
@@ -569,6 +572,73 @@ describe("read paths hide drafts from those who may not see them", () => {
       expect((await request("GET", path, { userId: reader.id })).status, path).toBe(404);
       expect((await request("GET", path, { userId: editor.id })).status, path).toBe(200);
     }
+  });
+
+  it("keeps a change set's history about drafts from readers after the change is taken out", async () => {
+    const { editor, reader, admin, itSpace, laptop, plan } = await setup();
+    const printer = await createPage(itSpace, {
+      title: "Printer",
+      markdown: file("Printer", "Second floor.\n"),
+    });
+    const created = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: editor.id,
+      body: { space: "it", title: "Office changes" },
+    });
+    const number = created.body.number as number;
+    const pagesUrl = `/api/v1/handbook/change-sets/${number}/pages`;
+    const put = (body: object) => request("PUT", pagesUrl, { userId: editor.id, body });
+    expect((await put({ pageId: laptop.id, markdown: file("Laptop", "Now with a dock.\n") })).status).toBe(
+      200,
+    );
+    const reorg = await put({
+      path: "reorg",
+      markdown: file("Reorg of the Berlin office", "", "status: draft\n"),
+    });
+    expect(reorg.status).toBe(200);
+    expect(
+      (await put({ pageId: plan.id, markdown: file("Plan", "Sooner.\n", "status: draft\n") })).status,
+    ).toBe(200);
+    expect(
+      (await put({ pageId: printer.id, markdown: file("Printer swap", "", "status: draft\n") })).status,
+    ).toBe(200);
+    // Taking the draft changes out leaves a change set readers see.
+    const reorgId = reorg.body.items.find((item: { path: string }) => item.path === "reorg").pageId;
+    const removed = await request("POST", `${pagesUrl}/${reorgId}/delete`, { userId: editor.id });
+    expect(removed.status).toBe(200);
+    for (const pageId of [plan.id, printer.id]) {
+      expect((await request("DELETE", `${pagesUrl}/${pageId}`, { userId: editor.id })).status).toBe(200);
+    }
+
+    const history = async (userId: string) => {
+      const detail = await request("GET", `/api/v1/handbook/change-sets/${number}`, { userId });
+      expect(detail.status).toBe(200);
+      return JSON.stringify(detail.body.events);
+    };
+    for (const userId of [reader.id, admin.id]) {
+      const events = await history(userId);
+      expect(events).toContain("Laptop");
+      expect(events).not.toContain("Reorg");
+      expect(events).not.toContain("Plan");
+      expect(events).not.toContain("Printer");
+    }
+    const events = await history(editor.id);
+    expect(events).toContain("Reorg");
+    expect(events).toContain("Plan");
+    expect(events).toContain("Printer swap");
+
+    // Events from before the column don't tell what was a draft: the migration keeps all about pages from readers.
+    await getDb().execute(sql`update handbook_change_set_events set hidden = false`);
+    const migration = await readFile(
+      path.join(migrationsFolder(), "0033_change_set_hidden_events.sql"),
+      "utf8",
+    );
+    for (const statement of migration.split("--> statement-breakpoint").slice(1)) {
+      await getDb().execute(sql.raw(statement));
+    }
+    for (const userId of [reader.id, admin.id]) {
+      expect(await history(userId)).not.toMatch(/Laptop|Reorg|Plan|Printer/);
+    }
+    expect(await history(editor.id)).toContain("Printer swap");
   });
 
   it("hides the pages below a draft with it until it is published", async () => {

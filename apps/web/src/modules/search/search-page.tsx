@@ -189,11 +189,12 @@ export function SearchPage({
   const t = useT(messages);
   const { q = "", ...filters } = query;
   const [text, setText] = useState(q);
-  // A search from elsewhere (the frame's search) replaces the typed text.
+  // A search from elsewhere (the frame's search) replaces the typed text; our own
+  // (trimmed) search keeps it, with a space typed meanwhile.
   const [shown, setShown] = useState(q);
   if (q !== shown) {
     setShown(q);
-    setText(q);
+    if (q !== text.trim()) setText(q);
   }
   const debounced = useDebounced(text.trim(), 300);
   const settled = debounced === text.trim();

@@ -20,17 +20,18 @@ function Harness(props: {
   onFile: (file: string) => void;
   errors?: Record<string, string>;
   drafts?: boolean;
+  schema?: SpaceSchema;
 }) {
   const [file, setFile] = useState(props.initial);
   const read = valuesOf(file);
   return (
     <PropertiesForm
       values={"values" in read ? read.values : {}}
-      schema={schema}
+      schema={props.schema ?? schema}
       errors={props.errors}
       drafts={props.drafts}
       onChange={(values) => {
-        const next = withValues(file, values, schema);
+        const next = withValues(file, values, props.schema ?? schema);
         setFile(next);
         props.onFile(next);
       }}
@@ -52,6 +53,25 @@ describe("PropertiesForm", () => {
     );
     // What the person typed stays as typed, including the separator.
     expect(screen.getByLabelText("Tags")).toHaveValue("Network, remote");
+  });
+
+  it("writes No for a required yes/no property that is switched off", async () => {
+    const files: string[] = [];
+    const remote: SpaceSchema = {
+      properties: [
+        { key: "remote", label: "Remote", type: "boolean", options: [], required: true, help: "" },
+      ],
+      pageTypes: [],
+    };
+    render(
+      <Harness
+        initial={"---\ntitle: VPN\nremote: true\n---\n"}
+        schema={remote}
+        onFile={(file) => files.push(file)}
+      />,
+    );
+    await userEvent.click(screen.getByLabelText("Remote"));
+    expect(files.at(-1)).toBe("---\ntitle: VPN\nremote: false\n---\n");
   });
 
   it("shows errors and offers to remove properties the space does not define", async () => {

@@ -298,9 +298,8 @@ export async function changeSetDetail(db: DbOrTx, access: ChangeSetAccess): Prom
   const { changeSet, context } = access;
   const items = await itemsOf(db, changeSet.id);
   const states = await itemStates(db, items);
-  const checks = ACTIVE.has(changeSet.status)
-    ? await computeChecks(db, context.space, states, await visibilityOf(db, access.user))
-    : [];
+  const viewer = await visibilityOf(db, access.user);
+  const checks = ACTIVE.has(changeSet.status) ? await computeChecks(db, context.space, states, viewer) : [];
   const events = await db
     .select()
     .from(changeSetEvents)
@@ -329,18 +328,20 @@ export async function changeSetDetail(db: DbOrTx, access: ChangeSetAccess): Prom
     items: states.map((state) => itemView(state, actors)),
     itemsVersion: itemsVersion(items),
     checks,
-    events: events.map((event) => ({
-      id: event.id,
-      kind: event.kind as ChangeSet["events"][number]["kind"],
-      actor: actorOf(actors, event.actorId),
-      clientName: event.clientName,
-      body: event.body,
-      page:
-        event.pageId && event.pagePath
-          ? { id: event.pageId, path: event.pagePath, title: event.pageTitle ?? event.pagePath }
-          : null,
-      createdAt: event.createdAt.toISOString(),
-    })),
+    events: events
+      .filter((event) => !event.hidden || viewer.seesDrafts(changeSet.spaceId))
+      .map((event) => ({
+        id: event.id,
+        kind: event.kind as ChangeSet["events"][number]["kind"],
+        actor: actorOf(actors, event.actorId),
+        clientName: event.clientName,
+        body: event.body,
+        page:
+          event.pageId && event.pagePath
+            ? { id: event.pageId, path: event.pagePath, title: event.pageTitle ?? event.pagePath }
+            : null,
+        createdAt: event.createdAt.toISOString(),
+      })),
     mergedBy: actorOf(actors, changeSet.mergedById),
     revertOf: changeSet.revertOfId ? (numbers.get(changeSet.revertOfId) ?? null) : null,
     revertedBy: changeSet.revertedById ? (numbers.get(changeSet.revertedById) ?? null) : null,

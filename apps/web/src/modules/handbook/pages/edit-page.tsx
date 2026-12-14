@@ -61,7 +61,14 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
   });
   const itemMissing = item.error instanceof ApiError && item.error.status === 404;
   const needLive = number === null || itemMissing;
-  const live = useQuery({ ...pageQuery(pageId), enabled: needLive, staleTime: Infinity });
+  // Read once the editor needs it: a copy cached before it opened would miss the draft saved since
+  // (and others' edits). Not again while editing: the editor keeps the text it started from.
+  const [openedAt] = useState(Date.now);
+  const live = useQuery({
+    ...pageQuery(pageId),
+    enabled: needLive,
+    staleTime: (query) => (query.state.dataUpdatedAt >= openedAt ? Infinity : 0),
+  });
   const spaceSlug = live.data?.space ?? changeSetData.data?.space.slug;
   const space = useQuery({ ...spaceQuery(spaceSlug ?? ""), enabled: Boolean(spaceSlug) });
 
@@ -110,7 +117,11 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         changeSetTitle: changeSetData.data.title,
         draft: null,
       };
-    } else if (live.data && (number === null || (itemMissing && changeSetData.data))) {
+    } else if (
+      live.data &&
+      live.isFetchedAfterMount &&
+      (number === null || (itemMissing && changeSetData.data))
+    ) {
       init = {
         pageId,
         space: space.data,
@@ -165,7 +176,7 @@ function Editor({ init }: { init: EditorInit }) {
   const dirty = file !== savedFile;
   const spaceSlug = init.space.slug;
 
-  const { savedAt: draftSavedAt } = useDraftAutosave({
+  const { savedAt: draftSavedAt, store: storeDraft } = useDraftAutosave({
     pageId: init.pageId,
     file,
     baseRevision,
@@ -336,6 +347,8 @@ function Editor({ init }: { init: EditorInit }) {
 
   const lockBlocks =
     live && !suggesting && (lockStatus === "locked" || lockStatus === "acquiring" || lockStatus === "failed");
+  // Until the person restores or discards their draft, typing (and its autosave) would replace it.
+  const draftPending = live && draftOpen && Boolean(init.draft);
   // An expired lock still saves when nobody else took the page meanwhile (the server checks).
   const canSaveLive = lockStatus === "held" || lockStatus === "expired";
   const saveDisabled = saving || (!suggesting && !canSaveLive) || !dirty;
@@ -422,7 +435,7 @@ function Editor({ init }: { init: EditorInit }) {
           {lock.state.by ? t("lostText", { name: lock.state.by }) : t("lostTextUnknown")}
         </EditorBanner>
       ) : null}
-      {live && draftOpen && init.draft ? (
+      {draftPending && init.draft ? (
         <EditorBanner
           icon={<Pencil />}
           title={t("draftTitle")}
@@ -534,6 +547,7 @@ function Editor({ init }: { init: EditorInit }) {
       <PageEditor
         file={file}
         onChange={setFile}
+        readOnly={draftPending}
         space={init.space}
         path={init.path}
         fields={fields}
@@ -615,7 +629,18 @@ function Editor({ init }: { init: EditorInit }) {
         description={live && !suggesting ? t("leaveText") : t("leaveTextSuggestion")}
         confirmLabel={t("leave")}
         destructive
-        onConfirm={() => blocker.proceed?.()}
+        onConfirm={async () => {
+          // The text typed since the last autosave goes into the draft, as the dialog says.
+          if (live && !suggesting) {
+            if (!(await storeDraft())) {
+              toast.error(t("draftNotStored"));
+              throw new Error("draft not stored");
+            }
+            // The page then offers to continue editing.
+            void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
+          }
+          blocker.proceed?.();
+        }}
       />
     </>
   );
