@@ -96,7 +96,7 @@ function PrepDetails({ prep }: { prep: Prep }) {
  */
 export function MeetingPrep({
   id,
-  open: initiallyOpen = false,
+  open: next = false,
   eager = false,
 }: {
   id: string;
@@ -106,7 +106,8 @@ export function MeetingPrep({
   const t = useT(messages);
   const tc = useT(common);
   const summary = useSummary();
-  const [open, setOpen] = useState(initiallyOpen);
+  const [override, setOpen] = useState<boolean>();
+  const open = override ?? next;
   const query = useMeetingPrep(id, eager || open);
   // Read at once and nothing there: no line at all.
   if (eager && query.data && isEmpty(query.data)) return null;

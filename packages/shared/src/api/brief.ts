@@ -109,6 +109,10 @@ export const briefPointSchema = z.object({
   /** What the point is about, with a link to it. */
   kind: z.enum(BRIEF_POINT_KINDS).nullable(),
   url: z.string().nullable(),
+  /** Timed meetings expire even without a calendar link. Older briefs lack these times. */
+  endsAt: z.iso.datetime({ offset: true }).optional(),
+  /** Distinguish the original email from a later reply with the same conversation link. */
+  receivedAt: z.iso.datetime().optional(),
 });
 export type BriefPoint = z.infer<typeof briefPointSchema>;
 

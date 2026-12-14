@@ -19,6 +19,7 @@ export const messages = defineMessages({
     missingPermissionText:
       "You did not allow this when you connected {provider}. Connect again and allow it.",
     noMeetings: "No meetings today",
+    noMoreMeetings: "No more meetings today",
     noMeetingsText: "Your calendar is free.",
     noTitle: "Busy",
     allDay: "All day",
@@ -76,6 +77,7 @@ export const messages = defineMessages({
     missingPermissionText:
       "Du hast das beim Verbinden von {provider} nicht erlaubt. Verbinde neu und erlaube es.",
     noMeetings: "Heute keine Termine",
+    noMoreMeetings: "Heute keine weiteren Termine",
     noMeetingsText: "Dein Kalender ist frei.",
     noTitle: "Beschäftigt",
     allDay: "Ganztägig",

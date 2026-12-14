@@ -119,7 +119,7 @@ export async function fillBrief(
     const reply = await generateJson(
       briefClient(connection, person.id, used, preferences.emailPreviews),
       briefRequest(data, context, connection.model),
-      briefReplySchema,
+      briefReplySchema(refs),
     );
     await finishBrief(db, claim, {
       ...briefFromReply(reply.value, refs),

@@ -4,7 +4,7 @@ import { CalendarDays, ExternalLink, Video } from "lucide-react";
 import { toast } from "sonner";
 import type { AgendaItem } from "@hub/shared/api/agenda";
 import type { Provider } from "@hub/shared/api/connections";
-import type { Meeting, SourceState, Task } from "@hub/shared/api/overview";
+import { remainingMeetings, type Meeting, type SourceState, type Task } from "@hub/shared/api/overview";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent } from "@meldgrove/ui/card";
@@ -17,6 +17,7 @@ import { dayInZone, useFormatter } from "@/lib/format";
 import { OverviewCard } from "@/components/overview-card";
 import { TasksSection } from "@/components/tasks-section";
 import { useTimeZone } from "@/hooks/use-me";
+import { useNowAt } from "@/hooks/use-now-at";
 import { ConnectButton } from "./connections-card";
 import { useDismissEmail, useMeetings, useTasks } from "./day-api";
 import { messages } from "./day-messages";
@@ -90,14 +91,6 @@ function SourceView<T>(props: {
 
 const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-/** The next meeting with others that has not ended: its prep is open. */
-function nextWithOthers(meetings: Meeting[], now: number): string | null {
-  return (
-    meetings.find((meeting) => !meeting.allDay && meeting.withOthers && Date.parse(meeting.end) > now)?.id ??
-    null
-  );
-}
-
 function MeetingRow({ meeting, next, quiet = false }: { meeting: Meeting; next: boolean; quiet?: boolean }) {
   const t = useT(messages);
   const format = useFormatter();
@@ -155,17 +148,23 @@ export function NextMeeting({ meeting }: { meeting: Meeting }) {
 export function Meetings() {
   const t = useT(messages);
   const query = useMeetings();
+  const now = useNowAt(
+    query.data?.items.flatMap((item) => (item.allDay ? [] : [Date.parse(item.end)])) ?? [],
+  );
   return (
     <SourceView
       provider="google"
       query={query}
       empty={<EmptyState title={t("noMeetings")} description={t("noMeetingsText")} />}
       render={(items: Meeting[]) => {
-        const next = nextWithOthers(items, Date.now());
+        // Keep the full day in the shared cache for the open-time comparison.
+        const remaining = remainingMeetings(items, now);
+        if (!remaining.length) return <p className="text-muted-foreground text-sm">{t("noMoreMeetings")}</p>;
+        const next = remaining.find((meeting) => !meeting.allDay && meeting.withOthers);
         return (
           <ul className="divide-y">
-            {items.map((meeting) => (
-              <MeetingRow key={meeting.id} meeting={meeting} next={meeting.id === next} />
+            {remaining.map((meeting) => (
+              <MeetingRow key={meeting.id} meeting={meeting} next={meeting === next} />
             ))}
           </ul>
         );

@@ -22,8 +22,8 @@ describe("overview sources", () => {
           {
             id: "a",
             title: "Planning",
-            start: "2026-12-10T09:00:00Z",
-            end: "2026-12-10T10:00:00Z",
+            start: new Date(Date.now() - 3_600_000).toISOString(),
+            end: new Date(Date.now() + 3_600_000).toISOString(),
             allDay: false,
             location: "Room 1",
             joinUrl: "https://meet.example.org/abc",

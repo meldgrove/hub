@@ -126,7 +126,14 @@ async function connectedMember(timeZone = "Europe/Berlin") {
 
 beforeEach(async () => {
   await resetDatabase();
-  day.meetings = meetings;
+  day.meetings = {
+    ...meetings,
+    items: meetings.items.map((event) => ({
+      ...event,
+      start: new Date(Date.now() + 3_600_000).toISOString(),
+      end: new Date(Date.now() + 7_200_000).toISOString(),
+    })),
+  };
   day.emails = emails;
   day.tasks = noTasks;
 });
@@ -339,7 +346,9 @@ describe("the morning brief", () => {
       await enableModule(getDb(), "handbook", false);
       day.emails = { state: "missing_permission", items: [], pickedBy: "gmail" };
       day.tasks = { state, items: [], sources: 0 };
-      const calls = fakeModel('{"summary":"Prepare for the review.","points":[]}');
+      const calls = fakeModel(
+        '{"summary":"Prepare for the review.","points":[{"text":"Review the budget.","ref":"m1"}]}',
+      );
       await request("PUT", "/api/v1/brief/settings", {
         userId,
         body: {
@@ -406,8 +415,14 @@ describe("the morning brief", () => {
           text: "Prepare the budget review at 10:00.",
           kind: "meeting",
           url: "https://calendar.example.org/event-1",
+          endsAt: expect.any(String),
         },
-        { text: "Answer Ada about section 3.", kind: "email", url: "https://mail.example.org/1" },
+        {
+          text: "Answer Ada about section 3.",
+          kind: "email",
+          url: "https://mail.example.org/1",
+          receivedAt: emails.items[0]!.receivedAt,
+        },
       ],
       // Notion needs to be connected again.
       unread: ["notion"],
@@ -631,7 +646,7 @@ describe("decisions in the brief", () => {
     day.meetings = meetings;
     day.emails = { state: "ok", items: [], pickedBy: "gmail" };
     day.tasks = { state: "ok", items: [], sources: 1 };
-    const calls = fakeModel(reply);
+    const calls = fakeModel('{"summary":"One review.","points":[{"text":"Review the budget.","ref":"m1"}]}');
 
     expect(await runBriefs(new Date("2026-12-10T06:35:00Z"))).toMatchObject({ written: 1 });
 
@@ -682,7 +697,9 @@ describe("the worker", () => {
     expect((await request("GET", "/api/v1/brief", { userId })).body.scheduledAt).toBe(
       "2026-12-10T07:30:00.000Z",
     );
-    const calls = fakeModel('{"summary":"Review the laptop changes.","points":[]}');
+    const calls = fakeModel(
+      '{"summary":"Review the laptop changes.","points":[{"text":"Laptop fixes.","ref":"t1"}]}',
+    );
     expect(await runBriefs(now)).toEqual({ written: 1, failed: 0, removed: 0 });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.prompt).toContain("Laptop fixes");
@@ -693,6 +710,7 @@ describe("the worker", () => {
 
   it("writes the briefs that are due", async () => {
     await setUpModel();
+    day.meetings = meetings;
     const berlin = await connectedMember("Europe/Berlin");
     const newYork = await connectedMember("America/New_York");
     const off = await connectedMember();

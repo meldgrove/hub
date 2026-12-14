@@ -115,8 +115,9 @@ PostgreSQL holds everything. The core tables are in
   their tokens (encrypted with `ENCRYPTION_KEY`), the granted permissions and
   whether the person has to connect again. `connection_requests`: attempts
   in progress (the OAuth `state`, the PKCE verifier), for ten minutes.
-- `briefs`: each person's morning brief per day (what the model wrote,
-  the model, tokens; writing, ready or failed), kept 30 days.
+- `briefs` holds each person's morning brief per day for 30 days, including
+  text, links, meeting end times, email arrival times, model, token counts
+  and status (writing, ready or failed).
   `brief_preferences` stores the schedule, selected sources and Gmail preview choice.
   A null source list keeps the original defaults and requires an active Google
   or Notion account for automatic briefs. An empty list pauses briefs.
@@ -207,7 +208,7 @@ The agenda uses the thread ID for the row and the picker uses the message
 ID for its verdict. `dismissals.ts` keeps a per-connection hash of each
 dismissed thread and its message timestamp in the Google connection's
 `details`. The next dismissal prunes entries outside the one-day window.
-Both the agenda and new briefs skip dismissed messages.
+Both the agenda and the displayed brief skip dismissed messages.
 
 While emails are visible, Overview checks `GET /api/v1/overview/emails/revision`
 every 30 seconds and on return to the tab. A matching revision lets it
@@ -219,9 +220,10 @@ the [agenda](#agenda). `prep.ts` prepares a meeting with others
 (`GET /api/v1/overview/meetings/<id>/prep`): it reads the one event with
 its guests and description, names the Hub people among the guests (with
 their teams) and sums up the rest by domain. It asks the
-[index](#search) for strong matches among decisions and Handbook pages
-(`strongMatches` in `knowledge/search.ts`: named by reference, every word
-of the title, or found both by words and by meaning). The overview
+[index](#search) for strong matches (`strongMatches` in `knowledge/search.ts`).
+Decisions can match by reference, every word of the title, or both words and
+meaning. Handbook pages require a link to this Hub in the invitation or
+the meeting title as a phrase in the page title. The overview
 reads while the person looks and stores no message or meeting content.
 It keeps Notion's task databases found so far because its search is incomplete.
 Provider errors never carry response bodies.
@@ -263,7 +265,16 @@ and new decisions through the Logbook. It records unread sources separately.
 For both scheduled and manual briefs,
 `prompt.ts` turns the items into data with short IDs ("m1", "e1") and the prompt,
 and maps the IDs in the reply back to the items' links, so links never come
-from the model. `store.ts` claims a person's brief for a day with one
+from the model. Every new point must identify one of the supplied items.
+Overview keeps the full calendar for comparing open time. The Meetings card
+and brief generation both use `remainingMeetings` to skip ended events.
+The displayed brief follows the existing Calendar and Gmail queries. It
+matches links, uses meeting end times and distinguishes replies in one
+conversation by arrival time. It hides the summary if any point drops out.
+The stored brief stays intact. If a new brief mentions mail missing from
+an older inbox read, Overview refreshes Gmail once.
+
+`store.ts` claims a person's brief for a day with one
 insert on the unique (person, date) index, so the worker and the **Write it
 now** button never write it twice; a brief stuck in writing for ten minutes
 counts as failed, and only the attempt that holds a brief can store its result. `schedule.ts` finds the briefs that are due.

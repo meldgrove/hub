@@ -5,6 +5,17 @@ matters today in your language, with up to five points and links to the
 original items. A superadmin sets up the [AI model](#set-up-a-model-once-by-a-superadmin).
 Hub keeps each brief for 30 days.
 
+Timed meetings drop out when they end. Email points disappear when the
+message leaves **Needs you today**, for example after you read or archive
+it in Gmail. If you handled a request elsewhere and the message is still
+unread, choose **Dismiss** in either place. Gmail stays unchanged.
+
+As soon as a point drops out, Hub also hides the original summary because
+it may still mention that item. When the last point goes, the card
+disappears. **Update morning brief** lets you request a fresh one once
+the previous brief is ten minutes old. These display changes use the
+updates on Overview without asking AI to rewrite the brief.
+
 ## Choose your sources and schedule
 
 Open **My settings → Morning brief**. Choose the days and time in your
@@ -33,19 +44,21 @@ again** on the overview. You can rewrite a brief after ten minutes.
 
 Hub uses only the sources you choose and items you can see.
 
-| Source          | What the model receives                                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Calendar | Today’s meetings, with title, time, number of attendees and whether you answered. No attendee list, locations or links.                        |
-| Gmail           | [Important unread emails](#important-emails), with sender, subject and optionally a short preview.                                             |
-| Notion          | Tasks due today or overdue, with title, database and due date.                                                                                 |
-| Logbook         | Steps waiting for you and up to ten new decisions still in force, large ones first. For decisions it receives title, summary, impact and team. |
-| Handbook        | Change sets waiting for your review, with title and space.                                                                                     |
+| Source          | What the model receives                                                                                                                              |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Calendar | Today’s ongoing, upcoming and all-day meetings with title, time, number of attendees and whether you answered. No attendee list, locations or links. |
+| Gmail           | [Important unread emails](#important-emails), with sender, subject and optionally a short preview.                                                   |
+| Notion          | Tasks due today or overdue, with title, database and due date.                                                                                       |
+| Logbook         | Steps waiting for you and up to ten new decisions still in force, large ones first. For decisions it receives title, summary, impact and team.       |
+| Handbook        | Change sets waiting for your review, with title and space.                                                                                           |
 
 The brief includes up to 20 tasks, steps and reviews in the order shown
 under **Needs you today**. New decisions are those decided or logged since
 your previous brief, or in the last three days for your first brief.
 The model also receives today’s date. Hub stores the result, the name of
-the model, token counts and which sources it could not read.
+the model, token counts and which sources it could not read. Alongside
+the links, Hub keeps meeting end times and email arrival times to tell
+when those points expire or a new message has arrived.
 
 ## Important emails
 

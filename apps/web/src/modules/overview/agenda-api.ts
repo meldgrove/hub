@@ -12,6 +12,11 @@ export const AGENDA_DAYS = 7;
 /** Every read of one source's part, whatever the range of days. */
 const sourceKey = (source: AgendaSourceId) => ["overview", "agenda", source] as const;
 
+/** Follow the same rows as Needs you today without starting another read or timer. */
+export function useOverviewAgendaPart(source: AgendaSourceId) {
+  return useAgenda([{ source }], AGENDA_DAYS, { enabled: false })[0]!;
+}
+
 /** For other modules: reads one source's part of the agenda again, for every range of days. */
 export function refreshAgenda(client: QueryClient, source: AgendaSourceId) {
   return client.invalidateQueries({ queryKey: sourceKey(source) });
@@ -40,7 +45,11 @@ export function useAgendaParts(): AgendaPart[] {
  * Each source's part of the person's agenda, today and `days` more, read one
  * by one. Under "overview": a disconnect or a time-zone change reads it again.
  */
-export function useAgenda(parts: AgendaPart[], days: number, { enabled = true, watch = false } = {}) {
+export function useAgenda(
+  parts: Pick<AgendaPart, "source" | "staleTime" | "watch">[],
+  days: number,
+  { enabled = true, watch = false } = {},
+) {
   const client = useQueryClient();
   return useQueries({
     queries: parts.map((part) => {

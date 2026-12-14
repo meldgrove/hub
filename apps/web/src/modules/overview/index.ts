@@ -30,4 +30,4 @@ export const overviewModule: WebModule = {
 };
 
 // For other modules.
-export { refreshAgenda, removeAgendaItem } from "./agenda-api";
+export { refreshAgenda, removeAgendaItem, useOverviewAgendaPart } from "./agenda-api";

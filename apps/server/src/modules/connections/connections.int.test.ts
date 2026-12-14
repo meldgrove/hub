@@ -827,7 +827,7 @@ describe("important emails picked by the AI model", () => {
         if (options.fail) throw new AiError("unavailable", "The model is not answering");
         if (input.schemaName === "morning_brief")
           return {
-            text: '{"summary":"Sign the contract.","points":[]}',
+            text: '{"summary":"Sign the contract.","points":[{"text":"Sign by Friday.","ref":"e1"}]}',
             inputTokens: 50,
             outputTokens: 8,
             refused: false,
@@ -1032,6 +1032,8 @@ describe("meeting prep", () => {
     const open = await createSpace({ slug: "finance", name: "Finance" });
     const closed = await createSpace({ slug: "board", name: "Board", teams: [board!.id] });
     await createPage(open, { title: "Budget review checklist", body: "What to bring to the budget review." });
+    await createPage(open, { title: "New employees", body: "Join the budget review in your first week." });
+    await createPage(open, { title: "Budget proposal review", body: "How to file a request." });
     await createPage(open, { title: "Coffee machine", body: "How to clean it." });
     await createPage(closed, { title: "Budget review salaries", body: "Only for the board." });
     await indexKnowledge(
@@ -1084,6 +1086,27 @@ describe("meeting prep", () => {
       pages: [expect.objectContaining({ title: "Budget review checklist", ref: null })],
     });
     expect(answer.body.decisions[0].url).toMatch(/^\/logbook\//);
+  });
+
+  it("uses explicit Handbook links even for generic meetings, limited to this Hub and readable pages", async () => {
+    const { dan } = await setUp();
+    fakeProviders({
+      [EVENT]: () =>
+        json(
+          meeting({
+            summary: "Weekly",
+            description: [
+              '<a href="http://localhost:3000/handbook/finance/new-employees#intro">Read first</a>',
+              "https://other.example.org/handbook/finance/coffee-machine",
+              "/handbook/board/budget-review-salaries",
+            ].join(" "),
+          }),
+        ),
+    });
+    const result = await request("GET", "/api/v1/overview/meetings/m1/prep", { userId: dan.id });
+    expect(result.body.pages).toEqual([
+      { title: "New employees", ref: null, url: "/handbook/finance/new-employees" },
+    ]);
   });
 
   it("finds nothing for a one-word title, and no meeting that is gone, declined or not the person's", async () => {

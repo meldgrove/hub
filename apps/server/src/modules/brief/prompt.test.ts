@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaItem } from "@hub/shared/api/agenda";
 import type { Email, Meeting } from "@hub/shared/api/overview";
-import { briefData, briefFromReply, briefRequest, type BriefSources } from "./prompt";
+import { briefData, briefFromReply, briefReplySchema, briefRequest, type BriefSources } from "./prompt";
 
 const meeting = (overrides: Partial<Meeting> = {}): Meeting => ({
   id: "event-1",
@@ -124,9 +124,27 @@ describe("the brief's data", () => {
     ]);
     // No links, locations or join URLs reach the model.
     expect(JSON.stringify(data)).not.toMatch(/example\.org\/|Room 1/);
-    expect(refs.get("e1")).toEqual({ kind: "email", url: "https://mail.example.org/1" });
+    expect(refs.get("e1")).toEqual({
+      kind: "email",
+      url: "https://mail.example.org/1",
+      receivedAt: email().receivedAt,
+    });
     expect(refs.get("t1")).toEqual({ kind: "task", url: "https://notion.example.org/task-1" });
     expect(refs.get("t2")).toEqual({ kind: "task", url: "/logbook/LB-4" });
+  });
+
+  it("skips ended meetings before the limit, retaining ongoing and all-day events", () => {
+    const past = meeting({ end: context.now.toISOString() });
+    const ongoing = meeting({ start: "2026-12-10T06:00:00Z", url: null });
+    const allDay = meeting({ allDay: true, start: "2026-12-10", end: "2026-12-11" });
+    const { data, refs } = briefData(
+      sources({ meetings: [...Array<Meeting>(20).fill(past), ongoing, allDay] }),
+      context,
+      true,
+    );
+    expect(data.meetings.map((item) => item.time)).toEqual(["07:00–11:00", "all day"]);
+    expect(refs.get("m1")).toEqual({ kind: "meeting", url: null, endsAt: ongoing.end });
+    expect(refs.get("m2")).not.toHaveProperty("endsAt");
   });
 
   it("gives decisions their impact and team, and links them to the Hub's own page", () => {
@@ -192,21 +210,31 @@ describe("the brief from the reply", () => {
           { text: "Der Bericht ist überfällig.", ref: " t1 " },
           { text: "Noch einmal Ada.", ref: "e1" },
           { text: "Something unknown.", ref: "x9" },
-          { text: "   ", ref: null },
+          { text: "   ", ref: "t2" },
         ],
       },
       refs,
     );
     expect(brief.summary).toBe("Ein voller Tag: see now.");
     expect(brief.points).toEqual([
-      { text: "Antworte Ada auf den Entwurf.", kind: "email", url: "https://mail.example.org/1" },
+      {
+        text: "Antworte Ada auf den Entwurf.",
+        kind: "email",
+        url: "https://mail.example.org/1",
+        receivedAt: email().receivedAt,
+      },
       { text: "Der Bericht ist überfällig.", kind: "task", url: "https://notion.example.org/task-1" },
-      { text: "Something unknown.", kind: null, url: null },
     ]);
   });
 
-  it("keeps at most five points", () => {
-    const points = Array.from({ length: 8 }, (_, index) => ({ text: `Point ${index}`, ref: null }));
-    expect(briefFromReply({ summary: "Today", points }, refs).points).toHaveLength(5);
+  it("requires one to five points tied to real items so they can be retired", () => {
+    const schema = briefReplySchema(refs);
+    const valid = (ids: (string | null)[]) =>
+      schema.safeParse({ summary: "Today", points: ids.map((ref) => ({ text: "Review", ref })) }).success;
+    expect(valid(["m1", "e1", "t1", "t2", "t3"])).toBe(true);
+    expect(valid(["m1", "e1", "t1", "t2", "t3", "m1"])).toBe(false);
+    expect(valid([])).toBe(false);
+    expect(valid(["x9"])).toBe(false);
+    expect(valid([null])).toBe(false);
   });
 });
