@@ -7,6 +7,9 @@ export const messages = defineMessages({
     account: "Account",
     accountHint:
       "Your name, email, role and teams come from your organization's sign-in. Ask your IT team to change them.",
+    nativeAccountHint:
+      "Hub shows your new display name the next time you sign in. Ask your IT team to change your email, role or teams.",
+    editAccount: "Edit name and passkeys",
     name: "Name",
     email: "Email",
     role: "Role",
@@ -25,6 +28,9 @@ export const messages = defineMessages({
     account: "Konto",
     accountHint:
       "Name, E-Mail, Rolle und Teams kommen aus der Anmeldung deiner Organisation. Dein IT-Team kann sie ändern.",
+    nativeAccountHint:
+      "Hub zeigt deinen neuen Anzeigenamen ab der nächsten Anmeldung. Dein IT-Team kann E-Mail, Rolle und Teams ändern.",
+    editAccount: "Name und Passkeys bearbeiten",
     name: "Name",
     email: "E-Mail",
     role: "Rolle",

@@ -83,6 +83,11 @@ without use) or when the person signs out of the Hub.
 
 ## IAM passkeys
 
+In **My settings → Account**, choose **Edit name and passkeys**. IAM opens
+your account on the login host. You can change your display name and manage
+passkeys there without an IAM admin role. Hub gets the new name at your
+next sign-in. Use an IAM version that serves `/account` on the login host.
+
 Use an empty Hub database. Existing installations cannot migrate to or
 from this mode with `people map`. Register Hub as a confidential Meldgrove
 client in IAM. Set the exact addresses for this installation.

@@ -24,9 +24,11 @@ router.get("/auth-config", (c) => {
 
 async function me(principal: UserPrincipal): Promise<Me> {
   const db = getDb();
+  const { IAM_NATIVE, OIDC_ISSUER } = config();
   const [teams, modules] = await Promise.all([teamsOf(db, [principal.id]), activeModules(db)]);
   return {
     id: principal.id,
+    ...(IAM_NATIVE && { nativeAccountUrl: OIDC_ISSUER + "/account" }),
     email: principal.email,
     name: principal.name || principal.email,
     role: principal.role,

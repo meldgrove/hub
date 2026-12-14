@@ -10,6 +10,8 @@ export type Team = z.infer<typeof teamSchema>;
 
 export const meSchema = z.object({
   id: idSchema,
+  /** The login host owns passkeys and display names for native IAM. */
+  nativeAccountUrl: z.url().optional(),
   email: z.string(),
   name: z.string(),
   role: roleSchema,
