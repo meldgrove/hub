@@ -55,22 +55,35 @@ or more, Overview shows the longest such stretch. **See before** shows
 the times that were booked. The comparison uses only complete reads from
 this visit. A failed or partial read resets it.
 
-## Quiet mode
+## Calm mode
 
-Start **Quiet mode** on **Overview** or **My tasks**. Both pages keep
-overdue work, tasks due today and your next timed meeting today in view.
-Use **Show everything** to see the rest on that page while the timer runs.
-**End quiet mode** restores both pages.
+Click the tree in the header or press **C** to turn **Calm mode** on or
+off. It starts immediately and stays on as you move around Hub. The
+shortcut pauses while you type or use a menu or dialog. You can turn
+single-letter shortcuts off in **My settings**.
 
-Choose **25 min** or **60 min**, even without a calendar. If you have a
-meeting coming up, Hub offers only durations that fit and a timer ending
-five minutes before the meeting. While either page is open, a calendar
-refresh can shorten the timer for an earlier meeting. It never extends it.
-Quiet mode leaves your calendar and notifications alone.
+The sidebar folds away. Use the sidebar button or **Ctrl+B** (**⌘B** on
+Mac) to open it for this page. Search still works with **Ctrl+K** or
+**⌘K**. Turning Calm mode off restores your usual layout.
 
-You can write one thing to focus on and edit it on either page. The line
-and timer stay in this tab. Ending the session, reloading or signing out
-clears both. The line never becomes a task or goes to the server.
+- **Overview** and **My tasks** show the next timed meeting today and work
+  due today or overdue. **Show everything** brings back later and undated
+  work, including Handbook reviews, on this page.
+- A meeting log keeps notes and decisions in view. A Logbook entry keeps
+  the text and any response you need to give. A Handbook page keeps the
+  article. **Show details** brings back the extra information.
+
+Use the arrow beside the tree to add a private reminder or set a timer.
+Choose **25 min**, **60 min** or an end time five minutes before your
+next meeting. Hub offers times that fit. An earlier meeting can shorten
+a running timer, even on another page. Moving or cancelling a meeting
+never extends it. Without a calendar, fixed timers still work. Without
+a timer, Calm mode stays on until you turn it off, even during meetings.
+Your notifications and calendar stay as they are.
+
+This tab remembers the mode and the timer across reloads. Turning the
+mode off, reaching the end time or signing out clears both. The reminder
+stays in memory and also clears on reload. It never goes to the server.
 
 ## Switch apps
 

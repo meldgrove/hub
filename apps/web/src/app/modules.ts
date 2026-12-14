@@ -83,7 +83,13 @@ type Parts = {
 export type WebModule = Parts &
   (
     | { id: ModuleId; core?: false; name: Labels; description: Labels }
-    | { id: string; core: true; name?: undefined; description?: undefined }
+    | {
+        id: string;
+        core: true;
+        name?: undefined;
+        description?: undefined;
+        headerAction?: ComponentType<{ compact?: boolean }>;
+      }
   );
 export type SwitchableModule = Extract<WebModule, { core?: false }>;
 

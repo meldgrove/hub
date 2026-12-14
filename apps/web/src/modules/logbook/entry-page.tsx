@@ -11,6 +11,7 @@ import { Field, FieldDescription, FieldLabel } from "@meldgrove/ui/field";
 import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useCalmDetails } from "@/components/calm-details";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useAct, useEntry } from "./api";
@@ -243,11 +244,12 @@ function Outcome({ entry }: { entry: EntryDetail }) {
 function EntryView({ entry }: { entry: EntryDetail }) {
   const t = useT(messages);
   const format = useFormatter();
+  const { calm, toggle } = useCalmDetails();
   const ref = formatEntryRef(entry.number);
   const isDecision = entry.type === "decision";
   const isNote = !isDecision && !entry.isProposal;
   return (
-    <Page>
+    <Page className={calm ? "max-w-4xl" : undefined}>
       <PageHeader
         title={
           <span className="block whitespace-normal">
@@ -298,7 +300,7 @@ function EntryView({ entry }: { entry: EntryDetail }) {
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className={calm ? "grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"}>
         <div className="grid min-w-0 content-start gap-6">
           <p className="text-base leading-relaxed">{entry.summary}</p>
           <Outcome entry={entry} />
@@ -336,10 +338,11 @@ function EntryView({ entry }: { entry: EntryDetail }) {
             </Section>
           ) : null}
         </div>
-        <aside className="min-w-0">
+        <aside hidden={calm} className="min-w-0">
           <Facts entry={entry} />
         </aside>
       </div>
+      {toggle}
     </Page>
   );
 }

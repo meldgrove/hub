@@ -16,7 +16,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Skeleton } from "@meldgrove/ui/skeleton";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { EmptyState } from "@meldgrove/ui/states";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { useClearMonday } from "@/app/modules";
 import { useNowAt } from "@/hooks/use-now-at";
 import { useT } from "@/i18n";
@@ -112,11 +112,11 @@ export function BriefCard() {
   const brief = useCurrentBrief(state?.brief);
   const rewriteAt =
     state?.state === "ready" && brief ? Date.parse(brief.createdAt) + REWRITE_AFTER_MS : Infinity;
-  const quietDay = useQuietDay();
+  const calmDay = useCalmDay();
   const clearMonday = useClearMonday();
   const canRewrite = useNowAt([rewriteAt]) >= rewriteAt;
   if (query.isError || !state || state.state === "unavailable" || state.state === "off") {
-    if (!quietDay && query.isPending) return <Skeleton className="h-32" aria-hidden />;
+    if (!calmDay && query.isPending) return <Skeleton className="h-32" aria-hidden />;
     return null;
   }
 
@@ -130,7 +130,7 @@ export function BriefCard() {
       </AlertDescription>
     </Alert>
   ) : null;
-  if (quietDay && state.state !== "failed") return unread;
+  if (calmDay && state.state !== "failed") return unread;
   if (state.state === "ready" && brief?.cleared) {
     return (
       <>

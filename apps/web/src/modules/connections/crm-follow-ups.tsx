@@ -6,7 +6,7 @@ import type { CrmFollowUps, CrmFollowUpChange } from "@hub/shared/api/crm";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
 import { Card, CardContent } from "@meldgrove/ui/card";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { OverviewCard } from "@/components/overview-card";
 import { TasksSection } from "@/components/tasks-section";
 import { api, ApiError, errorMessage } from "@/lib/api";
@@ -151,7 +151,7 @@ export function useNoDueFollowUps() {
 // A private panel, outside the agenda that feeds the AI morning brief.
 function Panel({ overview }: { overview: boolean }) {
   const t = useT(crmMessages);
-  const onlyDue = !!useQuietDay() || overview;
+  const onlyDue = !!useCalmDay() || overview;
   const { query, binding, origin, allowed } = useFollowUps(true);
   if (!allowed || !binding || !origin || query.isPending) return null;
   const data = query.data;

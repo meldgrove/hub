@@ -24,6 +24,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
+import { useCalmDetails } from "@/components/calm-details";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
@@ -524,6 +525,7 @@ function DeleteButton({ log, act }: { log: MeetingLog; act: Act }) {
 export function LogPage({ id }: { id: string }) {
   const t = useT(messages);
   const when = useWhen();
+  const { calm, toggle } = useCalmDetails();
   const query = useLog(id);
   const act = useMeetingAction();
   if (query.isPending) return <LoadingState />;
@@ -541,7 +543,7 @@ export function LogPage({ id }: { id: string }) {
         }
         actions={log.canDelete ? <DeleteButton log={log} act={act} /> : null}
       />
-      <ul className="flex flex-wrap gap-2" aria-label={t("attendees")}>
+      <ul hidden={calm} className="flex flex-wrap gap-2" aria-label={t("attendees")}>
         {log.attendees.map((attendee) => (
           <li key={attendee.email}>
             <Badge variant={attendee.internal ? "secondary" : "outline"} title={attendee.email}>
@@ -551,7 +553,7 @@ export function LogPage({ id }: { id: string }) {
           </li>
         ))}
       </ul>
-      <Previous log={log} />
+      {!calm && <Previous log={log} />}
       {log.canEdit ? null : (
         <Alert>
           <AlertDescription>{t("readOnly")}</AlertDescription>
@@ -561,8 +563,11 @@ export function LogPage({ id }: { id: string }) {
       <Notes log={log} act={act} />
       {log.canSuggest ? <Suggest log={log} act={act} /> : null}
       <Decisions log={log} act={act} />
-      <Transcript log={log} act={act} />
-      <History log={log} />
+      {toggle}
+      <div hidden={calm} className="grid gap-6">
+        <Transcript log={log} act={act} />
+        <History log={log} />
+      </div>
     </Page>
   );
 }

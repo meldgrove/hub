@@ -11,7 +11,7 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Skeleton } from "@meldgrove/ui/skeleton";
 import { EmptyState, ErrorState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { useClearMonday } from "@/app/modules";
 import { dayInZone, useFormatter } from "@/lib/format";
 import { OverviewCard } from "@/components/overview-card";
@@ -136,7 +136,7 @@ function MeetingRow({ meeting, next, quiet = false }: { meeting: Meeting; next: 
   );
 }
 
-/** Only fetch meeting prep on demand in quiet mode. */
+/** Only fetch meeting prep on demand in Calm mode. */
 export function NextMeeting({ meeting }: { meeting: Meeting }) {
   return (
     <ul>
@@ -205,13 +205,13 @@ function TaskRow({ task, today, due }: { task: Task; today: string; due: string 
 export function Tasks({ timeZone }: { timeZone: string | undefined }) {
   const t = useT(messages);
   const query = useTasks();
-  const quietDay = useQuietDay();
-  const today = quietDay ?? dayInZone(timeZone);
+  const calmDay = useCalmDay();
+  const today = calmDay ?? dayInZone(timeZone);
   const noSources = query.data?.state === "ok" && query.data.sources === 0;
   const items = (query.data?.items ?? [])
     .map((task) => ({ task, due: dueOf(task, timeZone) }))
-    .filter(({ due }) => !quietDay || (due !== null && due <= quietDay));
-  if (quietDay && query.isSuccess && !items.length) {
+    .filter(({ due }) => !calmDay || (due !== null && due <= calmDay));
+  if (calmDay && query.isSuccess && !items.length) {
     const { state } = query.data;
     if (state === "unavailable")
       return <p className="text-sm text-muted-foreground">{t("unavailable", { provider: "Notion" })}</p>;
@@ -269,9 +269,9 @@ export function ManageAccountsLink() {
 /** The overview's cards: the person's day from their accounts. */
 export function MeetingsCard() {
   const t = useT(messages);
-  const quietDay = useQuietDay();
+  const calmDay = useCalmDay();
   const clearMonday = useClearMonday();
-  if (quietDay || clearMonday) return null;
+  if (calmDay || clearMonday) return null;
   return (
     <OverviewCard
       id="overview-meetings"

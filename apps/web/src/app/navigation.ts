@@ -14,6 +14,7 @@ export const navMessages = defineMessages({
     closeAdmin: "Close the administration",
     settings: "My settings",
     people: "People",
+    search: "Search",
   },
   de: {
     hub: "Hub",
@@ -24,6 +25,7 @@ export const navMessages = defineMessages({
     closeAdmin: "Verwaltung schließen",
     settings: "Meine Einstellungen",
     people: "Personen",
+    search: "Suche",
   },
 });
 

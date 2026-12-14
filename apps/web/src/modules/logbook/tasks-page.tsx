@@ -4,7 +4,7 @@ import { TASK_KINDS, type Task } from "@hub/shared/api/proposals";
 import { Badge } from "@meldgrove/ui/badge";
 import { Card, CardContent } from "@meldgrove/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { useQuietDay } from "@/app/quiet-mode";
+import { useCalmDay } from "@/app/calm-mode";
 import { TasksSection } from "@/components/tasks-section";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
@@ -36,9 +36,9 @@ export function LogbookTasks() {
   const t = useT(messages);
   const format = useFormatter();
   const tasks = useTasks();
-  const quietDay = useQuietDay();
-  const items = tasks.data?.items.filter((task) => !quietDay || (task.due && task.due <= quietDay)) ?? [];
-  if (quietDay && tasks.isSuccess && !items.length) return null;
+  const calmDay = useCalmDay();
+  const items = tasks.data?.items.filter((task) => !calmDay || (task.due && task.due <= calmDay)) ?? [];
+  if (calmDay && tasks.isSuccess && !items.length) return null;
   return (
     <TasksSection title={t("title")}>
       {tasks.isPending ? (

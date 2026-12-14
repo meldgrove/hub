@@ -1,6 +1,7 @@
 import { createRoute } from "@tanstack/react-router";
 import type { WebModule } from "@/app/modules";
 import { appRoute } from "@/routes/app";
+import { CalmButton } from "./calm-button";
 import { OverviewPage } from "./overview-page";
 import { MyTasksPage } from "./tasks-page";
 
@@ -22,6 +23,7 @@ const tasksRoute = createRoute({
 export const overviewModule: WebModule = {
   id: "overview",
   core: true,
+  headerAction: CalmButton,
   routes: [homeRoute, tasksRoute],
   nav: [
     { to: "/", label: { en: "Overview", de: "Übersicht" }, order: 10, shortcut: "o" },
