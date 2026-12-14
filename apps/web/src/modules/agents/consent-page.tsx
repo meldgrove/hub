@@ -1,5 +1,6 @@
+import { appIcons } from "@/app-icons";
 import { useState, type ReactNode } from "react";
-import { Check, CircleSlash, LayoutDashboard, ShieldAlert, X } from "lucide-react";
+import { Check, CircleSlash, ShieldAlert, X } from "lucide-react";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
@@ -78,9 +79,7 @@ export function ConsentPage(props: { requestId: string; onRedirect?: (url: strin
     <Frame>
       <Card>
         <CardHeader>
-          <div className="bg-primary text-primary-foreground mb-2 flex size-10 items-center justify-center rounded-lg">
-            <LayoutDashboard className="size-5" aria-hidden />
-          </div>
+          <div className="mb-2 size-10">{appIcons.hub}</div>
           <CardTitle className="text-xl">
             <h1>{t("title", { app: data.clientName, appName })}</h1>
           </CardTitle>

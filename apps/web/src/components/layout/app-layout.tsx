@@ -1,8 +1,9 @@
+import { appIcons } from "@/app-icons";
 import { updateTransport } from "@/lib/update-transport";
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, LayoutDashboard, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ShieldCheck, X } from "lucide-react";
 import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
@@ -154,7 +155,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
   const frame = (
     <AppFrame
       applications={applications}
-      app={{ name: DEFAULT_APP_NAME, icon: <LayoutDashboard />, href: area === "admin" ? "/admin" : "/" }}
+      app={{ name: DEFAULT_APP_NAME, icon: appIcons.hub, href: area === "admin" ? "/admin" : "/" }}
       nav={nav}
       pathname={pathname}
       link={area === "admin" ? AdminLink : AppLink}

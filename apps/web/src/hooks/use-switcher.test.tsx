@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { appIcons } from "@/app-icons";
 import { stubFetch } from "@/test-utils";
 import { useApplications } from "./use-switcher";
 
@@ -20,6 +21,7 @@ it("keeps the menu during a refresh and removes links on a denial or account cha
     wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
   });
   await waitFor(() => expect(result.current).toMatchObject([crm]));
+  expect(result.current[0]?.icon).toBe(appIcons.crm);
   const pending = Promise.withResolvers<Response>();
   fetch.mockImplementationOnce(() => pending.promise);
   const refresh = () => client.invalidateQueries({ queryKey: ["app-switch"] });
