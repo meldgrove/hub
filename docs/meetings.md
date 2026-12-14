@@ -8,27 +8,39 @@ stays in its log. Meetings is a module admins can turn off
 
 ## After a meeting
 
-When a meeting in your Google calendar ends, the overview asks **What came
-out of it?** ([Connected accounts](connected-accounts.md)). It asks about
-meetings with at least one other person; it leaves out all-day events,
+After a one-off meeting in your Google calendar, the overview asks each
+participant **What came out of it?** ([Connected accounts](connected-accounts.md)).
+Hub includes meetings with at least one other person and leaves out all-day events,
 meetings you declined, cancelled ones and events marked **private** or
 **confidential** in Google. Sensitive meetings (such as a talk about
 someone's contract) are not logged in the Hub.
 
-- Everyone in the meeting who uses the Hub is asked. The first one who
-  presses **Log** starts the log for everyone; the others open the same log.
-- **Don't log** closes the meeting for everyone in it, also when someone
+- The first person who presses **Log** starts the log for everyone.
+  The others open the same log.
+- **Don't log** closes a one-off meeting for everyone in it, also when someone
   opened its log without writing in it (that log goes). Nobody starts its
   log afterwards; **New log** still writes one by hand. Once a log is open,
   only the people who may write in it can still choose **Don't log**.
-- A meeting waits on the overview for two working days (Monday to Friday).
-  After that, **Meetings** in the sidebar still offers it for two weeks
-  under **Not logged yet**.
+- Reminders stay on the overview for two working days (Monday to Friday).
+  **Meetings → Not logged yet** covers the last two weeks.
 - A meeting counts as logged once its log has notes, a transcript or a decision.
 
 **New log** on the Meetings page writes a log for a meeting that isn't in
 your calendar, such as a phone call: a title, the time and the people of the
 Hub who were there.
+
+## Recurring meetings
+
+Open **Meetings → Recurring meetings** to see recent dates grouped by series.
+Choose **Log** next to any date you want to write about.
+
+Turn on **Remind me after each meeting** for a series to see reminders on
+your overview. The switch starts off, even for a series with previous logs.
+You can turn it off in the same place. Only your reminders change.
+
+**Dismiss for me** hides one date from your overview. You and the other
+participants can still log it, and any draft stays available. The next
+meeting in the series gets its own reminder.
 
 ## A meeting log
 
@@ -79,12 +91,12 @@ page.
 Connected AI apps ([AI apps](agents.md)) read every log a member reads and
 draft notes for the person's meetings:
 
-| Tool                   | What it does                                                                                       |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| `list_meeting_logs`    | The logs, the latest first, optionally with words in the title or notes                            |
-| `get_meeting_log`      | One log with people, notes and decisions. Includes the transcript when asked (`transcript: true`). |
-| `list_meetings_to_log` | The person's meetings of the last two working days that wait for their log                         |
-| `draft_meeting_notes`  | A draft of the notes for a log, or for a meeting of the calendar (starts its log)                  |
+| Tool                   | What it does                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `list_meeting_logs`    | The logs, the latest first, optionally with words in the title or notes                                                             |
+| `get_meeting_log`      | One log with people, notes and decisions. Includes the transcript when asked (`transcript: true`).                                  |
+| `list_meetings_to_log` | All eligible meetings without a written log from the last two working days, including series with reminders off and dismissed dates |
+| `draft_meeting_notes`  | A draft of the notes for a log, or for a meeting of the calendar (starts its log)                                                   |
 
 A draft shows in the log as "Draft from Claude (Kim)" to the meeting's
 people until one of them adds it to the notes or dismisses it. AI apps never
@@ -103,8 +115,9 @@ add decisions. A person adds them in the Hub.
 
 ## What is stored
 
-Nothing from the calendar is stored until someone logs a meeting. A log
-keeps the meeting's title, start and end, and its people's names and email
+Starting a log saves the meeting's title, start and end, and its people's names and email
 addresses (rooms are left out), with the notes, the transcript, decisions,
 and history.
-"Don't log" keeps only the meeting's calendar ID and who said so, for 60 days.
+For reminders, Hub keeps your user ID and the calendar's series ID until you
+turn reminders off. **Don't log** and **Dismiss for me** keep the calendar ID
+of the meeting, who chose it and when, for 60 days.

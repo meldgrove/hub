@@ -12,7 +12,7 @@ import { GOOGLE_SCOPES } from "../connections/google";
 import { saveConnection } from "../connections/store";
 import { deleteOldLogs } from "./commands";
 import { meetingsKnowledge } from "./knowledge";
-import { meetingSkips, meetings } from "./schema";
+import { meetingDismissals, meetingSkips, meetings } from "./schema";
 
 vi.mock("../../auth/resolve", () => import("../../test/resolve-mock"));
 
@@ -65,7 +65,7 @@ async function connectGoogle(userId: string, token: string) {
     tokens: {
       accessToken: token,
       refreshToken: "refresh",
-      expiresAt: new Date(Date.now() + 3600_000),
+      expiresAt: new Date(Date.now() + 14 * 86_400_000),
       scopes: ["openid", "email", ...Object.values(GOOGLE_SCOPES)],
     },
   });
@@ -230,6 +230,81 @@ async function write(userId: string, id: string, notes: string, title = "Budget 
 }
 
 describe("meetings to log", () => {
+  const reminders = (userId: string, eventId: string, enabled: boolean) =>
+    request("PUT", "/api/v1/meetings/reminders", { userId, body: { eventId, enabled } });
+  const unloggedFor = async (userId: string) =>
+    (await request("GET", "/api/v1/meetings/unlogged", { userId })).body;
+
+  it("only reminds people who opt into a series, even after a previous log", async () => {
+    const previous = await logOf(kim, "kim-weekly_20261203");
+    await write(kim, previous, "Last week.");
+
+    vi.setSystemTime(new Date("2026-12-10T14:00:00Z"));
+    expect((await overview(kim)).toLog).toMatchObject([{ eventId: "kim-budget" }]);
+    expect((await unloggedFor(kim)).series).toEqual([
+      { id: "kim-weekly", eventId: "kim-weekly_20261210", title: "Weekly sync", enabled: false },
+    ]);
+    expect((await reminders(kim, "kim-weekly_20261203", true)).status).toBe(204);
+    expect((await overview(kim)).toLog).toMatchObject([
+      { eventId: "kim-weekly_20261210", seriesId: "kim-weekly" },
+      { eventId: "kim-budget" },
+    ]);
+    expect((await overview(lea)).toLog).toMatchObject([{ eventId: "lea-budget" }]);
+    expect((await unloggedFor(kim)).series).toMatchObject([{ enabled: true }]);
+    expect((await reminders(kim, "kim-weekly_20261210", false)).status).toBe(204);
+    expect((await overview(kim)).toLog).toMatchObject([{ eventId: "kim-budget" }]);
+  });
+
+  it("dismisses just my reminder for one date and keeps the shared draft available to people and apps", async () => {
+    vi.setSystemTime(new Date("2026-12-10T14:00:00Z"));
+    const eventId = "kim-weekly_20261210";
+    // Two calendars can use the same event and series IDs.
+    calendars.set("lea", [
+      { ...weekly("2026-12-10", "lea"), id: eventId, recurringEventId: "kim-weekly" },
+      budgetReview("lea"),
+    ]);
+    const token = await connectApp(kim, "Claude");
+    const list = async () => (await tool(token, "list_meetings_to_log")).structuredContent.meetings;
+    expect(await list()).toMatchObject([{ event_id: eventId }, { event_id: "kim-budget" }]);
+    const draft = await tool(token, "draft_meeting_notes", { event_id: eventId, text: "Draft." });
+    const id = draft.structuredContent.log_id;
+    await reminders(kim, eventId, true);
+    expect((await overview(lea)).toLog).toMatchObject([{ eventId: "lea-budget" }]);
+    await reminders(lea, eventId, true);
+    expect((await request("POST", "/api/v1/meetings/skips", { userId: kim, body: { eventId } })).status).toBe(
+      204,
+    );
+    expect((await overview(kim)).toLog).toMatchObject([{ eventId: "kim-budget" }]);
+    expect((await overview(lea)).toLog).toMatchObject([
+      { logId: id, draft: true },
+      { eventId: "lea-budget" },
+    ]);
+    expect((await unloggedFor(kim)).items).toMatchObject([
+      { eventId, logId: id, draft: true },
+      { eventId: "kim-budget" },
+      { eventId: "kim-weekly_20261203" },
+    ]);
+    expect(await list()).toMatchObject([{ event_id: eventId, log_id: id }, { event_id: "kim-budget" }]);
+    expect(await logOf(lea, eventId, 200)).toBe(id);
+    await write(lea, id, "This week.");
+    await write(kim, await logOf(kim, "kim-weekly_20261203"), "Last week.");
+    // The series switch remains available even when every date has a log.
+    expect((await unloggedFor(kim)).series).toMatchObject([{ id: "kim-weekly", enabled: true }]);
+    expect(await list()).toMatchObject([{ event_id: "kim-budget" }]);
+    calendars.get("kim")!.push(weekly("2026-12-17", "kim"));
+    vi.setSystemTime(new Date("2026-12-17T14:00:00Z"));
+    expect((await overview(kim)).toLog).toMatchObject([{ eventId: "kim-weekly_20261217" }]);
+    const [dismissal] = await db.select().from(meetingDismissals);
+    await deleteOldLogs(db, null, new Date(dismissal!.dismissedAt.getTime() + 61 * 86_400_000));
+    expect(await db.select().from(meetingDismissals)).toEqual([]);
+  });
+
+  it("checks the series against the caller's own eligible calendar events", async () => {
+    expect((await reminders(kim, "lea-weekly_20261203", true)).status).toBe(404);
+    expect((await reminders(kim, "kim-budget", true)).status).toBe(409);
+    expect((await reminders(lea, "lea-private", true)).status).toBe(409);
+  });
+
   it("asks every person of a meeting after it, until the first one writes the log", async () => {
     // Not asked: alone, declined, all day, not over yet, private, older than two working days.
     const forKim = await overview(kim);
@@ -237,6 +312,7 @@ describe("meetings to log", () => {
     expect(forKim.toLog).toEqual([
       {
         eventId: "kim-budget",
+        seriesId: null,
         title: "Budget review",
         start: "2026-12-10T09:00:00Z",
         end: "2026-12-10T10:00:00Z",
@@ -358,22 +434,23 @@ describe("meetings to log", () => {
     expect(late.body.error.code).toBe("skipped");
 
     // A log someone started without writing in it goes; a written one stays.
-    const empty = await logOf(kim, "kim-weekly_20261203");
+    await db.delete(meetingSkips);
+    const empty = await logOf(kim, "kim-budget");
     expect(
       (
         await request("POST", "/api/v1/meetings/skips", {
           userId: kim,
-          body: { eventId: "kim-weekly_20261203" },
+          body: { eventId: "kim-budget" },
         })
       ).status,
     ).toBe(204);
     expect((await request("GET", `/api/v1/meetings/logs/${empty}`, { userId: kim })).status).toBe(404);
     await db.delete(meetingSkips); // Kim changes her mind: only for this test.
-    const id = await logOf(kim, "kim-weekly_20261203");
+    const id = await logOf(kim, "kim-budget");
     await write(kim, id, "Logged after all.");
     const skip = await request("POST", "/api/v1/meetings/skips", {
       userId: kim,
-      body: { eventId: "kim-weekly_20261203" },
+      body: { eventId: "kim-budget" },
     });
     expect(skip.status).toBe(409);
     expect(skip.body.error.code).toBe("logged");

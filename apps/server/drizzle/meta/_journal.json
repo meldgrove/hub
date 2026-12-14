@@ -225,6 +225,13 @@
       "when": 1797218549796,
       "tag": "0031_change_set_draft_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797250480723,
+      "tag": "0032_personal_meeting_reminders",
+      "breakpoints": true
     }
   ]
 }

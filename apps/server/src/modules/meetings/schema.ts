@@ -129,3 +129,27 @@ export const meetingSkips = pgTable("meeting_skips", {
     .references(() => users.id),
   skippedAt: timestamptz("skipped_at").notNull().defaultNow(),
 });
+
+/** Personal reminders use the IDs in that person's calendar, independent of shared logs. */
+export const meetingReminders = pgTable(
+  "meeting_reminders",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    seriesId: text("series_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.seriesId] })],
+);
+
+export const meetingDismissals = pgTable(
+  "meeting_dismissals",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventId: text("event_id").notNull(),
+    dismissedAt: timestamptz("dismissed_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.eventId] })],
+);

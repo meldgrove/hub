@@ -14,7 +14,11 @@ export const messages = defineMessages({
     noLogs: "No meeting logs yet",
     noLogsHint: "Log a meeting from the overview, or write one with New log.",
     noneToLog: "Nothing to log",
-    noneToLogHint: "Your meetings with other people show here after they end.",
+    noneToLogHint: "You can turn on reminders for recurring meetings under Meetings.",
+    recurring: "Recurring meetings",
+    remindMe: "Remind me after each meeting",
+    dismissReminder: "Dismiss for me",
+    dismissed: "Reminder dismissed for this date",
     calendarUnavailable: "Your calendar can't be read",
     calendarUnavailableHint: "Connect your Google account in My settings to log meetings from your calendar.",
     showMore: "Show more",
@@ -33,8 +37,7 @@ export const messages = defineMessages({
 
     // The overview's card
     cardTitle: "What came out of it?",
-    cardHint:
-      "Your meetings of the last two working days. Everyone in a meeting is asked; the first one writes it down.",
+    cardHint: "Meetings from the last two working days. You choose which series appear here.",
     allMeetings: "All meetings",
 
     // A log
@@ -129,7 +132,11 @@ export const messages = defineMessages({
     noLogs: "Noch keine Meeting-Protokolle",
     noLogsHint: "Protokolliere ein Meeting von der Übersicht aus oder schreib eins mit „Neues Protokoll“.",
     noneToLog: "Nichts zu protokollieren",
-    noneToLogHint: "Deine Meetings mit anderen erscheinen hier, wenn sie vorbei sind.",
+    noneToLogHint: "Unter „Meetings“ kannst du Erinnerungen für Serien einschalten.",
+    recurring: "Wiederkehrende Meetings",
+    remindMe: "Nach jedem Meeting erinnern",
+    dismissReminder: "Für mich ausblenden",
+    dismissed: "Erinnerung für diesen Termin ausgeblendet",
     calendarUnavailable: "Dein Kalender kann nicht gelesen werden",
     calendarUnavailableHint:
       "Verbinde dein Google-Konto in den Einstellungen, um Meetings aus deinem Kalender zu protokollieren.",
@@ -148,8 +155,7 @@ export const messages = defineMessages({
     draftReady: "Entwurf bereit",
 
     cardTitle: "Was kam dabei heraus?",
-    cardHint:
-      "Deine Meetings der letzten zwei Arbeitstage. Alle Beteiligten werden gefragt; wer zuerst schreibt, hält es fest.",
+    cardHint: "Deine Meetings der letzten zwei Arbeitstage. Du wählst aus, welche Serien hier erscheinen.",
     allMeetings: "Alle Meetings",
 
     when: "{day}, {start}–{end}",

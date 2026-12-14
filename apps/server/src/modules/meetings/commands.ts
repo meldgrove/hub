@@ -14,6 +14,7 @@ import { canDeleteLog, canEditLog, domainOf, monthsBefore } from "./rules";
 import {
   meetingAttendees,
   meetingDecisions,
+  meetingDismissals,
   meetingDrafts,
   meetingEvents,
   meetings,
@@ -336,15 +337,15 @@ async function lockMeeting(tx: DbOrTx, calendarKey: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.meetings'), hashtext(${calendarKey}))`);
 }
 
-/** "Don't log" choices are kept this long; the meetings are long off every list by then. */
+/** Skips and dismissals are kept this long. The meetings are off every list by then. */
 const SKIPS_KEPT_DAYS = 60;
 
 /** Deletes logs older than the admin's limit, and old "Don't log" choices. */
 export async function deleteOldLogs(db: DbOrTx, months: number | null, now = new Date()): Promise<number> {
   return db.transaction(async (tx) => {
-    await tx
-      .delete(meetingSkips)
-      .where(lt(meetingSkips.skippedAt, new Date(now.getTime() - SKIPS_KEPT_DAYS * 86_400_000)));
+    const cutoff = new Date(now.getTime() - SKIPS_KEPT_DAYS * 86_400_000);
+    await tx.delete(meetingSkips).where(lt(meetingSkips.skippedAt, cutoff));
+    await tx.delete(meetingDismissals).where(lt(meetingDismissals.dismissedAt, cutoff));
     if (months === null) return 0;
     const limit = monthsBefore(now, months);
     const deleted = await tx

@@ -127,8 +127,9 @@ and start), or written with **New log**. _Avoid_: minutes, protocol,
 meeting notes (the notes are one part of it).
 
 **Written**: a log with notes, a transcript or a decision. Until then the
-meeting still waits to be logged. **Don't log**: someone of the meeting
-says it needs no log; nobody is asked again.
+meeting still waits to be logged. **Don't log** closes a one-off meeting
+for everyone. **Dismiss for me** hides one reminder for a recurring meeting
+from the person's overview. The date can still be logged.
 
 **Decision** (of a meeting): one sentence in its log. Only the important
 ones go to the Logbook as well (**Add to Logbook**). _Avoid_: Logbook
@@ -142,7 +143,7 @@ it. _Avoid_: recording, protocol.
 the notes or dismiss it.
 
 **Series**: the meetings of one recurring calendar event. A log shows the
-series' previous log.
+series' previous log. Each person chooses which series to get reminders for.
 
 **Internal**: someone of the organisation, by the email domains an admin
 set (or the Hub's people's). Everyone else is **external**.

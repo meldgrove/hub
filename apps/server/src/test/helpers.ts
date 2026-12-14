@@ -13,7 +13,7 @@ export async function resetDatabase() {
       handbook_page_revisions, handbook_pages, handbook_space_members, handbook_space_teams,
       handbook_git_sources, handbook_spaces,
       meeting_events, meeting_drafts, meeting_decisions, meeting_attendees, meeting_skips,
-      meetings,
+      meeting_reminders, meeting_dismissals, meetings,
       logbook_responses, logbook_versions, logbook_proposals, logbook_events, logbook_addenda,
       logbook_revisions, logbook_outcomes, logbook_decisions, logbook_participants, logbook_relations,
       logbook_entry_tags, logbook_entry_teams, logbook_entries, logbook_tags,

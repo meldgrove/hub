@@ -7,7 +7,7 @@ import { failure, ok, READ, type ModuleTools, type ToolContext } from "../../age
 import { getDb } from "../../db/client";
 import { AppError } from "../../http/errors";
 import { documentUrl } from "../../knowledge/search";
-import { logFromCalendar, meetingsOverview } from "./calendar";
+import { logFromCalendar, recentMeetings } from "./calendar";
 import { addDraft, logPath, type Writer } from "./commands";
 import { findLogs, logDetail } from "./queries";
 
@@ -129,7 +129,7 @@ function register(server: McpServer, context: ToolContext) {
       answer(
         context,
         { action: "list_meetings_to_log", query: null },
-        () => meetingsOverview(db, person),
+        () => recentMeetings(db, person),
         (overview) => overview.toLog.length,
         (overview) => ({
           calendar: overview.state,

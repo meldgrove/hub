@@ -7,6 +7,7 @@ import {
   logListQuerySchema,
   manualLogSchema,
   meetingSettingsInputSchema,
+  seriesReminderSchema,
   transcriptChangeSchema,
 } from "@hub/shared/api/meetings";
 import type { UserPrincipal } from "../../auth/principal";
@@ -16,7 +17,13 @@ import { getDb } from "../../db/client";
 import type { AppEnv } from "../../http/env";
 import { forbidden, notFound } from "../../http/errors";
 import { idParam, jsonBody, queryOf, requireAdmin, requireUser } from "../../http/middleware";
-import { logFromCalendar, meetingsOverview, skipFromCalendar, unloggedMeetings } from "./calendar";
+import {
+  logFromCalendar,
+  meetingsOverview,
+  setSeriesReminder,
+  skipFromCalendar,
+  unloggedMeetings,
+} from "./calendar";
 import {
   addDecision,
   changeLog,
@@ -63,7 +70,14 @@ router.get("/meetings/unlogged", async (c) => {
   return c.json(await unloggedMeetings(getDb(), personOf(principal)));
 });
 
-/** "Don't log": nobody is asked about this meeting again. */
+router.put("/meetings/reminders", async (c) => {
+  const principal = requireUser(c);
+  const input = await jsonBody(c, seriesReminderSchema);
+  await setSeriesReminder(getDb(), personOf(principal), input);
+  return c.body(null, 204);
+});
+
+/** Dismiss one reminder or close a one-off meeting for everyone. */
 router.post("/meetings/skips", async (c) => {
   const principal = requireUser(c);
   const { eventId } = await jsonBody(c, calendarMeetingSchema);

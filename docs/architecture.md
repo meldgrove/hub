@@ -135,7 +135,8 @@ PostgreSQL holds everything. The core tables are in
 - Older installations can have a private local archive of independent
   work from [the Projects upgrade](retired-work.md). No module reads it.
 - `meetings`, `meeting_attendees`, `meeting_decisions`,
-  `meeting_drafts`, `meeting_events`, `meeting_skips`: Meetings
+  `meeting_drafts`, `meeting_events`, `meeting_skips`, `meeting_reminders`,
+  `meeting_dismissals`: Meetings
   ([Meetings](#meetings)). A log of the calendar has a unique `calendar_key`;
   deleting a log deletes its rows.
 - `handbook_*`: the Handbook ([Handbook](#handbook)). `handbook_spaces`
@@ -429,9 +430,12 @@ transcript (`transcript_updated_at`) answers 409. The transcript stays out of
 the search document and the AI prompt.
 `suggest.ts` asks the AI model for decisions only. Of those present, it
 sends only internal people's names.
-`tools.ts` lets AI apps read logs and add drafts. The job
-`meetings-retention` deletes logs older than the admin's months every
-hour.
+`calendar.ts` filters the overview by personal reminders (Google's
+`recurringEventId`) and dismissed dates (event ID) in that person's
+calendar. The Meetings page and AI apps still get all eligible dates in
+their respective time windows. `tools.ts` lets AI apps read logs and add
+drafts. The hourly `meetings-retention` job deletes logs older than the admin's
+limit and skips and dismissals older than 60 days.
 
 ## Handbook
 

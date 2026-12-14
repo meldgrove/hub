@@ -212,7 +212,7 @@ describe("the agenda", () => {
     ): CalendarEvent => ({
       id,
       uid: `${id}@google.com`,
-      recurring: false,
+      seriesId: null,
       originalStart: null,
       title,
       start,
