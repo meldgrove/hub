@@ -176,7 +176,7 @@ function Editor({ init }: { init: EditorInit }) {
   const dirty = file !== savedFile;
   const spaceSlug = init.space.slug;
 
-  const { savedAt: draftSavedAt } = useDraftAutosave({
+  const { savedAt: draftSavedAt, store: storeDraft } = useDraftAutosave({
     pageId: init.pageId,
     file,
     baseRevision,
@@ -629,7 +629,18 @@ function Editor({ init }: { init: EditorInit }) {
         description={live && !suggesting ? t("leaveText") : t("leaveTextSuggestion")}
         confirmLabel={t("leave")}
         destructive
-        onConfirm={() => blocker.proceed?.()}
+        onConfirm={async () => {
+          // The text typed since the last autosave goes into the draft, as the dialog says.
+          if (live && !suggesting) {
+            if (!(await storeDraft())) {
+              toast.error(t("draftNotStored"));
+              throw new Error("draft not stored");
+            }
+            // The page then offers to continue editing.
+            void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
+          }
+          blocker.proceed?.();
+        }}
       />
     </>
   );

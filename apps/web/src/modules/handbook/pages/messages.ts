@@ -115,6 +115,7 @@ export const messages = defineMessages({
     leaveTitle: "Leave without saving?",
     leaveText: "Your text stays as a draft of this page; you can restore it when you edit again.",
     leaveTextSuggestion: "Your changes are not saved anywhere.",
+    draftNotStored: "Your text couldn't be kept as a draft. Copy it or try again.",
     leave: "Leave",
     changeSetLabel: "Change set #{number}: {title}",
     newPageInChangeSet: "New page in this change set",
@@ -258,6 +259,8 @@ export const messages = defineMessages({
     leaveText:
       "Dein Text bleibt als Entwurf dieser Seite; du kannst ihn wiederherstellen, wenn du sie wieder bearbeitest.",
     leaveTextSuggestion: "Deine Änderungen werden nirgends gespeichert.",
+    draftNotStored:
+      "Dein Text konnte nicht als Entwurf gespeichert werden. Kopiere ihn oder versuch es noch mal.",
     leave: "Verlassen",
     changeSetLabel: "Änderungspaket #{number}: {title}",
     newPageInChangeSet: "Neue Seite in diesem Änderungspaket",
