@@ -61,7 +61,14 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
   });
   const itemMissing = item.error instanceof ApiError && item.error.status === 404;
   const needLive = number === null || itemMissing;
-  const live = useQuery({ ...pageQuery(pageId), enabled: needLive, staleTime: Infinity });
+  // Read once the editor needs it: a copy cached before it opened would miss the draft saved since
+  // (and others' edits). Not again while editing: the editor keeps the text it started from.
+  const [openedAt] = useState(Date.now);
+  const live = useQuery({
+    ...pageQuery(pageId),
+    enabled: needLive,
+    staleTime: (query) => (query.state.dataUpdatedAt >= openedAt ? Infinity : 0),
+  });
   const spaceSlug = live.data?.space ?? changeSetData.data?.space.slug;
   const space = useQuery({ ...spaceQuery(spaceSlug ?? ""), enabled: Boolean(spaceSlug) });
 
@@ -110,7 +117,11 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         changeSetTitle: changeSetData.data.title,
         draft: null,
       };
-    } else if (live.data && (number === null || (itemMissing && changeSetData.data))) {
+    } else if (
+      live.data &&
+      live.isFetchedAfterMount &&
+      (number === null || (itemMissing && changeSetData.data))
+    ) {
       init = {
         pageId,
         space: space.data,
