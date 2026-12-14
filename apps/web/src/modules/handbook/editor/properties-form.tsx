@@ -259,8 +259,12 @@ function PropertyField(props: {
   );
 }
 
-/** The fields of the built-in properties, with the space's page types. */
-function builtInSpecs(schema: SpaceSchema, statusLabels: Record<string, string>): FieldSpec[] {
+/** The fields of the built-in properties, with the space's page types and the statuses the person may choose. */
+function builtInSpecs(
+  schema: SpaceSchema,
+  statusLabels: Record<string, string>,
+  statuses: readonly string[],
+): FieldSpec[] {
   return BUILT_IN_KEYS.flatMap((key): FieldSpec[] => {
     const builtIn = BUILT_IN_PROPERTIES[key];
     const base = {
@@ -288,9 +292,7 @@ function builtInSpecs(schema: SpaceSchema, statusLabels: Record<string, string>)
           },
         ];
       case "status":
-        return [
-          { ...base, help: "", options: [...PAGE_STATUSES], optionLabels: statusLabels, required: true },
-        ];
+        return [{ ...base, help: "", options: [...statuses], optionLabels: statusLabels, required: true }];
       case "tags":
         return [{ ...base, separator: "comma" }];
       case "search_terms":
@@ -315,11 +317,17 @@ export function PropertiesForm(props: {
   omit?: string[];
   /** One column, for narrow places like the settings sheet. */
   single?: boolean;
+  /** False for people who do not see the space's drafts: they cannot propose one either. */
+  drafts?: boolean;
 }) {
   const t = useT(propertyMessages);
   const statusLabels = { draft: t("draft"), active: t("active"), deprecated: t("deprecated") };
   const set = (key: string, value: unknown) => props.onChange({ ...props.values, [key]: value });
-  const builtIns = builtInSpecs(props.schema, statusLabels)
+  // A page that is a draft already keeps its status in the list.
+  const statuses = PAGE_STATUSES.filter(
+    (status) => status !== "draft" || props.drafts !== false || props.values.status === "draft",
+  );
+  const builtIns = builtInSpecs(props.schema, statusLabels, statuses)
     .filter((spec) => !props.omit?.includes(spec.key))
     .map((spec) => (props.single ? { ...spec, wide: false } : spec));
   const grid = props.single ? "grid gap-5" : "grid gap-4 md:grid-cols-2";

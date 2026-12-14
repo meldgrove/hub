@@ -19,7 +19,8 @@ someone's contract) are not logged in the Hub.
   presses **Log** starts the log for everyone; the others open the same log.
 - **Don't log** closes the meeting for everyone in it, also when someone
   opened its log without writing in it (that log goes). Nobody starts its
-  log afterwards; **New log** still writes one by hand.
+  log afterwards; **New log** still writes one by hand. Once a log is open,
+  only the people who may write in it can still choose **Don't log**.
 - A meeting waits on the overview for two working days (Monday to Friday).
   After that, **Meetings** in the sidebar still offers it for two weeks
   under **Not logged yet**.

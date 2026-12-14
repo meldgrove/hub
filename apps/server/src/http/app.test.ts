@@ -7,6 +7,24 @@ const { handler } = vi.hoisted(() => ({
 }));
 vi.mock("../auth/auth", () => ({ auth: () => ({ handler }) }));
 
+describe("security headers", () => {
+  it("turns off browser features the Hub does not use, on every response", async () => {
+    const response = await createApp().request("/api/auth/get-session");
+    expect(response.status).toBe(404);
+    const policy = response.headers.get("permissions-policy") ?? "";
+    for (const feature of ["camera", "microphone", "geolocation", "display-capture", "payment", "usb"]) {
+      expect(policy).toContain(`${feature}=()`);
+    }
+    // Copying a page's link or file uses the clipboard: it stays allowed.
+    expect(policy).not.toContain("clipboard");
+  });
+
+  it("asks browsers for HTTPS on the Hub's own host name only", async () => {
+    const response = await createApp().request("/api/auth/get-session");
+    expect(response.headers.get("strict-transport-security")).toBe("max-age=15552000");
+  });
+});
+
 describe("authentication requests", () => {
   const app = createApp();
   const path = "/api/auth/sign-in/social";

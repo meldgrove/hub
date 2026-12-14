@@ -19,6 +19,7 @@ function Harness(props: {
   initial: string;
   onFile: (file: string) => void;
   errors?: Record<string, string>;
+  drafts?: boolean;
 }) {
   const [file, setFile] = useState(props.initial);
   const read = valuesOf(file);
@@ -27,6 +28,7 @@ function Harness(props: {
       values={"values" in read ? read.values : {}}
       schema={schema}
       errors={props.errors}
+      drafts={props.drafts}
       onChange={(values) => {
         const next = withValues(file, values, schema);
         setFile(next);
@@ -65,5 +67,18 @@ describe("PropertiesForm", () => {
     expect(screen.getByText("color: red")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove color" }));
     expect(files.at(-1)).toBe("---\ntitle: VPN\n---\n");
+  });
+
+  it("offers the draft status only to people who see the space's drafts", async () => {
+    const statuses = async () => {
+      await userEvent.click(screen.getByLabelText("Status"));
+      return (await screen.findAllByRole("option")).map((option) => option.textContent);
+    };
+    const editor = render(<Harness initial={"---\ntitle: VPN\n---\n"} onFile={() => {}} />);
+    expect(await statuses()).toEqual(["Draft (only editors see it)", "Active", "Deprecated"]);
+    editor.unmount();
+
+    render(<Harness initial={"---\ntitle: VPN\n---\n"} drafts={false} onFile={() => {}} />);
+    expect(await statuses()).toEqual(["Active", "Deprecated"]);
   });
 });

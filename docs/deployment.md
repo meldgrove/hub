@@ -336,7 +336,10 @@ rejected` (with the reason).
 
 ## Hardening
 
-- Serve the app over HTTPS only.
+- Serve the app over HTTPS only. The Hub sends
+  `Strict-Transport-Security: max-age=15552000`: a browser that opened the
+  Hub over HTTPS uses only HTTPS for its host name for the next 180 days.
+  The header covers that host name alone, not the names below it.
 - Use the organisation's own identity provider, where people cannot choose
   their email address or groups themselves. Verify issuer and subject before
   assigning access. Email addresses never grant administration.

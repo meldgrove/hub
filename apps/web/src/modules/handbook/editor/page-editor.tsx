@@ -472,6 +472,7 @@ export function PageEditor(props: PageEditorProps) {
                 disabled={props.readOnly}
                 omit={["title", "description"]}
                 single
+                drafts={props.space.abilities.seeDrafts}
                 onChange={setValues}
               />
             ) : null}

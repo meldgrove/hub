@@ -217,6 +217,21 @@ describe("drafts", () => {
     );
   });
 
+  it("cannot have the proposer as feedback giver, in the draft or added later", async () => {
+    // Asking only themselves would let a proposer end both phases at once.
+    await expectError(
+      saveDraft(db, ada, draftInput({ feedbackGiverIds: [ada.personId] }), undefined, WEDNESDAY),
+      422,
+      "feedbackGiverIds",
+    );
+    const { id } = await submitted(draftInput({ feedbackGiverIds: [] }));
+    await expectError(
+      addParticipant(db, ada, id, { personId: ada.personId, role: "feedback_giver" }, WEDNESDAY),
+      422,
+      "personId",
+    );
+  });
+
   it("take the question as the summary when there is none, shortened to fit", async () => {
     const question = `${"Should we ".repeat(29)}try?`;
     const draft = await saveDraft(db, ada, draftInput({ question }), undefined, WEDNESDAY);
@@ -248,7 +263,7 @@ describe("drafts", () => {
     await saveDraft(
       db,
       amy,
-      draftInput({ teamId: other!.id, deciderId: dan.personId }),
+      draftInput({ teamId: other!.id, deciderId: dan.personId, feedbackGiverIds: [] }),
       undefined,
       WEDNESDAY,
     );
@@ -604,7 +619,7 @@ describe("people", () => {
 
     const byProposer = (await getProposalView(db, id, ada, WEDNESDAY))!;
     expect(named(byProposer.choices.consentGivers)).toEqual(["Dan"]);
-    expect(named(byProposer.choices.feedbackGivers)).toEqual(["Ada", "Amy", "Dan", "Eve"]);
+    expect(named(byProposer.choices.feedbackGivers)).toEqual(["Amy", "Dan", "Eve"]); // never the proposer
     expect(named(byProposer.choices.deciders)).toEqual(["Ada", "Amy", "Eve"]);
     expect(byProposer.participants.every((p) => p.replacements.length === 0)).toBe(true); // only admins replace
 

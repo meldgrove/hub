@@ -5,6 +5,7 @@ import {
   consentGiverReplacement,
   deadlineExtension,
   deciderChange,
+  mayBeFeedbackGiver,
   mayGiveConsent,
   minimumFeedbackDeadline,
   nextReadySince,
@@ -79,6 +80,8 @@ const feedbackGivers = [
   { personId: ANA, role: "feedback_giver" as const, hasAccess: true },
   { personId: BEN, role: "feedback_giver" as const, hasAccess: true },
 ];
+/** A proposal from before the proposer was refused as feedback giver. */
+const proposerAsksThemselves = [{ personId: PROPOSER, role: "feedback_giver" as const, hasAccess: true }];
 const consentGivers = [
   { personId: ANA, role: "consent_giver" as const, hasAccess: true },
   { personId: BEN, role: "consent_giver" as const, hasAccess: true },
@@ -111,6 +114,26 @@ describe("start of the objection round", () => {
         feedbackDeadline: FUTURE,
         participants: feedbackGivers,
         responses: [response(ANA, "feedback")],
+      },
+      false,
+    ],
+    [
+      "two-way, before the deadline, the proposer asked only themselves and gave feedback",
+      {
+        reversibility: "two_way",
+        feedbackDeadline: FUTURE,
+        participants: proposerAsksThemselves,
+        responses: [response(PROPOSER, "feedback")],
+      },
+      false,
+    ],
+    [
+      "two-way, before the deadline, the proposer's own feedback does not stand in for someone asked",
+      {
+        reversibility: "two_way",
+        feedbackDeadline: FUTURE,
+        participants: [...proposerAsksThemselves, ...feedbackGivers.slice(0, 1)],
+        responses: [response(PROPOSER, "feedback")],
       },
       false,
     ],
@@ -182,6 +205,15 @@ describe("readiness of a two-way decision", () => {
         objectionDeadline: FUTURE,
         participants: feedbackGivers,
         responses: [response(ANA, "go"), response(BEN, "go", { withdrawnAt: NOW })],
+      },
+      false,
+    ],
+    [
+      "deadline ahead, the proposer asked only themselves and gave a Go",
+      {
+        objectionDeadline: FUTURE,
+        participants: proposerAsksThemselves,
+        responses: [response(PROPOSER, "go")],
       },
       false,
     ],
@@ -621,6 +653,17 @@ describe("who may give consent", () => {
   });
 });
 
+describe("who may be asked for feedback", () => {
+  it("anyone but the proposer", () => {
+    expect(mayBeFeedbackGiver(PROPOSER, ANA)).toEqual({ ok: true });
+    expect(mayBeFeedbackGiver(PROPOSER, PROPOSER)).toEqual({
+      ok: false,
+      code: "proposer_feedback",
+      reason: "The proposer cannot be a feedback giver.",
+    });
+  });
+});
+
 describe("adding a person", () => {
   const feedback = {
     status: "feedback" as const,
@@ -672,6 +715,13 @@ describe("adding a person", () => {
       actor(PROPOSER),
       { personId: PROPOSER, role: "consent_giver" },
       { ok: false, field: "personId", reason: "The proposer cannot be a consent giver." },
+    ],
+    [
+      "never the proposer as feedback giver",
+      twoWay,
+      actor(PROPOSER),
+      { personId: PROPOSER, role: "feedback_giver" },
+      { ok: false, field: "personId", reason: "The proposer cannot be a feedback giver." },
     ],
     [
       "nobody twice in one role",

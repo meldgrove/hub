@@ -89,6 +89,15 @@ export function requestedPeople(s: ProposalSnapshot): string[] {
   return [...new Set(s.participants.map((p) => p.personId))];
 }
 
+/**
+ * The requested people whose answers end a phase before its deadline:
+ * everyone asked except the proposer. A proposer cannot move their own
+ * proposal on by answering themselves (older proposals may still list them).
+ */
+function othersAsked(s: ProposalSnapshot): string[] {
+  return requestedPeople(s).filter((personId) => personId !== s.proposerId);
+}
+
 export function consentGivers(s: ProposalSnapshot): SnapshotParticipant[] {
   return s.reversibility === "one_way" ? s.participants.filter((p) => p.role === "consent_giver") : [];
 }
@@ -215,7 +224,7 @@ export function canStartObjectionRound(s: ProposalSnapshot, now: Date): Check {
       "one_way_after_deadline",
       "A one-way proposal moves to the objection round after the feedback deadline.",
     );
-  const requested = requestedPeople(s);
+  const requested = othersAsked(s);
   if (requested.length === 0)
     return no(
       "no_requested_people",
@@ -265,7 +274,7 @@ export function readiness(s: ProposalSnapshot, now: Date): { ready: boolean; cri
   const criteria: Criterion[] = [criterion("started", started)];
 
   if (s.reversibility === "two_way") {
-    const requested = requestedPeople(s);
+    const requested = othersAsked(s);
     const answered = requested.filter((personId) => hasAnswered(s, personId)).length;
     const allAnswered = requested.length > 0 && answered === requested.length;
     criteria.push(
@@ -426,10 +435,15 @@ export function mayGiveConsent(proposerId: string, personId: string): Check {
   return personId === proposerId ? no("proposer_consent", "The proposer cannot be a consent giver.") : ok;
 }
 
+/** The proposer asks for feedback, so they are never asked themselves. Callers name the input it is about. */
+export function mayBeFeedbackGiver(proposerId: string, personId: string): Check {
+  return personId === proposerId ? no("proposer_feedback", "The proposer cannot be a feedback giver.") : ok;
+}
+
 /**
  * Adding a person in a role: the proposer, while the proposal is open.
- * Consent givers only on a one-way proposal, never the proposer, and nobody
- * twice in the same role.
+ * Consent givers only on a one-way proposal, never the proposer in either
+ * role, and nobody twice in the same role.
  */
 export function participantAddition(
   s: ProposalSnapshot,
@@ -444,6 +458,9 @@ export function participantAddition(
       return invalidInput("role", "two_way", "Only one-way proposals have consent givers.");
     const consent = mayGiveConsent(s.proposerId, target.personId);
     if (!consent.ok) return invalidInput("personId", consent.code!, consent.reason!);
+  } else {
+    const feedback = mayBeFeedbackGiver(s.proposerId, target.personId);
+    if (!feedback.ok) return invalidInput("personId", feedback.code!, feedback.reason!);
   }
   if (s.participants.some((x) => x.personId === target.personId && x.role === target.role)) {
     return invalidInput("personId", "already_listed", "This person is already listed.");
