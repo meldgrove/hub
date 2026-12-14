@@ -45,6 +45,10 @@ export function createApp() {
       },
       referrerPolicy: "strict-origin-when-cross-origin",
       crossOriginEmbedderPolicy: false,
+      // HTTPS only for the Hub's own host name, for 180 days, chosen on purpose. Not
+      // "includeSubDomains" (the framework's default): the Hub must not decide for other
+      // services below its host name, which browsers would then refuse over plain HTTP.
+      strictTransportSecurity: "max-age=15552000",
       // Least privilege for browser features (Permissions-Policy): the Hub uses none of
       // these, so a script that got into a page cannot ask for the camera, the microphone,
       // the location or a device. Take a feature off this list when the Hub starts using it.

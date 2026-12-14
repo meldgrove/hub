@@ -18,6 +18,11 @@ describe("security headers", () => {
     // Copying a page's link or file uses the clipboard: it stays allowed.
     expect(policy).not.toContain("clipboard");
   });
+
+  it("asks browsers for HTTPS on the Hub's own host name only", async () => {
+    const response = await createApp().request("/api/auth/get-session");
+    expect(response.headers.get("strict-transport-security")).toBe("max-age=15552000");
+  });
 });
 
 describe("authentication requests", () => {
