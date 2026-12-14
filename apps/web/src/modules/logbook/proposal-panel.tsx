@@ -173,6 +173,8 @@ function Draft({ entry, proposal }: Props) {
             onSubmit={() =>
               act("post", `/proposals/${entry.id}/submit`, { personalDataConfirmed: confirmed })
             }
+            // Gaps in the draft (decider, consent givers, impact…) show above the buttons.
+            fields={["personalDataConfirmed"]}
           >
             {(problems) => (
               <PersonalDataCheckbox

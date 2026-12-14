@@ -61,7 +61,8 @@ function DecideForm({ entry, proposal }: { entry: EntryDetail; proposal: Proposa
       toast.success(t("decisionPublished"));
       await navigate({ to: "/logbook/$ref", params: { ref } });
     } catch (error) {
-      setProblem(problemOf(form, error));
+      // The server refuses an older version with a message on the (hidden) version.
+      setProblem(problemOf(form, error, ["version"]));
     }
   });
 

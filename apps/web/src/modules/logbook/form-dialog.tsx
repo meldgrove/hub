@@ -44,14 +44,17 @@ export function FormDialog(props: {
   destructive?: boolean;
   onSubmit: () => Promise<unknown>;
   onOpen?: () => void;
+  /** The fields `children` show messages for; default FIELDS_SHOWN. */
+  fields?: readonly string[];
   children?: (problems: Problems) => ReactNode;
 }) {
   const tc = useT(common);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [problems, setProblems] = useState<Problems>(NO_PROBLEMS);
+  const shown = props.fields ? new Set(props.fields) : FIELDS_SHOWN;
   const unmatched = Object.entries(problems.fields)
-    .filter(([key]) => !FIELDS_SHOWN.has(key))
+    .filter(([key]) => !shown.has(key))
     .map(([, message]) => message);
   const submit = async () => {
     setPending(true);

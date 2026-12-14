@@ -16,16 +16,20 @@ import { PersonalDataCheckbox } from "./parts";
 
 /**
  * Shows the field messages of a failed request next to the fields and returns
- * the message to show above the buttons, if any.
+ * the message to show above the buttons, if any: also those of `hidden`
+ * values, which the form keeps without showing a field.
  */
 export function problemOf<V extends FieldValues, O>(
   form: UseFormReturn<V, unknown, O>,
   error: unknown,
+  hidden: readonly Path<V>[] = [],
 ): string | null {
   const unmatched = applyServerErrors(form, error);
   if (!(error instanceof ApiError) || !error.fields || Object.keys(error.fields).length === 0)
     return errorMessage(error);
-  return unmatched.length > 0 ? unmatched.join(" ") : null;
+  const fields = error.fields;
+  const messages = [...unmatched, ...hidden.flatMap((name) => fields[name] ?? [])];
+  return messages.length > 0 ? messages.join(" ") : null;
 }
 
 /** react-hook-form fields of the Logbook forms: label, control, hint and message. */
