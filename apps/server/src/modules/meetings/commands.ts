@@ -49,15 +49,20 @@ async function record(
   await noteChanged(tx, "meetings", meetingId);
 }
 
+/** The people of the Hub who were in a log's meeting (null for everyone else who was there). */
+async function attendeeIdsOf(tx: DbOrTx, meetingId: string) {
+  const people = await tx
+    .select({ userId: meetingAttendees.userId })
+    .from(meetingAttendees)
+    .where(eq(meetingAttendees.meetingId, meetingId));
+  return people.map((person) => person.userId);
+}
+
 /** The log, locked for the change, and who was there. */
 async function lockLog(tx: DbOrTx, id: string) {
   const [log] = await tx.select().from(meetings).where(eq(meetings.id, id)).for("update");
   if (!log) throw notFound("This meeting log does not exist");
-  const people = await tx
-    .select({ userId: meetingAttendees.userId })
-    .from(meetingAttendees)
-    .where(eq(meetingAttendees.meetingId, id));
-  return { ...log, attendeeIds: people.map((person) => person.userId) };
+  return { ...log, attendeeIds: await attendeeIdsOf(tx, id) };
 }
 
 const NOT_YOURS = "Only the meeting's people and whoever started the log write in it";
@@ -297,17 +302,23 @@ export async function deleteLog(db: DbOrTx, who: Writer, id: string) {
 
 /**
  * "Don't log": nobody is asked about the meeting again. A log someone
- * started without writing in it goes; a written one stays.
+ * started without writing in it goes; a written one stays. Once a log
+ * exists, only those who may write in it close the meeting: the calendar
+ * key comes from the caller's own calendar and does not prove they were
+ * invited, so it must not be enough to delete someone else's log.
  */
 export async function skipMeeting(db: DbOrTx, personId: string, calendarKey: string) {
   await db.transaction(async (tx) => {
     await lockMeeting(tx, calendarKey);
     const [log] = await tx
-      .select({ id: meetings.id })
+      .select({ id: meetings.id, createdBy: meetings.createdBy })
       .from(meetings)
       .where(eq(meetings.calendarKey, calendarKey))
       .for("update");
     if (log) {
+      if (!canEditLog(personId, { ...log, attendeeIds: await attendeeIdsOf(tx, log.id) })) {
+        throw forbidden("Only the meeting's people and whoever started its log choose not to log it");
+      }
       const written = await tx.execute<{ written: boolean }>(sql`
         select (m.notes <> '' or m.transcript <> ''
           or exists (select 1 from ${meetingDecisions} d where d.meeting_id = m.id)) as written

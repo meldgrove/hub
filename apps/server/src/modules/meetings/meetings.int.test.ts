@@ -378,6 +378,32 @@ describe("meetings to log", () => {
     expect(skip.status).toBe(409);
     expect(skip.body.error.code).toBe("logged");
   });
+
+  it("lets only a log's people choose Don't log once the log is open", async () => {
+    // Ola was not invited, but has an event with the meeting's UID and start in her own calendar.
+    await connectGoogle(ola, "ola");
+    calendars.set("ola", [
+      {
+        ...budgetReview("kim"),
+        id: "ola-budget",
+        attendees: [person("ola@example.org", { self: true }), person("x@example.net")],
+      },
+    ]);
+    const id = await logOf(kim, "kim-budget");
+    const skip = (userId: string, eventId: string) =>
+      request("POST", "/api/v1/meetings/skips", { userId, body: { eventId } });
+
+    const forged = await skip(ola, "ola-budget");
+    expect(forged.status).toBe(403);
+    expect((await read(kim, id)).notes).toBe("");
+    // Opening it from her calendar gives her the same log, to read only.
+    expect(await logOf(ola, "ola-budget", 200)).toBe(id);
+    expect((await read(ola, id)).canEdit).toBe(false);
+
+    // Lea is one of the meeting's people: she closes it, and the empty log goes.
+    expect((await skip(lea, "lea-budget")).status).toBe(204);
+    expect((await request("GET", `/api/v1/meetings/logs/${id}`, { userId: kim })).status).toBe(404);
+  });
 });
 
 describe("the transcript", () => {
