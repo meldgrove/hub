@@ -81,6 +81,7 @@ test("an ordinary admin manages modules without superadmin controls", async ({ b
   const page = await signIn(browser, "alma");
   await page.getByRole("link", { name: "Open the administration" }).click();
   await expect(page.getByRole("link", { name: "Back to Hub" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Hub", exact: true })).toHaveAttribute("href", "/admin");
   await expect(page.getByText("/hub-admins")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0);
   await expect(sidebar(page).getByRole("link", { name: "Modules" })).toBeVisible();

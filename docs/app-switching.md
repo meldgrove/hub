@@ -1,7 +1,7 @@
 # Switch between Meldgrove apps
 
-Open the app name in the sidebar to see the apps available to the
-signed-in person. The checked app goes home in the current tab. Another
+The sidebar shows the short app name, even in administration. Open
+it to see the apps available to the signed-in person. The checked app goes home in the current tab. Another
 app opens in a new tab. Older frames have a separate switcher button
 beside the home link. On a phone, open the sidebar first.
 
@@ -45,19 +45,27 @@ Upgrading leaves existing personal switcher links inactive.
 
 Connected servers exchange the signed-in person's issuer and subject over
 HTTPS. Hub asks each destination whether that identity can enter. The
-answer contains no records, roles, groups, names or email addresses.
+answer contains no records, role names, group paths or email addresses.
 Hub authenticates each installation with a separate switcher credential.
 The credential is encrypted in Hub. The destination derives its copy
 from a random salt and its local secret. Neither appears in a menu URL.
 
 An open destination session is unnecessary. The destination must be
 able to confirm access from current local assignments or fresh directory
-information. If a provider supplies groups only at sign-in, sign in
-directly first to refresh them. Unknown, stale and unavailable apps stay
-hidden. Opening a shortcut still requires the destination's sign-in and
-permission checks.
+information. Unknown, denied and unavailable apps stay hidden. Opening a
+shortcut still requires the destination's sign-in and permission checks.
 
-The menu refreshes on focus and every 30 seconds. Connected apps request
+With `DIRECTORY=keycloak`, Hub can recheck CRM access when a previously
+verified `groups` claim expires. CRM must have an active mapping to the
+same issuer and subject and use full group paths. It sends keyed hashes
+of the allowed paths for this person. Hub uses its existing directory
+client to check that the account is enabled and a direct group path
+matches exactly. This only controls the shortcut. No CRM session, role
+or grant is renewed. If groups are only available at sign-in, sign in
+directly to refresh them.
+
+The menu refreshes on focus and every 30 seconds. It keeps the current
+person's links visible while waiting for the result. Connected apps request
 their menu through Hub. A person can switch from CRM to Event even if Hub
 itself is hidden. If Hub is offline, use each app directly.
 

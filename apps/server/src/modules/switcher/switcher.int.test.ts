@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { it, beforeEach, afterEach, expect, vi } from "vitest";
 import { names, peers } from "@hub/shared/api/switcher";
@@ -65,7 +65,7 @@ it("only a superadmin can connect. A member can switch without any peer session"
   const response = await request("GET", "/api/v1/switcher", { userId: member.id });
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(response.body).toEqual({
-    applications: [{ id: "event", name: "Meldgrove Event", origin: address("event") }],
+    applications: [{ id: "event", name: "Event", origin: address("event") }],
   });
   expect(JSON.stringify(await db.select().from(switcherPairs))).not.toContain(credentials.get("event"));
   expect(await change(await switchIdentity(admin.id), { action: "disconnect", app: "event" })).toBe(false);
@@ -75,9 +75,7 @@ it("filters all five peers independently and brokers direct switching without gr
   const owner = await createUser("superadmin");
   const person = await switchIdentity(owner.id);
   for (const app of peers) expect(await change(person, { app, action: "connect", code: nonce() })).toBe(true);
-  expect(await list(person)).toEqual(
-    peers.map((id) => ({ id, name: "Meldgrove " + names[id], origin: address(id) })),
-  );
+  expect(await list(person)).toEqual(peers.map((id) => ({ id, name: names[id], origin: address(id) })));
   const sender = "crm";
   const step = { action: "list", app: sender, identity: person, token: credentials.get(sender) };
   const fromCrm = () => receive(address(sender), origin, step);
@@ -102,6 +100,48 @@ it("filters all five peers independently and brokers direct switching without gr
   ).toEqual({ ok: true });
   expect(await fromCrm()).toBeNull();
 });
+it("keeps CRM visible after sign-out only for an enabled, exact Keycloak group match", async () => {
+  vi.stubEnv("DIRECTORY", "keycloak");
+  resetConfigForTests();
+  await resetDatabase();
+  const remote = fakePeers();
+  const owner = await switchIdentity((await createUser("superadmin")).id);
+  const person = await switchIdentity((await createUser("member")).id);
+  if (!person) throw new Error("Missing member");
+  expect(await change(owner, { app: "crm", action: "connect", code: nonce() })).toBe(true);
+  const hash = createHmac("sha256", credentials.get("crm")!)
+    .update(JSON.stringify(["switcher-group", person.issuer, person.subject, "/staff"]))
+    .digest("base64url");
+  let enabled = true;
+  let path: string | undefined = "/staff";
+  const user = person.issuer.replace("/realms/", "/admin/realms/") + "/users/" + person.subject;
+  remote.mockImplementation(async (url) => {
+    if (url === address("crm") + "/api/v1/hooks/switcher")
+      return Response.json({ keycloakGroupHashes: [hash] });
+    if (url === person.issuer + "/protocol/openid-connect/token")
+      return Response.json({ access_token: "keycloak" });
+    if (url === user) return Response.json({ id: person.subject, enabled });
+    if (url.startsWith(user + "/groups?")) return Response.json([{ id: "g1", name: "staff", path }]);
+    throw new Error("Unexpected request");
+  });
+  expect(await list(person)).toEqual([{ id: "crm", name: "CRM", origin: address("crm") }]);
+  path = "/staff/other";
+  expect(await list(person)).toEqual([]);
+  path = undefined;
+  expect(await list(person)).toEqual([]);
+  path = "/staff";
+  enabled = false;
+  expect(await list(person)).toEqual([]);
+  remote.mockResolvedValueOnce(Response.json({ keycloakGroupHashes: [hash] }));
+  remote.mockRejectedValueOnce(new Error("Directory offline"));
+  expect(await list(person)).toEqual([]);
+  enabled = true;
+  remote.mockClear();
+  remote.mockResolvedValueOnce(Response.json({ ok: false }));
+  expect(await list(person)).toEqual([]);
+  expect(remote).toHaveBeenCalledTimes(1);
+});
+
 it("hides stale links when a connection is removed during a check", async () => {
   const remote = fakePeers();
   const person = await switchIdentity((await createUser("superadmin")).id);

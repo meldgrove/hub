@@ -5,6 +5,7 @@ import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
 import { getPool } from "../../db/client";
 import { switchAccess } from "../../switch-access";
+import { createKeycloakClient } from "../../directory/keycloak";
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const identity = z.strictObject({ issuer: z.string().min(1).max(1024), subject: z.string().min(1).max(512) });
@@ -106,7 +107,35 @@ export async function status(): Promise<PairStatus[]> {
     installations().map(async (peer) => ({ ...peer, connected: !!(await credential(peer)) })),
   );
 }
-const link = (id: Peer | "hub", origin: string) => ({ id, name: "Meldgrove " + names[id], origin });
+const link = (id: Peer | "hub", origin: string) => ({ id, name: names[id], origin });
+const approved = z.strictObject({ ok: z.literal(true) });
+const directoryCheck = z.strictObject({ keycloakGroupHashes: z.array(token).min(1) });
+
+// CRM can ask Hub to check its role rules when an external groups claim
+// expires. Keep both the group paths and this decision out of the browser.
+async function matchesDirectory(answer: unknown, person: Identity, credential: string) {
+  const check = directoryCheck.safeParse(answer);
+  if (!check.success || config().DIRECTORY !== "keycloak" || person.issuer !== config().OIDC_ISSUER)
+    return false;
+  try {
+    const signal = AbortSignal.timeout(1500);
+    const client = createKeycloakClient({
+      fetch: (url, init) => fetch(url, { ...init, signal, redirect: "error" }),
+    });
+    const paths = await client.userGroups(person.subject, { requireEnabled: true });
+    const required = new Set(check.data.keycloakGroupHashes);
+    return paths.some((path) =>
+      required.has(
+        createHmac("sha256", credential)
+          .update(JSON.stringify(["switcher-group", person.issuer, person.subject, path]))
+          .digest("base64url"),
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function destinations(person: Identity, source?: Peer) {
   const links = await Promise.all(
     installations().map(async (peer) => {
@@ -114,11 +143,10 @@ async function destinations(person: Identity, source?: Peer) {
       const saved = await credential(peer);
       if (!saved) return [];
       const answer = await send(peer, { action: "check", token: saved.token, identity: person });
-      if (
-        !z.strictObject({ ok: z.literal(true) }).safeParse(answer).success ||
-        saved.proof !== (await credential(peer))?.proof
-      )
-        return [];
+      const allowed =
+        approved.safeParse(answer).success ||
+        (peer.id === "crm" && (await matchesDirectory(answer, person, saved.token)));
+      if (!allowed || saved.proof !== (await credential(peer))?.proof) return [];
       return [link(peer.id, peer.origin)];
     }),
   );
