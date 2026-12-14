@@ -41,7 +41,7 @@ such as a replaced consent giver, with the people and the reason.
 | Proposer        | Whoever starts the proposal         | New versions, choose people, extend deadlines, start the objection round, answer questions, withdraw        |
 | Decider         | One person, by default the proposer | Publish the decision once the criteria are met, or reject                                                   |
 | Consent givers  | One-way proposals only              | Give a Go, or raise an objection that blocks                                                                |
-| Feedback givers | Chosen by the proposer              | Asked for feedback; their objections don't block                                                            |
+| Feedback givers | Others, chosen by the proposer      | Asked for feedback; their objections don't block                                                            |
 | Everyone        | Everyone with access                | Read, ask questions, give feedback, raise objections that don't block                                       |
 | Admins          | `admin` or `superadmin`             | Tags and default periods; replace a consent giver or change the decider in a running process, with a reason |
 

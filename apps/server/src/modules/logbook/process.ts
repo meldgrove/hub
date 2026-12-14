@@ -43,6 +43,7 @@ import {
   deadlineExtension,
   deciderChange,
   defaultFeedbackDeadline,
+  mayBeFeedbackGiver,
   mayGiveConsent,
   MINIMUM_PERIODS,
   minimumFeedbackDeadline,
@@ -176,6 +177,11 @@ async function validateDraftReferences(tx: Tx, actor: Actor, input: ProposalDraf
   await assertPeopleWithAccess(tx, "feedbackGiverIds", input.feedbackGiverIds);
   const refused = consentGiverIds.map((id) => mayGiveConsent(actor.personId, id)).find((check) => !check.ok);
   if (refused) throw invalid("consentGiverIds", refused.reason!);
+  // The same for feedback: asking only themselves would end the feedback phase at once.
+  const own = input.feedbackGiverIds
+    .map((id) => mayBeFeedbackGiver(actor.personId, id))
+    .find((check) => !check.ok);
+  if (own) throw invalid("feedbackGiverIds", own.reason!);
   await assertTeams(tx, "affectedTeamIds", input.affectedTeamIds);
   await assertPublishedEntries(tx, "relatedIds", input.relatedIds);
   if (input.supersedesId)
