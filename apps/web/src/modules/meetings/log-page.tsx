@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BookOpen, ChevronDown, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -67,13 +67,15 @@ function Section(props: { title: string; hint?: string; actions?: ReactNode; chi
 // Notes
 // ---------------------------------------------------------------------------
 
-function NotesEditor({ log, act }: { log: MeetingLog; act: Act }) {
+function NotesEditor(props: { log: MeetingLog; act: Act; onDirty: (dirty: boolean) => void }) {
+  const { log, act, onDirty } = props;
   const t = useT(messages);
   const [title, setTitle] = useState(log.title);
   const [notes, setNotes] = useState(log.notes);
   const [base, setBase] = useState(log.updatedAt);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState(false);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   // A change from elsewhere (a draft added, another person) shows while nothing is typed.
   if (!dirty && base !== log.updatedAt) {
     setTitle(log.title);
@@ -214,12 +216,13 @@ function Transcript({ log, act }: { log: MeetingLog; act: Act }) {
   );
 }
 
-function Notes({ log, act }: { log: MeetingLog; act: Act }) {
+function Notes(props: { log: MeetingLog; act: Act; onDirty: (dirty: boolean) => void }) {
+  const { log, act, onDirty } = props;
   const t = useT(messages);
   return (
     <Section title={t("notes")} hint={log.canEdit ? t("notesHint") : undefined}>
       {log.canEdit ? (
-        <NotesEditor log={log} act={act} />
+        <NotesEditor log={log} act={act} onDirty={onDirty} />
       ) : log.notes ? (
         <p className="text-sm break-words whitespace-pre-wrap">{log.notes}</p>
       ) : (
@@ -229,11 +232,13 @@ function Notes({ log, act }: { log: MeetingLog; act: Act }) {
   );
 }
 
-function Drafts({ log, act }: { log: MeetingLog; act: Act }) {
+/** `notesUnsaved`: adding a draft changes the log, so the unsaved notes could no longer be saved. */
+function Drafts(props: { log: MeetingLog; act: Act; notesUnsaved: boolean }) {
+  const { log, act, notesUnsaved } = props;
   const t = useT(messages);
   if (log.drafts.length === 0) return null;
   return (
-    <Section title={t("drafts")}>
+    <Section title={t("drafts")} hint={notesUnsaved ? t("saveNotesFirst") : undefined}>
       <ul className="grid gap-4">
         {log.drafts.map((draft) => (
           <li key={draft.id} className="grid gap-2 rounded-md border p-3">
@@ -245,6 +250,7 @@ function Drafts({ log, act }: { log: MeetingLog; act: Act }) {
             <div className="flex gap-2">
               <Button
                 size="sm"
+                disabled={notesUnsaved}
                 onClick={() =>
                   void attempt(() => act("post", `/logs/${log.id}/drafts/${draft.id}/use`), t("draftUsed"))
                 }
@@ -528,6 +534,7 @@ export function LogPage({ id }: { id: string }) {
   const { calm, toggle } = useCalmDetails();
   const query = useLog(id);
   const act = useMeetingAction();
+  const [notesUnsaved, setNotesUnsaved] = useState(false);
   if (query.isPending) return <LoadingState />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const log = query.data;
@@ -559,8 +566,8 @@ export function LogPage({ id }: { id: string }) {
           <AlertDescription>{t("readOnly")}</AlertDescription>
         </Alert>
       )}
-      <Drafts log={log} act={act} />
-      <Notes log={log} act={act} />
+      <Drafts log={log} act={act} notesUnsaved={notesUnsaved} />
+      <Notes log={log} act={act} onDirty={setNotesUnsaved} />
       {log.canSuggest ? <Suggest log={log} act={act} /> : null}
       <Decisions log={log} act={act} />
       {toggle}
