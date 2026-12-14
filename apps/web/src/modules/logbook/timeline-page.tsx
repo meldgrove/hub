@@ -231,9 +231,10 @@ export function TimelinePage(props: { query: TimelineQuery; onQuery: (query: Tim
   const { query, onQuery } = props;
   const [text, setText] = useState(query.q ?? "");
   const [shown, setShown] = useState(query.q ?? "");
+  // Our own (trimmed) search keeps the typed text, with a space typed meanwhile.
   if ((query.q ?? "") !== shown) {
     setShown(query.q ?? "");
-    setText(query.q ?? "");
+    if ((query.q ?? "") !== text.trim()) setText(query.q ?? "");
   }
   const q = useDebounced(text.trim(), 300);
   const settled = q === text.trim();

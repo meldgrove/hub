@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HIGHLIGHT_END, HIGHLIGHT_START, type MemberResults } from "@hub/shared/api/search";
@@ -114,6 +114,24 @@ describe("SearchPage", () => {
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(await screen.findByText("Laptop budget per person")).toBeInTheDocument();
     expect(last()).toEqual({ q: "laptop", limit: "50" });
+  });
+
+  it("keeps a space typed while its search runs", async () => {
+    stubSearch(empty);
+    const searched = vi.fn();
+    function Page() {
+      const [query, setQuery] = useState<SearchParams>({});
+      const search = (next: SearchParams) => {
+        searched(next.q);
+        setQuery(next);
+      };
+      return <SearchPage query={query} onSearch={search} />;
+    }
+    renderWithRouter(<Page />);
+    const box = await screen.findByRole("searchbox");
+    fireEvent.change(box, { target: { value: "budget " } });
+    await waitFor(() => expect(searched).toHaveBeenCalledWith("budget"));
+    expect(box).toHaveValue("budget ");
   });
 
   it("keeps a typed date while the router is updating the URL", async () => {
