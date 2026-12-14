@@ -412,6 +412,26 @@ describe("the overview from the person's accounts", () => {
     );
   });
 
+  it("only marks a day complete if the calendar covers it without hidden time blocks", async () => {
+    const user = await createUser("member");
+    await connectGoogle(user.id);
+    const answers = [
+      { items: [] },
+      { items: [], nextPageToken: "more" },
+      { items: [event({ eventType: "focusTime" })] },
+      { items: [event({ eventType: "outOfOffice" })] },
+    ];
+    const calls = fakeProviders({ "https://www.googleapis.com/calendar/v3/": () => json(answers.shift()) });
+    const readDay = async () => (await request("GET", "/api/v1/overview/meetings", { userId: user.id })).body;
+    expect(await readDay()).toMatchObject({
+      state: "ok",
+      items: [],
+      completeDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    });
+    expect(calls[0]!.url.searchParams.get("fields")).toContain("nextPageToken");
+    for (let i = 0; i < 3; i++) expect(await readDay()).toEqual({ state: "ok", items: [] });
+  });
+
   it("refreshes an expired token first, and a rejected one once", async () => {
     const user = await createUser("member");
     await connectGoogle(user.id, { expiresAt: new Date(Date.now() - 1000) });

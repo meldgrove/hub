@@ -23,6 +23,35 @@ tasks.
 - When Google or Notion ends the access (password change, removed in the
   account), the overview asks the person to connect again.
 
+## Open time on Overview
+
+On a Monday with no meetings and nothing waiting for you, **Frame it**
+reveals a dated landscape. The print contains no account or event details.
+Use **Back to Monday** to put it away. Upcoming work stays visible.
+
+While Overview is open, Hub checks today's meetings every two minutes.
+If a change frees at least 15 minutes and leaves an uninterrupted hour
+or more, Overview shows the longest such stretch. **See before** shows
+the times that were booked. The comparison uses only complete reads from
+this visit. A failed or partial read resets it.
+
+## Quiet mode
+
+Start **Quiet mode** on **Overview** or **My tasks**. Both pages keep
+overdue work, tasks due today and your next timed meeting today in view.
+Use **Show everything** to see the rest on that page while the timer runs.
+**End quiet mode** restores both pages.
+
+Choose **25 min** or **60 min**, even without a calendar. If you have a
+meeting coming up, Hub offers only durations that fit and a timer ending
+five minutes before the meeting. While either page is open, a calendar
+refresh can shorten the timer for an earlier meeting. It never extends it.
+Quiet mode leaves your calendar and notifications alone.
+
+You can write one thing to focus on and edit it on either page. The line
+and timer stay in this tab. Ending the session, reloading or signing out
+clears both. The line never becomes a task or goes to the server.
+
 ## Switch apps
 
 A superadmin [connects the app switcher](app-switching.md) for the installation. This works independently of connected accounts and grants no record access.

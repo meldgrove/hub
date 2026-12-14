@@ -1,0 +1,363 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Me } from "@hub/shared/api/users";
+import { ThemeProvider } from "@/lib/theme";
+import { createAppRouter } from "@/router";
+import { routeFetch } from "@/test-utils";
+
+const today = "2026-12-14";
+const meeting = (time: string) => ({
+  id: time,
+  title: "Planning",
+  start: today + "T" + time + ":00Z",
+  end: today + "T16:00:00Z",
+  allDay: false,
+  withOthers: false,
+  attendees: 1,
+});
+const later = { ...meeting("16:00"), title: "Wrap-up", end: today + "T16:30:00Z" };
+const tasks = [
+  { title: "Order chairs", due: "2026-12-13" },
+  { title: "Book a room", due: today },
+  { title: "Tomorrow in Berlin", due: "2026-12-14T23:30:00Z" },
+  { title: "Undated idea", due: null },
+].map((task) => ({ ...task, id: task.title, url: "https://example.org", source: "Office" }));
+
+function openHub(path: "/" | "/tasks", modules: Me["modules"] = ["connections", "logbook"]) {
+  const me: Me = {
+    id: "7d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a10",
+    email: "kim@example.org",
+    name: "Kim Example",
+    role: "member",
+    image: null,
+    locale: "en",
+    timeZone: "Europe/Berlin",
+    teams: [],
+    modules,
+  };
+  const empty = { today, state: "ok", items: [], rest: 0 };
+  const fetch = routeFetch({
+    "GET /api/v1/me": { body: me },
+    "GET /api/v1/auth-config": { body: { appName: "Hub" } },
+    "GET /api/v1/switcher": { body: { applications: [] } },
+    "GET /api/v1/connections": { body: { crm: null } },
+    "GET /api/v1/overview/meetings": { body: { state: "ok", items: [meeting("15:00"), later] } },
+    "GET /api/v1/overview/tasks": { body: { state: "ok", sources: 1, items: tasks } },
+    "GET /api/v1/logbook/tasks": {
+      body: {
+        items: [
+          { key: "1", number: 1, title: "Team budget", kind: "feedback", count: null, due: today },
+          { key: "2", number: 2, title: "New office", kind: "feedback", count: null, due: null },
+        ],
+      },
+    },
+    "GET /api/v1/agenda/notion": {
+      body: {
+        ...empty,
+        source: "notion",
+        rest: 1,
+        items: tasks.slice(0, 3).map((task, index) => ({
+          ...task,
+          kind: "task",
+          source: "notion",
+          due: index === 2 ? "2026-12-15" : task.due,
+        })),
+      },
+    },
+    "GET /api/v1/agenda/gmail": {
+      body: {
+        ...empty,
+        source: "gmail",
+        items: [
+          {
+            id: "letter",
+            kind: "email",
+            source: "gmail",
+            title: "Invitation",
+            due: null,
+            url: "https://example.org",
+          },
+        ],
+      },
+    },
+    "GET /api/v1/agenda/calendar": { body: { ...empty, source: "calendar" } },
+    "GET /api/v1/agenda/logbook": { body: { ...empty, source: "logbook" } },
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createAppRouter({
+    history: createMemoryHistory({ initialEntries: [path] }),
+    queryClient: client,
+  });
+  render(
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </ThemeProvider>,
+  );
+  return { fetch, client, router };
+}
+
+beforeEach(() => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(today + "T12:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const click = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+const focus = () => screen.getByRole("textbox", { name: /One thing/ });
+
+describe("Quiet mode", () => {
+  it("shares the timer and private line across pages but reveals hidden work only on request", async () => {
+    const { fetch, router } = openHub("/");
+    expect(await screen.findByText("Invitation")).toBeInTheDocument();
+    await click("Quiet mode");
+    fireEvent.change(focus(), { target: { value: "Write opening" } });
+    await click("Until 15:55");
+    expect(screen.getByText("Quiet until 15:55")).toBeInTheDocument();
+    expect(screen.getByText("Planning")).toBeInTheDocument();
+    expect(screen.queryByText("Wrap-up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Invitation")).not.toBeInTheDocument();
+    expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
+    expect(screen.getByText("Order chairs")).toBeInTheDocument();
+    expect(screen.getByText("Book a room")).toBeInTheDocument();
+    await act(() => router.navigate({ to: "/tasks" }));
+    expect(await screen.findByText(/Team budget/)).toBeInTheDocument();
+    expect(focus()).toHaveValue("Write opening");
+    expect(screen.getByText("Quiet until 15:55")).toBeInTheDocument();
+    expect(screen.getByText("Order chairs")).toBeInTheDocument();
+    expect(screen.getByText("Book a room")).toBeInTheDocument();
+    expect(screen.queryByText(/New office/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Undated idea")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tomorrow in Berlin")).not.toBeInTheDocument();
+    await click("Show everything");
+    expect(screen.getByText(/New office/)).toBeInTheDocument();
+    expect(screen.getByText("Undated idea")).toBeInTheDocument();
+    expect(screen.getByText("Tomorrow in Berlin")).toBeInTheDocument();
+    fireEvent.change(focus(), { target: { value: "Rewrite opening" } });
+    await act(() => router.navigate({ to: "/" }));
+    expect(focus()).toHaveValue("Rewrite opening");
+    expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
+    await click("End quiet mode");
+    expect(screen.getByText("Coming up")).toBeInTheDocument();
+    await click("Quiet mode");
+    expect(focus()).toHaveValue("");
+    expect(JSON.stringify(fetch.mock.calls)).not.toContain("opening");
+  });
+
+  it("shortens a session for an earlier meeting, never extends it and ends inside the buffer", async () => {
+    const { client } = openHub("/tasks");
+    await click("Quiet mode");
+    await click("Until 15:55");
+    const replace = (time: string) =>
+      client.setQueryData(["overview", "meetings"], { state: "ok", items: [meeting(time)] });
+    replace("12:30");
+    expect(await screen.findByText("Quiet until 13:25")).toBeInTheDocument();
+    replace("14:00");
+    await waitFor(() => expect(screen.getByText("15:00–17:00")).toBeInTheDocument());
+    expect(screen.getByText("Quiet until 13:25")).toBeInTheDocument();
+    replace("12:04");
+    expect(await screen.findByRole("button", { name: "Quiet mode" })).toBeInTheDocument();
+    expect(screen.getByText("Undated idea")).toBeInTheDocument();
+  });
+
+  it("works without connected accounts and restores the page on waking after expiry", async () => {
+    const { fetch } = openHub("/tasks", []);
+    await click("Quiet mode");
+    await click("25 min");
+    expect(screen.getByText("Quiet until 13:25")).toBeInTheDocument();
+    expect(screen.queryByText("No module with tasks is on")).not.toBeInTheDocument();
+    act(() => {
+      vi.setSystemTime(new Date(today + "T12:26:00Z"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(screen.getByText("No module with tasks is on")).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => url.includes("meetings"))).toBe(false);
+  });
+
+  it("keeps a failed calendar visible and still offers both fixed durations", async () => {
+    const { client } = openHub("/tasks");
+    client.setQueryData(["overview", "meetings"], { state: "reconnect", items: [] });
+    await click("Quiet mode");
+    expect(screen.getByText(/Calendar unavailable/)).toBeInTheDocument();
+    expect(screen.getByText("25 min")).toBeInTheDocument();
+    await click("60 min");
+    expect(screen.getByText(/Calendar unavailable/)).toBeInTheDocument();
+    expect(screen.getByText("Quiet until 14:00")).toBeInTheDocument();
+  });
+
+  it("skips all-day and past events and only offers time that fits before the next meeting", async () => {
+    const { client } = openHub("/tasks");
+    client.setQueryData(["overview", "meetings"], {
+      state: "ok",
+      items: [
+        { ...meeting("00:00"), allDay: true, start: today, end: "2026-12-15" },
+        { ...meeting("09:00"), end: today + "T10:00:00Z" },
+        meeting("12:20"),
+      ],
+    });
+    await click("Quiet mode");
+    expect(screen.queryByText("25 min")).not.toBeInTheDocument();
+    expect(screen.queryByText("60 min")).not.toBeInTheDocument();
+    await click("Until 13:15");
+    expect(screen.getByText("Quiet until 13:15")).toBeInTheDocument();
+    expect(screen.getAllByText("Planning")).toHaveLength(1);
+  });
+
+  it("keeps an empty day quiet and restores the normal sections when peeking", async () => {
+    const { client } = openHub("/", ["connections"]);
+    client.setQueryData(["overview", "meetings"], { state: "ok", items: [] });
+    client.setQueryData(["overview", "agenda", "notion", 7], {
+      source: "notion",
+      state: "ok",
+      items: [],
+      rest: 0,
+      today,
+    });
+    expect(await screen.findByText("No meetings today")).toBeInTheDocument();
+    await click("Quiet mode");
+    await click("25 min");
+    expect(screen.queryByText("No meetings today")).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs you today")).not.toBeInTheDocument();
+    expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
+    await click("Show everything");
+    expect(screen.getByText("No meetings today")).toBeInTheDocument();
+    await click("Show less");
+    expect(screen.getByText("Quiet until 13:25")).toBeInTheDocument();
+    expect(screen.queryByText("No meetings today")).not.toBeInTheDocument();
+  });
+});
+
+describe("Overview calendar changes", () => {
+  const calendar = ["overview", "meetings"];
+  const notion = ["overview", "agenda", "notion", 7];
+  const empty = { today, state: "ok", items: [], rest: 0 };
+  const free = { state: "ok", completeDay: today, items: [] };
+  const frame = () => screen.queryByRole("button", { name: "Frame it" });
+
+  function clearDay(modules: Me["modules"] = ["connections"]) {
+    const { client } = openHub("/", modules);
+    client.setQueryData(calendar, free);
+    client.setQueryData(notion, { ...empty, source: "notion" });
+    client.setQueryData(["overview", "agenda", "gmail", 7], { ...empty, source: "gmail" });
+    return client;
+  }
+
+  it("frames the local date on a clear Monday, keeps upcoming work and withdraws the print when due work arrives", async () => {
+    const client = clearDay();
+    await click("Frame it");
+    expect(screen.getByText("Still life with calendar")).toBeInTheDocument();
+    expect(screen.getByText("14 Dec 2026 · Ink on empty space")).toBeInTheDocument();
+    expect(screen.queryByText("No meetings today")).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs you today")).not.toBeInTheDocument();
+    expect(screen.queryByText("Coming up")).not.toBeInTheDocument();
+    await click("Back to Monday");
+    expect(screen.queryByText("Still life with calendar")).not.toBeInTheDocument();
+    const update = (due: string) =>
+      client.setQueryData(notion, {
+        ...empty,
+        source: "notion",
+        items: [{ ...tasks[0], source: "notion", kind: "task", due }],
+      });
+    update("2026-12-15");
+    expect(await screen.findByText("Coming up")).toBeInTheDocument();
+    expect(frame()).toBeInTheDocument();
+    update(today);
+    await waitFor(() => expect(frame()).toBeNull());
+    expect(screen.getByText("Order chairs")).toBeInTheDocument();
+  });
+
+  it("waits for Friday's meeting to be logged before offering the Monday print", async () => {
+    const client = clearDay(["connections", "meetings"]);
+    const friday = {
+      eventId: "review",
+      title: "Friday review",
+      start: "2026-12-11T09:00:00Z",
+      end: "2026-12-11T10:00:00Z",
+      others: 2,
+      logId: null,
+      draft: false,
+    };
+    const logs = ["meetings", "overview"];
+    client.setQueryData(logs, { state: "ok", today: [], toLog: [] });
+    await screen.findByRole("button", { name: "Frame it" });
+    client.setQueryData(logs, { state: "ok", today: [], toLog: [friday] });
+    await screen.findByText("Friday review");
+    expect(frame()).toBeNull();
+    client.setQueryData(logs, { state: "ok", today: [], toLog: [] });
+    await screen.findByRole("button", { name: "Frame it" });
+  });
+
+  it("suppresses the invitation for an incomplete calendar, failed source or private follow-up", async () => {
+    const client = clearDay();
+    await screen.findByRole("button", { name: "Frame it" });
+    client.setQueryData(calendar, { state: "ok", items: [] });
+    await waitFor(() => expect(frame()).toBeNull());
+    client.setQueryData(notion, { ...empty, state: "reconnect", source: "notion" });
+    client.setQueryData(calendar, free);
+    await screen.findByText(/Connect Notion again/);
+    expect(frame()).toBeNull();
+    client.setQueryData(["connections"], {
+      crm: { binding: "abc", origin: "https://crm.example.org", followUps: true },
+    });
+    client.setQueryData(["crm-follow-ups", "abc"], {
+      today,
+      items: [
+        {
+          revision: "r",
+          entityType: "contact",
+          entityId: "a",
+          label: "Team",
+          action: "Call back",
+          dueDate: today,
+        },
+      ],
+    });
+    client.setQueryData(notion, { ...empty, source: "notion" });
+    await screen.findByText("Call back");
+    expect(frame()).toBeNull();
+  });
+
+  it("does not compare with cached bookings from an earlier visit", async () => {
+    const { client } = openHub("/", ["connections"]);
+    client.setQueryData(calendar, { ...free, items: [meeting("13:00")] });
+    await screen.findByText("Planning");
+    client.setQueryData(calendar, free);
+    await screen.findByText("No meetings today");
+    expect(screen.queryByText(/in one piece/)).toBeNull();
+  });
+
+  it("only compares complete reads from one visit, and removes a clearing if it fills up again", async () => {
+    const { client } = openHub("/", ["connections"]);
+    const review = { ...meeting("13:00"), title: "Review", end: today + "T14:00:00Z" };
+    const next = meeting("15:00");
+    const full = { ...free, items: [review, next] };
+    const moved = { ...free, items: [next] };
+    client.setQueryData(calendar, full);
+    await screen.findByText("Review");
+    expect(screen.queryByText(/in one piece/)).toBeNull();
+    client.setQueryData(calendar, { state: "reconnect", items: [] });
+    await screen.findByText(/Connect Google again/);
+    client.setQueryData(calendar, moved);
+    await screen.findByText("Planning");
+    expect(screen.queryByText(/in one piece/)).toBeNull();
+    client.setQueryData(calendar, full);
+    await screen.findByText("Review");
+    client.setQueryData(calendar, moved);
+    expect(await screen.findByText("Three hours in one piece.")).toBeInTheDocument();
+    expect(screen.getByText("Clear from 13:00 to 16:00")).toBeInTheDocument();
+    await click("See before");
+    expect(screen.getByText("Previously booked · 14:00–15:00")).toBeInTheDocument();
+    expect(screen.queryByText("Review")).toBeNull();
+    client.setQueryData(calendar, full);
+    await screen.findByText("Review");
+    expect(screen.queryByText(/in one piece/)).toBeNull();
+  });
+});

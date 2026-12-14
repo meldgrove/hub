@@ -23,8 +23,9 @@ export const meetingKeys = {
 /** Read from the person's calendar; a short cache keeps page changes quick. */
 const fresh = { staleTime: 2 * 60_000, refetchOnWindowFocus: true, retry: 1 } as const;
 
-export function useMeetingsOverview() {
+export function useMeetingsOverview(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: meetingKeys.overview,
     queryFn: ({ signal }) => api.get<MeetingsOverview>("/meetings/overview", undefined, signal),
     ...fresh,

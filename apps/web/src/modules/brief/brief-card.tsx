@@ -18,6 +18,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Skeleton } from "@meldgrove/ui/skeleton";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { EmptyState } from "@meldgrove/ui/states";
+import { useQuietDay } from "@/app/quiet-mode";
+import { useClearMonday } from "@/app/modules";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
@@ -116,15 +118,28 @@ export function BriefCard() {
   const write = useWriteBrief();
   const state = query.data;
   const written = state?.state === "ready" && state.brief ? Date.parse(state.brief.createdAt) : null;
+  const quietDay = useQuietDay();
+  const clearMonday = useClearMonday();
   const canRewrite = useReached(written === null ? null : written + REWRITE_AFTER_MS);
   if (query.isError || !state || state.state === "unavailable" || state.state === "off") {
-    if (query.isPending) return <Skeleton className="h-32" aria-hidden />;
+    if (!quietDay && query.isPending) return <Skeleton className="h-32" aria-hidden />;
     return null;
   }
 
   const start = () => write.mutate(undefined, { onError: (error) => toast.error(errorMessage(error)) });
   const busy = write.isPending || state.state === "writing";
   const brief = state.brief;
+  const unread = brief?.unread.length ? (
+    <Alert>
+      <TriangleAlert />
+      <AlertDescription>
+        {t("unread", { sources: brief.unread.map((source) => t(source)).join(", ") })}
+      </AlertDescription>
+    </Alert>
+  ) : null;
+  if (quietDay && state.state !== "failed") return unread;
+  if (clearMonday && state.state === "ready" && !brief?.summary && !brief?.points.length && !unread)
+    return null;
 
   let body;
   switch (state.state) {
@@ -219,14 +234,7 @@ export function BriefCard() {
       </CardHeader>
       <CardContent className="grid gap-4">
         {body}
-        {brief?.unread.length ? (
-          <Alert>
-            <TriangleAlert />
-            <AlertDescription>
-              {t("unread", { sources: brief.unread.map((source) => t(source)).join(", ") })}
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        {unread}
       </CardContent>
     </Card>
   );

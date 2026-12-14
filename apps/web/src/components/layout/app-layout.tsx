@@ -19,6 +19,7 @@ import { queryClient } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
 import { useModules } from "@/app/modules";
 import { adminNavigationFor, breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
+import { QuietSessionProvider } from "@/app/quiet-mode";
 import { PageCrumbsContext, type PageCrumbs } from "@/app/page-crumbs";
 import { useRoleLabel } from "@/lib/labels";
 import { useUpdateMe } from "@/hooks/use-update-me";
@@ -54,7 +55,12 @@ let lastHubPage: { pathname: string; search: Record<string, unknown> } = { pathn
 
 /** The signed-in Hub: its sidebar, and for admins the way into the administration at the right of the header. */
 export function AppLayout() {
-  return <HubFrame area="hub" />;
+  const me = useMe();
+  return (
+    <QuietSessionProvider key={me.id}>
+      <HubFrame area="hub" />
+    </QuietSessionProvider>
+  );
 }
 
 /** The administration: its own sidebar and two ways back to the Hub in the header. */

@@ -26,9 +26,10 @@ export function useAgendaParts(): AgendaPart[] {
  * Each source's part of the person's agenda, today and `days` more, read one
  * by one. Under "overview": a disconnect or a time-zone change reads it again.
  */
-export function useAgenda(parts: AgendaPart[], days: number) {
+export function useAgenda(parts: AgendaPart[], days: number, enabled = true) {
   return useQueries({
     queries: parts.map((part) => ({
+      enabled,
       queryKey: [...sourceKey(part.source), days] as const,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         api.get<AgendaPartData>(`/agenda/${part.source}`, { days }, signal),

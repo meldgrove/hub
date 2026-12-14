@@ -64,6 +64,8 @@ export type MeetingPrep = z.infer<typeof meetingPrepSchema>;
 export const meetingListSchema = z.object({
   state: sourceStateSchema,
   items: z.array(meetingSchema),
+  /** Local date only when the whole day's schedule can be used to infer gaps. */
+  completeDay: z.iso.date().optional(),
 });
 export type MeetingList = z.infer<typeof meetingListSchema>;
 
