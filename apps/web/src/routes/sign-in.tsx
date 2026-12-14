@@ -1,7 +1,8 @@
+import { appIcons } from "@/app-icons";
 import { useState } from "react";
 import { createRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { LayoutDashboard, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { SignInPage as SignInLayout } from "@meldgrove/ui/sign-in-page";
@@ -70,7 +71,7 @@ function SignInPage() {
 
   return (
     <SignInLayout
-      app={{ name: config?.appName || "Hub", icon: <LayoutDashboard /> }}
+      app={{ name: config?.appName || "Hub", icon: appIcons.hub }}
       tagline={t("description")}
       repositoryUrl={REPOSITORY_URL}
     >

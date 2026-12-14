@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2563eb"/><rect x="7" y="7" width="8" height="10" rx="1.8" fill="#fff"/><rect x="17" y="7" width="8" height="6" rx="1.8" fill="#fff"/><rect x="17" y="15" width="8" height="10" rx="1.8" fill="#fff"/><rect x="7" y="19" width="8" height="6" rx="1.8" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32" color="#262626">
+  <style>@media (prefers-color-scheme: dark) { svg { color: #0A0A0A; } }</style>
+  <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
+  <path fill="#95BDA8" transform="translate(2 2) scale(.875)" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
+  <g fill="currentColor" transform="scale(2)">
+    <path d="M3 9V5Q3 3 5 3H7V7Q7 9 5 9ZM9 7V5Q9 3 11 3H13V5Q13 7 11 7ZM3 13V12Q3 10 5 10H7V11Q7 13 5 13ZM9 13V10Q9 8 11 8H13V11Q13 13 11 13Z"/>
+  </g>
+</svg>
