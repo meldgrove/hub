@@ -60,7 +60,7 @@ it("checks actual directory age on every request even with a renewable Keycloak 
     expect(await resolvePrincipal(db, new Headers())).toMatchObject({ id: person.id });
     await db
       .update(users)
-      .set({ roleCheckedAt: new Date(Date.now() - 1800001) })
+      .set({ roleCheckedAt: new Date(Date.now() - 2100001) })
       .where(eq(users.id, person.id));
     expect(await resolvePrincipal(db, new Headers())).toBeNull();
     await db

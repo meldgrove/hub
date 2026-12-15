@@ -85,8 +85,12 @@ An app's access token acts as its person, with the role they have now:
   access check within 15 minutes. A change to IAM access ends personal
   grants. Bot tokens stay independent. External OIDC
   claims and local roles require signing in again after seven days.
-  Keycloak roles expire after two sync intervals without a successful
-  check. A temporary outage never selects another role source.
+  Keycloak roles expire after two sync intervals plus five minutes without
+  a successful check. A temporary outage never selects another role source.
+- When only that check is too old, because Keycloak or IAM did not answer,
+  code exchange and token refresh answer 503 `temporarily_unavailable`. The
+  app keeps its connection, and the same code or token works again after the
+  next successful check. A person who lost access gets `invalid_grant`.
 - Disconnecting the app in My settings ends its consent and every token.
 
 ## Sign-in details
