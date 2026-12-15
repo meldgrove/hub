@@ -6,8 +6,9 @@ import { getDb, type DbOrTx } from "../../db/client";
 import { connectionRequests, connections } from "./schema";
 import { logger } from "../../logger";
 import { googleRefresh, googleRevoke } from "./google";
-import { ProviderAccessError, type TokenSet } from "./http";
+import { ProviderAccessError, ProviderError, type TokenSet } from "./http";
 import { notionRefresh, notionRevoke } from "./notion";
+import { renewToken, type Rotation } from "./refresh";
 
 export type StoredConnection = typeof connections.$inferSelect;
 
@@ -89,6 +90,7 @@ export async function saveConnection(
     scopes: input.tokens.scopes.join(" "),
     status: "active",
     details: input.details ?? {},
+    refreshingUntil: null,
   };
   await db
     .insert(connections)
@@ -140,30 +142,16 @@ const REFRESH = { google: googleRefresh, notion: notionRefresh } satisfies Recor
 const expired = (row: StoredConnection) =>
   row.accessTokenExpiresAt !== null && row.accessTokenExpiresAt.getTime() < Date.now() + 60_000;
 
-/**
- * A new access token, unless another request got one since `rejected` was
- * used. Locks the row, so a refresh token is only used once at a time.
- */
-async function refreshed(row: StoredConnection, rejected: string | null): Promise<string> {
-  return getDb().transaction(async (tx) => {
-    const [current] = await tx.select().from(connections).where(eq(connections.id, row.id)).for("update");
-    if (!current || current.status !== "active") throw new ProviderAccessError(row.provider as Provider);
-    const token = decryptSecret(current.accessToken);
-    if (token !== rejected && !expired(current)) return token;
-    if (!current.refreshToken) throw new ProviderAccessError(row.provider as Provider);
-    const tokens = await REFRESH[row.provider as Provider](decryptSecret(current.refreshToken));
-    await tx
-      .update(connections)
-      .set({
-        accessToken: encryptSecret(tokens.accessToken),
-        refreshToken: tokens.refreshToken ? encryptSecret(tokens.refreshToken) : current.refreshToken,
-        accessTokenExpiresAt: tokens.expiresAt,
-        ...(tokens.scopes.length > 0 ? { scopes: tokens.scopes.join(" ") } : {}),
-        updatedAt: sql`now()`,
-      })
-      .where(eq(connections.id, row.id));
-    return tokens.accessToken;
-  });
+/** Google and Notion: how a connection of the provider gets a new access token. */
+function rotationOf(provider: Provider): Rotation {
+  return {
+    expired,
+    exchange: (_row, refreshToken) => REFRESH[provider](refreshToken),
+    // Google keeps its refresh token, and disconnecting already ended that one.
+    discard: async (tokens) => (provider === "notion" ? notionRevoke(tokens.accessToken) : undefined),
+    ended: () => new ProviderAccessError(provider),
+    unavailable: () => new ProviderError(provider, null),
+  };
 }
 
 /**
@@ -179,12 +167,13 @@ export async function withAccessToken<T>(
   const provider = row.provider as Provider;
   if (row.status !== "active") throw new ProviderAccessError(provider);
   try {
-    let token = expired(row) ? await refreshed(row, null) : decryptSecret(row.accessToken);
+    const rotation = rotationOf(provider);
+    let token = expired(row) ? await renewToken(row.id, null, rotation) : decryptSecret(row.accessToken);
     try {
       return await call(token);
     } catch (error) {
       if (!(error instanceof ProviderAccessError)) throw error;
-      token = await refreshed(row, token);
+      token = await renewToken(row.id, token, rotation);
       return await call(token);
     }
   } catch (error) {

@@ -35,7 +35,7 @@ export function authorizationUrl(origin: string, state: string, challenge: strin
 }
 
 export const reconnect = () => new AppError(409, "crm_reconnect", "Connect your CRM account again");
-const unavailable = () => new AppError(503, "crm_unavailable", "CRM is temporarily unavailable");
+export const unavailable = () => new AppError(503, "crm_unavailable", "CRM is temporarily unavailable");
 
 /** Keep provider errors, response text and request parameters out of reports and logs. */
 async function send<T>(origin: string, path: string, init: RequestInit, parse: (r: Response) => Promise<T>) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { connectionRequests, connections } from "./schema";
 import { decisionInputSchema } from "@hub/shared/api/logbook";
@@ -10,7 +10,7 @@ import { logbookModule } from "../logbook";
 import { logDecision } from "../logbook/entries";
 import { createPage, createSpace } from "../../test/handbook";
 import { resetConfigForTests } from "../../config";
-import { decryptSecret } from "../../core/crypto";
+import { decryptSecret, encryptSecret } from "../../core/crypto";
 import { saveConnection } from "./store";
 import { GOOGLE_SCOPES } from "./google";
 import { AiError, saveAiSettings, setAiClientFactoryForTests, type JsonRequest } from "../../ai";
@@ -463,6 +463,107 @@ describe("the overview from the person's accounts", () => {
       "oauth2.googleapis.com",
       "www.googleapis.com",
     ]);
+  });
+
+  it("leaves the database free for everyone while Google does not answer a refresh", async () => {
+    const people = await Promise.all([1, 2, 3].map(() => createUser("member")));
+    for (const person of people) await connectGoogle(person.id, { expiresAt: new Date(Date.now() - 1000) });
+    const hanging = Promise.withResolvers<void>();
+    const calls = fakeProviders({
+      "https://oauth2.googleapis.com/token": async () => {
+        await hanging.promise;
+        return json({ access_token: "access-2", expires_in: 3600 });
+      },
+      "https://www.googleapis.com/calendar/v3/": () => json({ items: [] }),
+    });
+    const reads = people.flatMap((person) =>
+      Array.from({ length: 4 }, () => request("GET", "/api/v1/overview/meetings", { userId: person.id })),
+    );
+    await vi.waitFor(() => expect(calls).toHaveLength(people.length));
+    const free = await Promise.race([
+      Promise.all(Array.from({ length: 10 }, () => getDb().execute(sql`select pg_sleep(0.05)`))).then(
+        () => true,
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2000, false)),
+    ]);
+    hanging.resolve();
+    expect((await Promise.all(reads)).map((answer) => answer.body.state)).toEqual(Array(12).fill("ok"));
+    expect(free).toBe(true);
+    // One exchange per person, whatever the number of waiting requests.
+    expect(calls.filter((call) => call.url.pathname === "/token")).toHaveLength(people.length);
+  });
+
+  it("waits for another process that refreshes the token and uses its result", async () => {
+    const user = await createUser("member");
+    await connectGoogle(user.id, { expiresAt: new Date(Date.now() - 1000) });
+    const calls = fakeProviders({
+      "https://www.googleapis.com/calendar/v3/": (call) =>
+        (call.init?.headers as Record<string, string> | undefined)?.authorization === "Bearer access-2"
+          ? json({ items: [] })
+          : json({ error: { code: 401 } }, 401),
+    });
+    const lease = (until: Date | null) =>
+      getDb().update(connections).set({ refreshingUntil: until }).where(eq(connections.userId, user.id));
+    await lease(new Date(Date.now() + 15_000));
+    const read = request("GET", "/api/v1/overview/meetings", { userId: user.id });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(calls).toHaveLength(0);
+    await getDb()
+      .update(connections)
+      .set({
+        accessToken: encryptSecret("access-2"),
+        accessTokenExpiresAt: new Date(Date.now() + 3600_000),
+        refreshingUntil: null,
+      })
+      .where(eq(connections.userId, user.id));
+    expect((await read).body.state).toBe("ok");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("takes over a refresh whose process died", async () => {
+    const user = await createUser("member");
+    await connectGoogle(user.id, { expiresAt: new Date(Date.now() - 1000) });
+    await getDb()
+      .update(connections)
+      .set({ refreshingUntil: new Date(Date.now() - 1000) });
+    fakeProviders({
+      "https://oauth2.googleapis.com/token": () => json({ access_token: "access-2", expires_in: 3600 }),
+      "https://www.googleapis.com/calendar/v3/": () => json({ items: [] }),
+    });
+    expect((await request("GET", "/api/v1/overview/meetings", { userId: user.id })).body.state).toBe("ok");
+    expect((await connectionOf(user.id))!.refreshingUntil).toBeNull();
+  });
+
+  it("keeps an account that was connected again during a refresh, and drops one that was disconnected", async () => {
+    const user = await createUser("member");
+    const refresh = async (meanwhile: () => Promise<unknown>, answer: Response) => {
+      await connectGoogle(user.id, { expiresAt: new Date(Date.now() - 1000) });
+      const asked = Promise.withResolvers<void>();
+      const hanging = Promise.withResolvers<Response>();
+      fakeProviders({
+        "https://oauth2.googleapis.com/token": () => {
+          asked.resolve();
+          return hanging.promise;
+        },
+        "https://oauth2.googleapis.com/revoke": () => new Response(null, { status: 200 }),
+        "https://www.googleapis.com/calendar/v3/": () => json({ items: [] }),
+      });
+      const read = request("GET", "/api/v1/overview/meetings", { userId: user.id });
+      await asked.promise;
+      await meanwhile();
+      hanging.resolve(answer);
+      return (await read).body.state;
+    };
+    const late = () => json({ access_token: "late", expires_in: 3600 });
+    expect(await refresh(() => connectGoogle(user.id, { refreshToken: "refresh-new" }), late())).toBe("ok");
+    const row = await connectionOf(user.id);
+    expect(decryptSecret(row!.refreshToken!)).toBe("refresh-new");
+    expect(decryptSecret(row!.accessToken)).toBe("access-1");
+    expect(row!.status).toBe("active");
+
+    const disconnect = () => request("DELETE", "/api/v1/connections/google", { userId: user.id });
+    expect(await refresh(disconnect, late())).toBe("reconnect");
+    expect(await connectionOf(user.id)).toBeUndefined();
   });
 
   it("asks the person to connect again when Google ended the access", async () => {

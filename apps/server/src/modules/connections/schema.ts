@@ -29,6 +29,8 @@ export const connections = pgTable(
     status: text("status").notNull().default("active"),
     /** Provider details, e.g. the Notion task databases found so far. */
     details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    /** Until then one process exchanges the refresh token (`refresh.ts`); the others wait. */
+    refreshingUntil: timestamp("refreshing_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
