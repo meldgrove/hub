@@ -110,13 +110,12 @@ export const messages = defineMessages({
       "{name} saved changes in the same places. Both versions are now in the text, between “<<<<<<< yours” and “>>>>>>> current”. Keep what is right, delete the marker lines, then save.",
     conflictSomeone: "Someone",
     conflictResolved: "All conflicts are resolved. Save to finish.",
+    conflictDeleted:
+      "{name} deleted this page in the change set. Your text is still here. Save again to keep the page with your text.",
     conflictMarkersLeft: "Resolve the marked conflicts before saving.",
     mergedSaved: "Saved. Changes made meanwhile were kept too.",
-    leaveTitle: "Leave without saving?",
     leaveText: "Your text stays as a draft of this page; you can restore it when you edit again.",
-    leaveTextSuggestion: "Your changes are not saved anywhere.",
     draftNotStored: "Your text couldn't be kept as a draft. Copy it or try again.",
-    leave: "Leave",
     changeSetLabel: "Change set #{number}: {title}",
     newPageInChangeSet: "New page in this change set",
     // History
@@ -253,15 +252,14 @@ export const messages = defineMessages({
       "{name} hat an denselben Stellen Änderungen gespeichert. Beide Fassungen stehen jetzt im Text, zwischen „<<<<<<< yours“ und „>>>>>>> current“. Behalte, was stimmt, lösch die Markierungszeilen und speichere dann.",
     conflictSomeone: "Jemand",
     conflictResolved: "Alle Konflikte sind gelöst. Speichere, um abzuschließen.",
+    conflictDeleted:
+      "{name} hat diese Seite im Änderungspaket gelöscht. Dein Text ist noch da. Speichere noch mal, um die Seite mit deinem Text zu behalten.",
     conflictMarkersLeft: "Löse die markierten Konflikte vor dem Speichern.",
     mergedSaved: "Gespeichert. Änderungen, die inzwischen gemacht wurden, sind auch erhalten.",
-    leaveTitle: "Ohne Speichern verlassen?",
     leaveText:
       "Dein Text bleibt als Entwurf dieser Seite; du kannst ihn wiederherstellen, wenn du sie wieder bearbeitest.",
-    leaveTextSuggestion: "Deine Änderungen werden nirgends gespeichert.",
     draftNotStored:
       "Dein Text konnte nicht als Entwurf gespeichert werden. Kopiere ihn oder versuch es noch mal.",
-    leave: "Verlassen",
     changeSetLabel: "Änderungspaket #{number}: {title}",
     newPageInChangeSet: "Neue Seite in diesem Änderungspaket",
     historyTitle: "Verlauf von „{title}“",

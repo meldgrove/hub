@@ -106,6 +106,9 @@ const changeSetNumber = z.number().int().min(1).describe("The change set's numbe
 
 const url = (path: string) => `${config().APP_URL}${path}`;
 
+/** The `version` of a page the change set does not change yet (null in the API, which some apps send for "left out"). */
+const NOT_IN_CHANGE_SET = "none";
+
 /** What AI apps learn about a space from GitHub. */
 const READ_ONLY_NOTE =
   "This space comes from a GitHub repository: its pages are read-only here and change only in the repository.";
@@ -299,7 +302,8 @@ function registerTools(server: McpServer, context: ToolContext) {
       title: "Read a page",
       description:
         "Returns a page's whole Markdown file and its revision. With change_set, returns the page as that change set proposes it " +
-        "(or the live page when the change set does not change it). Copy old_text for edit_page from here exactly.",
+        "(or the live page when the change set does not change it), and its version there, for write_page. " +
+        "Copy old_text for edit_page from here exactly.",
       inputSchema: {
         page: pageRef,
         change_set: changeSetNumber.optional().describe("Read the page as this change set proposes it"),
@@ -318,6 +322,7 @@ function registerTools(server: McpServer, context: ToolContext) {
               page: `${changeSet.space.slug}/${view.item.path}`,
               title: view.item.title,
               changeSet: change_set,
+              version: view.item.version,
               action: view.item.action,
               baseRevision: view.item.baseRevision,
               liveRevision: view.item.liveRevision,
@@ -335,7 +340,9 @@ function registerTools(server: McpServer, context: ToolContext) {
           url: pageUrl(live.space, live.path),
           revision: live.revision,
           status: live.status,
-          ...(change_set !== undefined ? { changeSet: change_set, inChangeSet: false } : {}),
+          ...(change_set !== undefined
+            ? { changeSet: change_set, inChangeSet: false, version: NOT_IN_CHANGE_SET }
+            : {}),
           editing: live.lock ? `${live.lock.user.name} is editing it in the web app` : null,
           markdown: live.markdown,
         };
@@ -582,6 +589,7 @@ function registerTools(server: McpServer, context: ToolContext) {
         const result = await api.put<ChangeSet>(`/change-sets/${change_set}/pages`, {
           path: ref.path,
           markdown,
+          itemVersion: null,
         });
         const item = result.items.find((candidate) => candidate.path === ref.path);
         return itemResult(result, item?.pageId ?? null);
@@ -632,7 +640,8 @@ function registerTools(server: McpServer, context: ToolContext) {
       title: "Write a whole page in a change set",
       description:
         "Replaces a page's whole file inside a change set, or adds the page when nothing is at that path. Prefer edit_page for small changes. " +
-        "Pass base_revision (the revision read_page returned) so that changes saved meanwhile are merged, not undone.",
+        "Read the page with read_page and the change_set first. Pass version, so that the write fails when someone else changed the page " +
+        "in this change set meanwhile, and base_revision (the revision) for a live page, so that changes saved live meanwhile are merged, not undone.",
       inputSchema: {
         change_set: changeSetNumber,
         page: pageRef,
@@ -643,10 +652,17 @@ function registerTools(server: McpServer, context: ToolContext) {
           .min(1)
           .optional()
           .describe("The live revision the file was written from (from read_page)"),
+        version: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("The version the file was written from (from read_page with this change_set)"),
       },
       annotations: WRITE,
     },
-    ({ change_set, page, markdown, base_revision }) =>
+    ({ change_set, page, markdown, base_revision, version }) =>
       run("write_page", page, async () => {
         const changeSet = await api.get<ChangeSet>(`/change-sets/${change_set}`);
         const ref = parseRef(page);
@@ -656,12 +672,12 @@ function registerTools(server: McpServer, context: ToolContext) {
         } catch (error) {
           if (!(error instanceof ApiCallError && error.status === 404) || "id" in ref) throw error;
         }
-        const result = await api.put<ChangeSet>(
-          `/change-sets/${change_set}/pages`,
-          pageId
-            ? { pageId, markdown, baseRevision: base_revision }
-            : { path: (ref as { path: string }).path, markdown, baseRevision: base_revision },
-        );
+        const result = await api.put<ChangeSet>(`/change-sets/${change_set}/pages`, {
+          ...(pageId ? { pageId } : { path: (ref as { path: string }).path }),
+          markdown,
+          baseRevision: base_revision,
+          itemVersion: version === NOT_IN_CHANGE_SET ? null : version,
+        });
         const target =
           pageId ?? result.items.find((item) => item.path === (ref as { path: string }).path)?.pageId ?? null;
         return itemResult(result, target);

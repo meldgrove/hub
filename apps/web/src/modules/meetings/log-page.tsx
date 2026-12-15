@@ -25,6 +25,7 @@ import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { useCalmDetails } from "@/components/calm-details";
+import { discardUnsavedInput, useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
@@ -76,6 +77,7 @@ function NotesEditor(props: { log: MeetingLog; act: Act; onDirty: (dirty: boolea
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState(false);
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useUnsavedInput(dirty);
   // A change from elsewhere (a draft added, another person) shows while nothing is typed.
   if (!dirty && base !== log.updatedAt) {
     setTitle(log.title);
@@ -143,6 +145,7 @@ function TranscriptEditor({ log, act }: { log: MeetingLog; act: Act }) {
   const [base, setBase] = useState(log.transcriptUpdatedAt);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState(false);
+  useUnsavedInput(dirty);
   // A transcript someone else saved shows while nothing is pasted here.
   if (!dirty && base !== log.transcriptUpdatedAt) {
     setText(log.transcript);
@@ -305,6 +308,7 @@ function AddLine(props: {
 }) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
+  useUnsavedInput(text.trim() !== "");
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
@@ -520,6 +524,7 @@ function DeleteButton({ log, act }: { log: MeetingLog; act: Act }) {
             throw error;
           }
           toast.success(t("deleted"));
+          discardUnsavedInput();
           await navigate({ to: "/meetings" });
         }}
       />
@@ -536,7 +541,7 @@ export function LogPage({ id }: { id: string }) {
   const act = useMeetingAction();
   const [notesUnsaved, setNotesUnsaved] = useState(false);
   if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const log = query.data;
   return (
     <Page className="max-w-4xl">

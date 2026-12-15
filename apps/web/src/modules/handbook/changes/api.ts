@@ -1,13 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import type {
   ChangeSet,
+  ChangeSetItem,
   ChangeSetPage,
   ChangeSetSummary,
   mergeConflictsSchema,
   revertResultSchema,
 } from "@hub/shared/api/handbook/changes";
 import type { ErrorBody } from "@hub/shared/api/common";
+import { send } from "@/lib/api";
 import { api, ApiError, apiUrl } from "../api";
 
 export type ChangeSetFilters = {
@@ -34,8 +36,9 @@ export const changeSetKeys = {
   all: ["handbook", "change-sets"] as const,
   list: (filters: ChangeSetFilters) => ["handbook", "change-sets", "list", filters] as const,
   detail: (number: number) => ["handbook", "change-sets", "detail", number] as const,
-  page: (number: number, pageId: string) =>
-    ["handbook", "change-sets", "detail", number, "page", pageId] as const,
+  /** With the item's version: an open diff always shows the change the page lists and merges. */
+  page: (number: number, { pageId, version }: ChangeSetItem) =>
+    ["handbook", "change-sets", "detail", number, "page", pageId, version] as const,
 };
 
 export function useChangeSets(filters: ChangeSetFilters) {
@@ -57,13 +60,30 @@ export function useChangeSet(number: number) {
   });
 }
 
-export function useChangeSetPage(number: number, pageId: string, enabled: boolean) {
+export function useChangeSetPage(number: number, item: ChangeSetItem) {
   return useQuery({
-    queryKey: changeSetKeys.page(number, pageId),
+    queryKey: changeSetKeys.page(number, item),
     queryFn: ({ signal }) =>
-      api.get<ChangeSetPage>(`/change-sets/${number}/pages/${pageId}`, undefined, signal),
-    enabled,
+      api.get<ChangeSetPage>(`/change-sets/${number}/pages/${item.pageId}`, undefined, signal),
   });
+}
+
+type IsOwn = (item: ChangeSetItem) => boolean;
+
+/** The changes a person has seen, after they changed a page themselves: `saved` is the answer to that. */
+export function withOwnChange(seen: ChangeSetItem[], saved: ChangeSet, isOwn: IsOwn): ChangeSetItem[] {
+  return [...seen.filter((item) => !isOwn(item)), ...saved.items.filter(isOwn)];
+}
+
+/**
+ * Puts the person's own save into the change set as they last saw it, so
+ * that its page asks for another look only at what others changed.
+ */
+export function keepOwnChange(client: QueryClient, saved: ChangeSet, isOwn: IsOwn) {
+  client.setQueryData<ChangeSet>(
+    changeSetKeys.detail(saved.number),
+    (seen) => seen && { ...seen, items: withOwnChange(seen.items, saved, isOwn) },
+  );
 }
 
 /**
@@ -72,7 +92,7 @@ export function useChangeSetPage(number: number, pageId: string, enabled: boolea
  * request reads the body itself.
  */
 export async function mergeChangeSet(number: number, itemsVersion: string): Promise<ChangeSet> {
-  const response = await fetch(apiUrl(`/change-sets/${number}/merge`), {
+  const response = await send(apiUrl(`/change-sets/${number}/merge`), {
     method: "POST",
     credentials: "same-origin",
     headers: { accept: "application/json", "content-type": "application/json" },

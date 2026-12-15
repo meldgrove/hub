@@ -16,9 +16,11 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useFormatter } from "@/lib/format";
+import { loadError } from "@/lib/query";
 import { useSchemaResolver } from "@/lib/validation";
 import { useAct, useDraftValues, useEntry, useProposalDefaults } from "./api";
 import {
@@ -87,16 +89,19 @@ function ProposalForm(props: {
       form.setValue("objectionPeriodDays", String(periods.objectionPeriodDays));
   }, [form, periods]);
 
+  const release = useUnsavedInput(form.formState.isDirty);
   const submit = form.handleSubmit(async (input) => {
     setProblem(null);
     try {
       if (props.editing) {
         await act("put", `/proposals/${props.editing.id}`, input);
         toast.success(t("draftSaved"));
+        release();
         await navigate({ to: "/logbook/$ref", params: { ref: props.editing.ref } });
       } else {
         const created = await act<EntryRef>("post", "/proposals", input);
         toast.success(t("draftSaved"));
+        release();
         await navigate({ to: "/logbook/$ref", params: { ref: formatEntryRef(created.number) } });
       }
     } catch (error) {
@@ -346,7 +351,7 @@ export function NewProposalPage() {
   return (
     <Page className="max-w-3xl">
       <PageHeader title={t("proposeTitle")} description={t("proposeDescription")} />
-      {defaults.isError ? (
+      {loadError(defaults) ? (
         <ErrorState error={defaults.error} onRetry={() => void defaults.refetch()} />
       ) : initial && defaults.data ? (
         <ProposalForm initial={initial} defaults={defaults.data} related={[]} supersedes={[]} />
@@ -388,7 +393,7 @@ export function EditProposalPage({ entryRef }: { entryRef: string }) {
   const draft = useDraftValues(entryRef, entry.data?.status === "draft");
   const defaults = useProposalDefaults();
   const choices = useChoices();
-  const failed = entry.error ?? draft.error ?? defaults.error;
+  const failed = loadError(entry, draft, defaults);
   if (failed) return <ErrorState error={failed} />;
   if (entry.data && entry.data.status !== "draft")
     return <Navigate to="/logbook/$ref" params={{ ref: entryRef }} />;

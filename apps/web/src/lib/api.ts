@@ -36,9 +36,19 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler;
 }
 
-/** A request outside `api` found the session ended: the same handling as a 401. */
-export function sessionEnded() {
-  onUnauthorized?.();
+let stopped = false;
+
+/** While stopped, every request fails without being sent: the session it was for has ended. */
+export function stopRequests(stop: boolean) {
+  stopped = stop;
+}
+
+/** `fetch` for the requests of the signed-in app: a 401 means the session has ended. */
+export async function send(url: string, init: RequestInit): Promise<Response> {
+  if (stopped) throw new ApiError(401, "unauthorized", "Your session ended");
+  const response = await fetch(url, init);
+  if (response.status === 401) onUnauthorized?.();
+  return response;
 }
 
 /** Reads an API answer: its JSON, or the `ApiError` of an error status. */
@@ -54,7 +64,6 @@ export async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = data as Partial<ErrorBody> | { error?: unknown } | null;
     const error = body?.error;
-    if (response.status === 401) sessionEnded();
     const details = error as Partial<ErrorBody["error"]> | undefined;
     if (response.status === 403 && details?.code === "verification_required") {
       const { verifyPasskey } = await import("./auth-client");
@@ -76,7 +85,7 @@ async function request<T>(
   path: string,
   options: { query?: Query; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const response = await fetch(apiUrl(path, options.query), {
+  const response = await send(apiUrl(path, options.query), {
     method,
     credentials: "same-origin",
     headers:

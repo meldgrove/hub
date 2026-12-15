@@ -46,6 +46,8 @@ export const changeSetListQuerySchema = z.object({
 
 export const changeSetItemSchema = z.object({
   pageId: idSchema,
+  /** Identifies this page's change as it is now; a save sends it back (`itemVersion` of changeSetPutPageSchema). */
+  version: z.string(),
   action: itemActionSchema,
   /** The page's path after the change (create, update) or its live path (delete). */
   path: z.string(),
@@ -165,8 +167,33 @@ export const changeSetPutPageSchema = z
      * not undone. Default: the live revision now.
      */
     baseRevision: z.number().int().min(1).optional(),
+    /**
+     * The item's `version` the file was written from; null when the change
+     * set did not change the page then. The save fails with `item_changed`
+     * when that is no longer so. Without it, the file replaces what is there.
+     */
+    itemVersion: z.string().min(1).max(100).nullable().optional(),
   })
   .refine((value) => value.pageId || value.path, { message: "Give pageId or path", path: ["path"] });
+
+/**
+ * 409 `item_changed`: someone else changed the page in the change set since
+ * `itemVersion`. `current` is what to start from now. While the change set
+ * does not change the page (any more), that is the live page.
+ */
+export const itemConflictSchema = z.object({
+  error: z.object({ code: z.literal("item_changed"), message: z.string() }),
+  current: z.object({
+    /** What the next save sends as `itemVersion`. */
+    version: z.string().nullable(),
+    action: itemActionSchema.nullable(),
+    baseRevision: z.number().int().nullable(),
+    /** Null when the change set deletes the page. */
+    markdown: z.string().nullable(),
+    updatedBy: actorSchema.nullable(),
+  }),
+});
+export type ItemConflict = z.infer<typeof itemConflictSchema>;
 
 export const changeSetEditPageSchema = z.object({
   edits: z

@@ -21,6 +21,7 @@ import {
   actorsOf,
   itemsOf,
   itemsVersion,
+  itemVersion,
   moveConflictOf,
   pagesOf,
   revisionPath,
@@ -229,6 +230,7 @@ export function itemView(state: ItemState, actors: Awaited<ReturnType<typeof act
   const livePath = page && page.deletedAt === null ? page.path : null;
   return {
     pageId: item.pageId,
+    version: itemVersion(item),
     action: item.action as ChangeSetItem["action"],
     path: state.targetPath,
     fromPath: item.action === "update" && livePath && livePath !== state.targetPath ? livePath : null,

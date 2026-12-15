@@ -144,8 +144,9 @@ page lists them.
    changed live in the meantime, both changes are combined; if they overlap,
    **Update from live** brings the current version in with the overlapping
    lines marked, to resolve before merging. It publishes only the changes
-   the editor has on screen: if the author changed a page since, the merge
-   stops and the editor looks again.
+   the editor has seen: if someone else changed a page since the editor
+   opened the change set, it names these pages and asks for another look
+   before it can be merged.
 5. **Revert** on a merged change set undoes all its pages at once, as a new
    change set.
 
@@ -169,6 +170,11 @@ your lines
 the current lines
 >>>>>>> current
 ```
+
+A change set has no lock and no drafts: several people can edit the same
+page in it. The later save combines both changes in the same way. If someone
+deleted the page in the change set meanwhile, the editor says so, and saving
+again brings the page back.
 
 ## Setting up a space
 
@@ -404,6 +410,10 @@ GitHub and is read-only.
 Pages are named `<space>/<path>`, e.g. `it/onboarding/laptop`; the tools
 also take a page's address or ID. Each change set names the app that wrote
 it, and Administration → AI activity lists every call.
+
+`read_page` with a change set also returns the page's `version` there. An app
+passes it to `write_page`, which then fails when someone else changed the page
+in the change set meanwhile. Without it, the new file replaces what is there.
 
 To bring existing documents in, give them to an AI app and let it create
 the pages in a change set (`get_space_schema`, then `create_page`); an

@@ -1,0 +1,112 @@
+import type { ChangeSet, ChangeSetItem } from "@hub/shared/api/handbook/changes";
+import type { Page } from "@hub/shared/api/handbook/pages";
+import type { Space } from "@hub/shared/api/handbook/spaces";
+
+/** A space and a page of it for tests; the person is an editor. */
+export const PAGE_ID = "0b7f9d2e-3c4a-4e5f-8a6b-7c8d9e0f1a2b";
+
+export const space: Space = {
+  id: "5f0c2a52-7f4a-4f0f-9a37-1f2d3c4b5a69",
+  slug: "it",
+  name: "IT",
+  description: "",
+  archived: false,
+  source: "pages",
+  access: "everyone",
+  teams: [],
+  pageCount: 1,
+  myRole: "editor",
+  updatedAt: "2026-11-17T09:00:00.000Z",
+  properties: [],
+  pageTypes: [],
+  abilities: {
+    editLive: true,
+    review: true,
+    manage: false,
+    manageOwners: false,
+    propose: true,
+    seeDrafts: true,
+    readOnly: false,
+  },
+  openChangeSets: 0,
+  createdAt: "2026-11-01T09:00:00.000Z",
+  git: null,
+};
+
+export const page: Page = {
+  id: PAGE_ID,
+  space: "it",
+  spaceName: "IT",
+  path: "vpn",
+  parentId: null,
+  position: 0,
+  title: "VPN",
+  description: "",
+  status: "active",
+  type: null,
+  tags: [],
+  revision: 3,
+  updatedAt: "2026-11-17T09:00:00.000Z",
+  markdown: "---\ntitle: VPN\n---\n\nOld text.\n",
+  body: "Old text.\n",
+  properties: { title: "VPN" },
+  createdAt: "2026-11-01T09:00:00.000Z",
+  updatedBy: null,
+  breadcrumbs: [],
+  children: [],
+  backlinks: [],
+  lock: null,
+  draft: null,
+  changeSets: [],
+  gitFileUrl: null,
+  abilities: space.abilities,
+};
+
+/** The change of `page` in `changeSet`. */
+export const item: ChangeSetItem = {
+  pageId: PAGE_ID,
+  version: "v1",
+  action: "update",
+  path: "vpn",
+  fromPath: null,
+  title: "VPN",
+  baseRevision: 3,
+  liveRevision: 3,
+  added: 1,
+  removed: 1,
+  conflict: false,
+  updatedAt: "2026-11-17T10:00:00.000Z",
+  updatedBy: null,
+};
+
+export const changeSet: ChangeSet = {
+  id: "0b5a3e5e-3c1f-4d8e-9f3a-5b6c7d8e9f12",
+  number: 12,
+  space: { slug: "it", name: "IT" },
+  title: "Update VPN",
+  status: "in_review",
+  author: null,
+  clientName: null,
+  pages: 1,
+  createdAt: "2026-11-17T09:00:00.000Z",
+  updatedAt: "2026-11-17T10:00:00.000Z",
+  mergedAt: null,
+  description: "",
+  items: [item],
+  itemsVersion: "v1",
+  checks: [],
+  events: [],
+  mergedBy: null,
+  revertOf: null,
+  revertedBy: null,
+  permissions: {
+    edit: true,
+    submit: false,
+    review: true,
+    merge: true,
+    close: true,
+    reopen: false,
+    revert: false,
+    comment: true,
+  },
+};

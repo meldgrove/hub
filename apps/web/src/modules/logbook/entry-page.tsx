@@ -350,6 +350,6 @@ function EntryView({ entry }: { entry: EntryDetail }) {
 export function EntryPage({ entryRef }: { entryRef: string }) {
   const query = useEntry(entryRef);
   if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   return <EntryView entry={query.data} />;
 }

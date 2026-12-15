@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, GitMerge, Lock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
@@ -8,7 +8,7 @@ import type { Draft, Page } from "@hub/shared/api/handbook/pages";
 import type { FileInfo, Space } from "@hub/shared/api/handbook/spaces";
 import { hasConflictMarkers } from "@hub/shared/handbook/merge";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
-import { readPageConflict, saveBlocker, type PageConflict } from "../editor/conflict";
+import { combineWithItem, readItemConflict, readPageConflict, saveBlocker } from "../editor/conflict";
 import { lockToken, readLockHolder } from "../editor/lock";
 import { apiErrorOf, rawRequest } from "../editor/raw-api";
 import { useEditLock } from "../editor/use-edit-lock";
@@ -26,7 +26,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
+import { loadError } from "@/lib/query";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
+import { keepOwnChange } from "../changes/api";
 import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
 
@@ -39,12 +42,17 @@ type EditorInit = {
   title: string;
   file: string;
   baseRevision: number;
+  /** The page's item in the change set the text comes from; null: from the live page. */
+  itemVersion: string | null;
   mode: "live" | "changeSet";
   /** The change set to save into; null: create one on save. */
   changeSetNumber: number | null;
   changeSetTitle: string | null;
   draft: Page["draft"];
 };
+
+/** Someone else changed the page meanwhile: live, or in the change set, where they may have deleted it. */
+type Conflict = { where: "live" | "changeSet"; deleted: boolean; updatedBy: string | null };
 
 /**
  * The page editor. Live: with the edit lock, drafts and conflict merging.
@@ -53,22 +61,26 @@ type EditorInit = {
 export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: ChangeSetParam }) {
   const navigate = useNavigate();
   const number = typeof changeSet === "number" ? changeSet : null;
+  // The editor opens only with a page read since: a copy cached before would miss the draft saved
+  // since, and others' edits.
+  const [openedAt] = useState(Date.now);
   const changeSetData = useQuery({ ...changeSetQuery(number ?? 0), enabled: number !== null });
   const item = useQuery({
     ...changeSetPageQuery(number ?? 0, pageId),
     enabled: number !== null,
     retry: false,
   });
-  const itemMissing = item.error instanceof ApiError && item.error.status === 404;
+  const itemRead = item.data !== undefined && item.dataUpdatedAt >= openedAt;
+  const itemError = item.errorUpdatedAt >= openedAt ? item.error : null;
+  const itemMissing = itemError instanceof ApiError && itemError.status === 404;
   const needLive = number === null || itemMissing;
-  // Read once the editor needs it: a copy cached before it opened would miss the draft saved since
-  // (and others' edits). Not again while editing: the editor keeps the text it started from.
-  const [openedAt] = useState(Date.now);
+  // Not read again while editing: the editor keeps the text it started from.
   const live = useQuery({
     ...pageQuery(pageId),
     enabled: needLive,
     staleTime: (query) => (query.state.dataUpdatedAt >= openedAt ? Infinity : 0),
   });
+  const liveRead = live.data !== undefined && live.dataUpdatedAt >= openedAt;
   const spaceSlug = live.data?.space ?? changeSetData.data?.space.slug;
   const space = useQuery({ ...spaceQuery(spaceSlug ?? ""), enabled: Boolean(spaceSlug) });
 
@@ -88,23 +100,17 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
     }
   }, [mustSuggest, navigate, pageId]);
 
-  const error =
-    (needLive ? live.error : null) ??
-    (number !== null ? changeSetData.error : null) ??
-    (number !== null && !itemMissing ? item.error : null) ??
-    space.error;
-  if (error) {
-    return (
-      <PageLayout>
-        <ErrorState error={error} />
-      </PageLayout>
-    );
-  }
+  // Once open, the editor stays with what it started from, whatever is read later: a failed read,
+  // or a page that left the change set, never takes the typed text away.
+  const key = `${pageId}-${String(changeSet)}`;
+  const [opened, setOpened] = useState<{ key: string; init: EditorInit } | null>(null);
+  if (opened?.key === key) return <Editor key={key} init={opened.init} />;
+
   if (locked) return <ReadOnlySpace space={live.data.space} fromGitHub={live.data.abilities.readOnly} />;
 
   let init: EditorInit | null = null;
   if (space.data && !mustSuggest) {
-    if (number !== null && item.data && changeSetData.data) {
+    if (number !== null && itemRead && changeSetData.data) {
       init = {
         pageId,
         space: space.data,
@@ -112,16 +118,13 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         title: item.data.item.title,
         file: item.data.proposed ?? item.data.live ?? "",
         baseRevision: item.data.item.baseRevision ?? 0,
+        itemVersion: item.data.item.version,
         mode: "changeSet",
         changeSetNumber: number,
         changeSetTitle: changeSetData.data.title,
         draft: null,
       };
-    } else if (
-      live.data &&
-      live.isFetchedAfterMount &&
-      (number === null || (itemMissing && changeSetData.data))
-    ) {
+    } else if (liveRead && (number === null || (itemMissing && changeSetData.data))) {
       init = {
         pageId,
         space: space.data,
@@ -129,6 +132,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         title: live.data.title,
         file: live.data.markdown,
         baseRevision: live.data.revision,
+        itemVersion: null,
         mode: changeSet === undefined ? "live" : "changeSet",
         changeSetNumber: number,
         changeSetTitle: changeSetData.data?.title ?? null,
@@ -137,13 +141,14 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
     }
   }
   if (!init) {
-    return (
-      <PageLayout>
-        <LoadingState />
-      </PageLayout>
-    );
+    const error =
+      (needLive && !liveRead && live.errorUpdatedAt >= openedAt ? live.error : null) ??
+      (itemRead || itemMissing ? null : itemError) ??
+      loadError(changeSetData, space);
+    return <PageLayout>{error ? <ErrorState error={error} /> : <LoadingState />}</PageLayout>;
   }
-  return <Editor key={`${pageId}-${String(changeSet)}`} init={init} />;
+  setOpened({ key, init });
+  return null;
 }
 
 function Editor({ init }: { init: EditorInit }) {
@@ -154,7 +159,8 @@ function Editor({ init }: { init: EditorInit }) {
   const [file, setFile] = useState(init.file);
   const [savedFile, setSavedFile] = useState(init.file);
   const [baseRevision, setBaseRevision] = useState(init.baseRevision);
-  const [conflict, setConflict] = useState<PageConflict | null>(null);
+  const [itemVersion, setItemVersion] = useState(init.itemVersion);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const [fields, setFields] = useState<Record<string, string> | undefined>();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -166,7 +172,6 @@ function Editor({ init }: { init: EditorInit }) {
   const [suggesting, setSuggesting] = useState(init.mode === "changeSet");
   const [confirmTakeover, setConfirmTakeover] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  const allowLeave = useRef(false);
   // A change set made by this editor's dialog: submitted for review once the change is in it.
   const submitAfterSave = useRef(false);
 
@@ -184,12 +189,19 @@ function Editor({ init }: { init: EditorInit }) {
     enabled: live && (lockStatus === "held" || lockStatus === "expired" || lockStatus === "lost"),
   });
 
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => !allowLeave.current && current.pathname !== next.pathname,
-    enableBeforeUnload: () => !allowLeave.current && dirty,
-    disabled: !dirty,
-    withResolver: true,
-  });
+  const keepDraft = async () => {
+    // The text typed since the last autosave goes into the draft, as the question says.
+    if (!(await storeDraft())) {
+      toast.error(t("draftNotStored"));
+      throw new Error("draft not stored");
+    }
+    // The page then offers to continue editing.
+    void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
+  };
+  const release = useUnsavedInput(
+    dirty,
+    live && !suggesting ? { consequence: t("leaveText"), beforeLeave: keepDraft } : {},
+  );
 
   const upload = async (picked: File) => {
     const info = await api.upload<FileInfo>(`/spaces/${encodeURIComponent(spaceSlug)}/files`, picked);
@@ -197,7 +209,7 @@ function Editor({ init }: { init: EditorInit }) {
   };
 
   const leaveTo = (to: { pathname: "page" | "changeSet"; number?: number; path?: string }) => {
-    allowLeave.current = true;
+    release();
     if (to.pathname === "changeSet" && to.number) {
       void navigate({ to: "/handbook/changes/$number", params: { number: String(to.number) } });
     } else {
@@ -245,7 +257,7 @@ function Editor({ init }: { init: EditorInit }) {
       if (conflictBody) {
         setFile(conflictBody.merged);
         setBaseRevision(conflictBody.currentRevision);
-        setConflict(conflictBody);
+        setConflict({ where: "live", deleted: false, updatedBy: conflictBody.updatedBy });
         toast.warning(t("conflictTitle"));
         return;
       }
@@ -262,17 +274,56 @@ function Editor({ init }: { init: EditorInit }) {
     }
   };
 
+  /**
+   * Puts the text into the change set. When someone else changed the page there meanwhile, both
+   * changes are combined and saved again; false when the person has to resolve something first.
+   */
+  const putInChangeSet = async (number: number) => {
+    let text = file;
+    let base = { savedFile, baseRevision, itemVersion };
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const saved = await api.put<ChangeSet>(`/change-sets/${number}/pages`, {
+          pageId: init.pageId,
+          markdown: text,
+          // What the text was written from: changes saved live meanwhile are merged, not undone.
+          baseRevision: base.baseRevision > 0 ? base.baseRevision : undefined,
+          itemVersion: base.itemVersion,
+        });
+        // Combined with a text they have not seen: the change set page then asks them to look at it.
+        if (attempt > 1) toast.success(t("mergedSaved"));
+        else keepOwnChange(queryClient, saved, (item) => item.pageId === init.pageId);
+        setSavedFile(text);
+        return true;
+      } catch (error) {
+        const current = error instanceof ApiError ? readItemConflict(error.body) : null;
+        if (!current || attempt === 3) throw error;
+        const combined = combineWithItem(text, base, current);
+        ({ file: text, base } = combined);
+        setFile(text);
+        setSavedFile(base.savedFile);
+        setBaseRevision(base.baseRevision);
+        setItemVersion(base.itemVersion);
+        if (!combined.clean) {
+          const updatedBy = current.updatedBy?.name ?? null;
+          setConflict({ where: "changeSet", deleted: current.markdown === null, updatedBy });
+          toast.warning(t("conflictTitle"));
+          return false;
+        }
+      }
+    }
+  };
+
   const saveToChangeSet = async (number: number) => {
+    // Blocks that "Update from live" left in the text may be saved and resolved later.
+    if (conflict?.where === "changeSet" && saveBlocker(file)) {
+      toast.error(t("conflictMarkersLeft"));
+      return;
+    }
     setSaving(true);
     setFields(undefined);
     try {
-      // The revision the text was written from: changes saved live meanwhile are merged, not undone.
-      await api.put<unknown>(`/change-sets/${number}/pages`, {
-        pageId: init.pageId,
-        markdown: file,
-        baseRevision: baseRevision > 0 ? baseRevision : undefined,
-      });
-      setSavedFile(file);
+      if (!(await putInChangeSet(number))) return;
       let sent = false;
       if (submitAfterSave.current) {
         sent = await submitSuggestion(number).then(
@@ -466,8 +517,10 @@ function Editor({ init }: { init: EditorInit }) {
           icon={<GitMerge />}
           title={t("conflictTitle")}
         >
-          {hasConflictMarkers(file)
-            ? t("conflictText", { name: conflict.updatedBy ?? t("conflictSomeone") })
+          {conflict.deleted || hasConflictMarkers(file)
+            ? t(conflict.deleted ? "conflictDeleted" : "conflictText", {
+                name: conflict.updatedBy ?? t("conflictSomeone"),
+              })
             : t("conflictResolved")}
         </EditorBanner>
       ) : null}
@@ -619,28 +672,6 @@ function Editor({ init }: { init: EditorInit }) {
         }
         confirmLabel={t("takeOver")}
         onConfirm={() => lock.takeOver()}
-      />
-      <ConfirmDialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) blocker.reset?.();
-        }}
-        title={t("leaveTitle")}
-        description={live && !suggesting ? t("leaveText") : t("leaveTextSuggestion")}
-        confirmLabel={t("leave")}
-        destructive
-        onConfirm={async () => {
-          // The text typed since the last autosave goes into the draft, as the dialog says.
-          if (live && !suggesting) {
-            if (!(await storeDraft())) {
-              toast.error(t("draftNotStored"));
-              throw new Error("draft not stored");
-            }
-            // The page then offers to continue editing.
-            void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
-          }
-          blocker.proceed?.();
-        }}
       />
     </>
   );

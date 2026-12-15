@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MeetingLog, MeetingsOverview, Suggestions } from "@hub/shared/api/meetings";
 import type { Me } from "@hub/shared/api/users";
 import { meQuery } from "@/hooks/use-me";
+import { later, leaveBy, openApp, returnToTab, startServer } from "@/test-app";
 import { LogPage } from "./log-page";
 import { MeetingsCard } from "./meetings-card";
 import { MeetingsPage } from "./meetings-page";
@@ -317,5 +318,64 @@ describe("a meeting log", () => {
       within(screen.getByRole("list", { name: "History" })).getByText(/changed the transcript/),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/The smaller venue is enough/)).toHaveLength(1);
+  });
+
+  it("keeps unsaved notes, a transcript and a decision when reading the log again fails", async () => {
+    const server = startServer({ [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true }) }) });
+    const { client } = openApp(`/meetings/${LOG}`);
+    const fields = ["Notes", "Transcript", "Decision"].map((name) => ({ name, value: `My ${name}` }));
+    await screen.findByRole("textbox", { name: "Notes" });
+    for (const { name, value } of fields)
+      fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+
+    later(16_000);
+    server.failing = 502;
+    await returnToTab(client);
+    expect(client.getQueryState(["meetings", "log", LOG])?.status).toBe("error");
+    for (const { name, value } of fields) expect(screen.getByRole("textbox", { name })).toHaveValue(value);
+  });
+
+  it.each(["Notes", "Transcript", "Decision"])("asks before leaving with unsaved text: %s", async (name) => {
+    startServer({ [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true }) }) });
+    const { router } = openApp(`/meetings/${LOG}`);
+    fireEvent.change(await screen.findByRole("textbox", { name }), { target: { value: "My text" } });
+    // The usual next step while writing notes: taking a decision over.
+    const toLogbook = screen.getByRole("link", { name: "Add to Logbook" });
+    await leaveBy(toLogbook, "Cancel");
+    expect(screen.getByRole("textbox", { name })).toHaveValue("My text");
+    await leaveBy(toLogbook, "Leave");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/logbook/new"));
+  });
+
+  it("does not ask once the text is saved", async () => {
+    startServer({
+      [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true }) }),
+      [`PUT /meetings/logs/${LOG}`]: () => ({ body: { changed: true } }),
+      [`PUT /meetings/logs/${LOG}/transcript`]: () => ({ body: { changed: true } }),
+      [`POST /meetings/logs/${LOG}/decisions`]: () => ({ body: {} }),
+    });
+    const { router } = openApp(`/meetings/${LOG}`);
+    const buttons = { Notes: "Save notes", Transcript: "Save transcript", Decision: "Add decision" };
+    for (const [name, button] of Object.entries(buttons)) {
+      fireEvent.change(await screen.findByRole("textbox", { name }), { target: { value: "My text" } });
+      await userEvent.click(screen.getByRole("button", { name: button }));
+    }
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Decision" })).toHaveValue(""));
+    fireEvent.click(screen.getByRole("link", { name: "Add to Logbook" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/logbook/new"));
+  });
+
+  it("does not ask about the notes of a log that was just deleted", async () => {
+    startServer({
+      [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true, canDelete: true }) }),
+      [`DELETE /meetings/logs/${LOG}`]: () => ({ status: 204 }),
+    });
+    const { router } = openApp(`/meetings/${LOG}`);
+    const notes = await screen.findByRole("textbox", { name: "Notes" });
+    fireEvent.change(notes, { target: { value: "My text" } });
+    await userEvent.click(screen.getByRole("button", { name: "Delete log" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete log" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/meetings"));
   });
 });

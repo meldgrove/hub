@@ -10,6 +10,8 @@ import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { api, errorMessage } from "../api";
+import { loadError } from "@/lib/query";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { AccessCard, MembersCard } from "./members-card";
 import { messages } from "./messages";
@@ -31,6 +33,7 @@ export function SettingsPage({ space: slug }: { space: string }) {
   });
   const [archiving, setArchiving] = useState(false);
   const [unsaved, setUnsaved] = useState({ properties: false, pageTypes: false });
+  useUnsavedInput(unsaved.properties || unsaved.pageTypes);
   const onUnsavedProperties = useCallback(
     (value: boolean) => setUnsaved((current) => ({ ...current, properties: value })),
     [],
@@ -40,7 +43,7 @@ export function SettingsPage({ space: slug }: { space: string }) {
     [],
   );
 
-  if (space.error) {
+  if (loadError(space)) {
     return (
       <PageLayout>
         <ErrorState error={space.error} onRetry={() => void space.refetch()} />

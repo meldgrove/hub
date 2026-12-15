@@ -20,6 +20,9 @@ export async function verifyPasskey() {
   });
 }
 
+/** Loads the page again for whoever is signed in now. Nothing in the page's memory stays. */
+export const startOver = () => window.location.reload();
+
 /** Leave other browsers alone and send the ID token in the form body only. */
 export function finishSignOut(data: unknown) {
   const parsed = nativeLogoutSchema.safeParse(data);

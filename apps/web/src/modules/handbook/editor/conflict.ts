@@ -1,4 +1,5 @@
-import { hasConflictMarkers } from "@hub/shared/handbook/merge";
+import { itemConflictSchema, type ItemConflict } from "@hub/shared/api/handbook/changes";
+import { hasConflictMarkers, mergeText } from "@hub/shared/handbook/merge";
 
 /** The body of a 409 `page_changed` answer (contract: pageConflictSchema). */
 export type PageConflict = {
@@ -35,6 +36,29 @@ export type SaveBase = { file: string; baseRevision: number; conflict: PageConfl
  */
 export function applyConflict(state: SaveBase, conflict: PageConflict): SaveBase {
   return { file: conflict.merged, baseRevision: conflict.currentRevision, conflict };
+}
+
+/** Reads a 409 `item_changed` body (contract: itemConflictSchema): the page as the change set has it now. */
+export function readItemConflict(body: unknown): ItemConflict["current"] | null {
+  return itemConflictSchema.safeParse(body).data?.current ?? null;
+}
+
+/** What a save into a change set starts from: the file and revision, and the page's item there (null: none). */
+export type SuggestionBase = { savedFile: string; baseRevision: number; itemVersion: string | null };
+
+/**
+ * After someone else changed the page in the change set: both changes
+ * combined, with conflict blocks where they overlap (`clean: false`), and
+ * what the next save starts from. Where they deleted the page, the text
+ * stays, and the next save brings the page back with it.
+ */
+export function combineWithItem(file: string, base: SuggestionBase, current: ItemConflict["current"]) {
+  const next = { baseRevision: current.baseRevision ?? 0, itemVersion: current.version };
+  if (current.markdown === null) {
+    return { file, clean: false, base: { ...next, savedFile: base.savedFile } };
+  }
+  const merged = mergeText(base.savedFile, file, current.markdown);
+  return { file: merged.text, clean: merged.clean, base: { ...next, savedFile: current.markdown } };
 }
 
 /** Why the editor may not save now, or null. */

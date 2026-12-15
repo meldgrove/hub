@@ -1,3 +1,4 @@
+import { send } from "@/lib/api";
 import { ApiError, apiUrl } from "../api";
 
 /**
@@ -12,7 +13,7 @@ export async function rawRequest(
   path: string,
   options: { body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
 ): Promise<RawResponse> {
-  const response = await fetch(apiUrl(path), {
+  const response = await send(apiUrl(path), {
     method,
     credentials: "same-origin",
     keepalive: options.keepalive,

@@ -18,6 +18,7 @@ import { Button } from "@meldgrove/ui/button";
 import { Label } from "@meldgrove/ui/label";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
@@ -84,6 +85,7 @@ function EventItem(props: { changeSet: ChangeSet; event: ChangeSetEvent }) {
 function CommentForm({ changeSet }: { changeSet: ChangeSet }) {
   const t = useT(messages);
   const [body, setBody] = useState("");
+  useUnsavedInput(body.trim() !== "");
   const comment = useChangeSetAction((text: string) => changeSetApi.comment(changeSet.number, text));
   const submit = (event: FormEvent) => {
     event.preventDefault();

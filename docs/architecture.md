@@ -568,6 +568,28 @@ searchable option picker. Texts come in English and
 German (`defineMessages`); `<UIProvider>` in the root route sets the
 person's language.
 
+The browser reads a page's data again in the background. When such a read
+fails, the page keeps what it has: it shows its error only while there is
+nothing to show (`loadError` in `lib/query.ts`), so an open form never
+disappears with the text typed in it.
+
+A form whose text is not saved yet says so with `useUnsavedInput`
+(`app/unsaved-input.tsx`): the Handbook's editors, change set comments and
+space settings, the Logbook's forms and dialogs, and a meeting's notes,
+transcript and decisions. The Hub then asks before a link, the browser's
+Back, closing the tab or signing out takes the page away. New forms with more
+than a line of text use it too.
+
+An answer of 401 means the session has ended. The Hub drops what it has read
+and shows the sign-in page. A page with unsaved text stays instead, under a
+cover that hides it and makes it unreachable (`app/session-ended.tsx`). The
+person signs in again in a new tab; then the cover goes, and the text is
+still there. When somebody else signs in, or the person gives the text up,
+the page loads again from the start. A covered page sends nothing, because a
+draft of its text would go to whoever signs in next: requests that don't use
+`api` go through `send` (both in `lib/api.ts`). None of the text is kept in
+the browser's storage.
+
 ## Database restarts
 
 When PostgreSQL restarts, the worker logs a warning and tries again after 5,

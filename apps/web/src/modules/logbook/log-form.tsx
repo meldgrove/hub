@@ -21,8 +21,10 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { loadError } from "@/lib/query";
 import { useSchemaResolver } from "@/lib/validation";
 import { useAct, useEntry, useNoteValues } from "./api";
 import {
@@ -87,6 +89,7 @@ function LogForm(props: {
   const impact = form.watch("impact");
   const isDecision = type === "decision";
 
+  const release = useUnsavedInput(form.formState.isDirty);
   const submit = form.handleSubmit(async (input) => {
     setProblem(null);
     try {
@@ -97,11 +100,13 @@ function LogForm(props: {
           input,
         );
         toast.success(revision === null ? t("noChanges") : t("revisionSaved", { number: revision }));
+        release();
         await navigate({ to: "/logbook/$ref", params: { ref: props.editing.ref } });
       } else {
         const created = await act<EntryRef>("post", "/entries", input);
         const ref = formatEntryRef(created.number);
         toast.success(t("published_toast", { ref }));
+        release();
         await navigate({ to: "/logbook/$ref", params: { ref } });
       }
     } catch (error) {
@@ -405,8 +410,8 @@ export function EditEntryPage({ entryRef }: { entryRef: string }) {
   if (entry.data?.isProposal) return <EditProposalPage entryRef={entryRef} />;
   // Logged decisions are never edited; corrections are addenda.
   if (entry.data && !isNote) return <Navigate to="/logbook/$ref" params={{ ref: entryRef }} />;
-  if (entry.isError) return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
-  if (note.isError) return <ErrorState error={note.error} onRetry={() => void note.refetch()} />;
+  if (loadError(entry)) return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
+  if (loadError(note)) return <ErrorState error={note.error} onRetry={() => void note.refetch()} />;
   if (!entry.data || !note.data || !choices.loaded) return <LoadingState />;
   const ref = formatEntryRef(entry.data.number);
   return (

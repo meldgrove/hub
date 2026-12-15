@@ -9,12 +9,13 @@ import {
   GitMerge,
   MessageSquareWarning,
   Pencil,
+  RefreshCw,
   RotateCcw,
   Send,
   TriangleAlert,
   Undo2,
 } from "lucide-react";
-import type { ChangeSet } from "@hub/shared/api/handbook/changes";
+import type { ChangeSet, ChangeSetItem } from "@hub/shared/api/handbook/changes";
 import { ChangeSetStatusBadge } from "./status-badge";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Page } from "@meldgrove/ui/page";
@@ -35,6 +36,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/f
 import { Input } from "@meldgrove/ui/input";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "../api";
@@ -45,6 +47,7 @@ import {
   MergeConflictError,
   useChangeSet,
   useChangeSetAction,
+  withOwnChange,
   type MergeConflicts,
 } from "./api";
 import { useAuthorLabel } from "./author";
@@ -61,6 +64,9 @@ function EditDetailsDialog(props: {
   const tc = useT(common);
   const [title, setTitle] = useState(props.changeSet.title);
   const [description, setDescription] = useState(props.changeSet.description);
+  useUnsavedInput(
+    props.open && (title !== props.changeSet.title || description !== props.changeSet.description),
+  );
   const save = useChangeSetAction((input: { title: string; description: string }) =>
     changeSetApi.update(props.changeSet.number, input),
   );
@@ -139,6 +145,7 @@ function RequestChangesDialog(props: {
   const t = useT(messages);
   const tc = useT(common);
   const [body, setBody] = useState("");
+  useUnsavedInput(props.open && body.trim() !== "");
   const send = useChangeSetAction((text: string) =>
     changeSetApi.requestChanges(props.changeSet.number, text),
   );
@@ -194,7 +201,12 @@ function RequestChangesDialog(props: {
 
 type Confirming = "merge" | "close" | "revert" | null;
 
-function Actions(props: { changeSet: ChangeSet; onConflicts: (conflicts: MergeConflicts | null) => void }) {
+function Actions(props: {
+  changeSet: ChangeSet;
+  /** Others changed pages since the person looked: no merge before they look again. */
+  outdated: boolean;
+  onConflicts: (conflicts: MergeConflicts | null) => void;
+}) {
   const t = useT(messages);
   const navigate = useNavigate();
   const { changeSet } = props;
@@ -203,6 +215,7 @@ function Actions(props: { changeSet: ChangeSet; onConflicts: (conflicts: MergeCo
   const [editing, setEditing] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [confirming, setConfirming] = useState<Confirming>(null);
+  if (props.outdated && confirming === "merge") setConfirming(null);
   const submit = useChangeSetAction(() => changeSetApi.submit(number));
   const reopen = useChangeSetAction(() => changeSetApi.reopen(number));
   const close = useChangeSetAction(() => changeSetApi.close(number));
@@ -267,7 +280,7 @@ function Actions(props: { changeSet: ChangeSet; onConflicts: (conflicts: MergeCo
         </Button>
       ) : null}
       {permissions.merge ? (
-        <Button onClick={() => setConfirming("merge")}>
+        <Button disabled={props.outdated} onClick={() => setConfirming("merge")}>
           <GitMerge />
           {t("merge")}
         </Button>
@@ -474,15 +487,45 @@ function ConflictsAlert(props: { conflicts: MergeConflicts; space: string }) {
   );
 }
 
+/** The pages whose change is not the one in `seen` any more, with those that left the change set. */
+function updatedSince(seen: ChangeSetItem[], items: ChangeSetItem[]): ChangeSetItem[] {
+  const versions = new Map(seen.map((item) => [item.pageId, item.version]));
+  const now = new Set(items.map((item) => item.pageId));
+  return [
+    ...items.filter((item) => versions.get(item.pageId) !== item.version),
+    ...seen.filter((item) => !now.has(item.pageId)),
+  ];
+}
+
 export function ChangeSetView({ changeSet }: { changeSet: ChangeSet }) {
   const t = useT(messages);
   const [conflicts, setConflicts] = useState<MergeConflicts | null>(null);
+  // The changes the person reviews. The page reads the change set again by itself: a merge must not
+  // take what arrives then for reviewed.
+  const [seen, setSeen] = useState(changeSet.items);
+  const updated = changeSet.permissions.merge ? updatedSince(seen, changeSet.items) : [];
+  const onOwnChange = (saved: ChangeSet, pageId: string) => {
+    if (updated.some((item) => item.pageId === pageId)) return;
+    setSeen(withOwnChange(seen, saved, (item) => item.pageId === pageId));
+  };
   return (
     <Page>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <Header changeSet={changeSet} />
-        <Actions changeSet={changeSet} onConflicts={setConflicts} />
+        <Actions changeSet={changeSet} outdated={updated.length > 0} onConflicts={setConflicts} />
       </div>
+      {updated.length > 0 ? (
+        <Alert>
+          <RefreshCw />
+          <AlertTitle>{t("updatedTitle")}</AlertTitle>
+          <AlertDescription>
+            <p>{t("updatedText", { pages: updated.map((item) => item.title).join(", ") })}</p>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => setSeen(changeSet.items)}>
+              {t("updatedSeen")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {conflicts && conflicts.length > 0 ? (
         <ConflictsAlert conflicts={conflicts} space={changeSet.space.slug} />
       ) : null}
@@ -521,7 +564,7 @@ export function ChangeSetView({ changeSet }: { changeSet: ChangeSet }) {
               ) : null}
             </CardHeader>
             <CardContent>
-              <ChangeSetItems changeSet={changeSet} />
+              <ChangeSetItems changeSet={changeSet} onOwnChange={onOwnChange} />
             </CardContent>
           </Card>
           <Card>
@@ -545,19 +588,19 @@ export function ChangeSetPage({ number }: { number: number }) {
   const t = useT(messages);
   const changeSet = useChangeSet(number);
   if (changeSet.isLoading) return <LoadingState />;
-  if (changeSet.error instanceof ApiError && changeSet.error.status === 404) {
-    return (
-      <Page>
-        <EmptyState title={t("notFound")} />
-      </Page>
-    );
-  }
-  if (changeSet.isError || !changeSet.data) {
+  if (!changeSet.data) {
+    if (changeSet.error instanceof ApiError && changeSet.error.status === 404) {
+      return (
+        <Page>
+          <EmptyState title={t("notFound")} />
+        </Page>
+      );
+    }
     return (
       <Page>
         <ErrorState error={changeSet.error} onRetry={() => void changeSet.refetch()} />
       </Page>
     );
   }
-  return <ChangeSetView changeSet={changeSet.data} />;
+  return <ChangeSetView key={number} changeSet={changeSet.data} />;
 }

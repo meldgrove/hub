@@ -167,6 +167,9 @@ export async function itemsOf(db: DbOrTx, changeSetId: string): Promise<ItemRow[
     .orderBy(asc(changeSetItems.path));
 }
 
+/** A hash of what one item changes (`itemVersion` of a save). */
+export const itemVersion = (item: ItemRow) => itemsVersion([item]);
+
 /** A hash of what the items change: it differs as soon as any page's change in the set does. */
 export function itemsVersion(items: ItemRow[]): string {
   const changes = items
