@@ -38,6 +38,7 @@ function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
         title: "VPN",
         baseRevision: 3,
         liveRevision: 3,
+        version: "v1",
         added: 4,
         removed: 1,
         conflict: false,

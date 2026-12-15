@@ -83,6 +83,126 @@ describe("change sets", () => {
     expect((await merge(again.body.itemsVersion)).status).toBe(200);
   });
 
+  describe("two people who change the same page of a change set", () => {
+    /** A change set of the reader, and what the page editor does with its page for a person. */
+    async function shared() {
+      const people = await setup();
+      const { reader, laptop } = people;
+      const created = await request("POST", "/api/v1/handbook/change-sets", {
+        userId: reader.id,
+        body: { space: "it", title: "Laptop fix" },
+      });
+      const url = `/api/v1/handbook/change-sets/${created.body.number as number}`;
+      const open = (userId: string) => request("GET", `${url}/pages/${laptop.id}`, { userId });
+      const save = (userId: string, markdown: string, itemVersion?: string | null) =>
+        request("PUT", `${url}/pages`, {
+          userId,
+          body: { pageId: laptop.id, markdown, baseRevision: 1, itemVersion },
+        });
+      return { ...people, url, open, save };
+    }
+
+    it("refuses the later save with the text the first one left, and takes it after a merge", async () => {
+      const { editor, reader, laptop, open, save } = await shared();
+      expect((await save(reader.id, laptop.markdown.replace("one", "ONE"), null)).status).toBe(200);
+      const author = (await open(reader.id)).body;
+      const colleague = (await open(editor.id)).body;
+      expect(author.item.version).toEqual(expect.any(String));
+
+      const checked = colleague.proposed.replace("three", "three, checked");
+      expect((await save(editor.id, checked, colleague.item.version)).status).toBe(200);
+      const late = await save(reader.id, author.proposed.replace("two", "TWO"), author.item.version);
+      expect(late.status).toBe(409);
+      const now = (await open(reader.id)).body;
+      expect(now.proposed).toBe(checked);
+      expect(late.body).toMatchObject({
+        error: { code: "item_changed" },
+        current: {
+          version: now.item.version,
+          action: "update",
+          baseRevision: 1,
+          markdown: checked,
+          updatedBy: { id: editor.id, name: "Ed Editor" },
+        },
+      });
+
+      const merged = await save(reader.id, checked.replace("two", "TWO"), late.body.current.version);
+      expect(merged.status).toBe(200);
+      expect((await open(reader.id)).body.proposed).toBe(
+        laptop.markdown.replace("one", "ONE").replace("two", "TWO").replace("three", "three, checked"),
+      );
+    });
+
+    it("refuses a first edit when someone else made one meanwhile", async () => {
+      const { editor, reader, laptop, open, save } = await shared();
+      const first = laptop.markdown.replace("one", "ONE");
+      expect((await save(editor.id, first, null)).status).toBe(200);
+      const late = await save(reader.id, laptop.markdown.replace("two", "TWO"), null);
+      expect(late.status).toBe(409);
+      expect(late.body.current).toMatchObject({ action: "update", markdown: first });
+      expect((await open(reader.id)).body.proposed).toBe(first);
+    });
+
+    it("answers with the live page when the change left the change set, and without text when it deletes", async () => {
+      const { editor, reader, laptop, url, open, save } = await shared();
+      await save(reader.id, laptop.markdown.replace("one", "ONE"), null);
+      const author = (await open(reader.id)).body;
+      const text = author.proposed.replace("two", "TWO");
+
+      await request("POST", `${url}/pages/${laptop.id}/delete`, { userId: editor.id, body: {} });
+      const deleted = await save(reader.id, text, author.item.version);
+      expect(deleted.status).toBe(409);
+      expect(deleted.body.current).toMatchObject({ action: "delete", markdown: null });
+
+      await request("DELETE", `${url}/pages/${laptop.id}`, { userId: editor.id });
+      const dropped = await save(reader.id, text, author.item.version);
+      expect(dropped.status).toBe(409);
+      expect(dropped.body.current).toEqual({
+        version: null,
+        action: null,
+        baseRevision: 1,
+        markdown: laptop.markdown,
+        updatedBy: null,
+      });
+      expect((await save(reader.id, text, null)).status).toBe(200);
+    });
+
+    it("changes a page's version with every change to it, and only then", async () => {
+      const { editor, reader, laptop, url, open, save } = await shared();
+      const versionNow = async () => (await open(reader.id)).body.item.version as string;
+      await save(reader.id, laptop.markdown.replace("one", "ONE"), null);
+      const versions = [await versionNow()];
+      const step = async (change: Promise<{ status: number }>) => {
+        expect((await change).status).toBe(200);
+        versions.push(await versionNow());
+      };
+      await step(
+        request("POST", `${url}/pages/${laptop.id}/move`, { userId: reader.id, body: { path: "notebook" } }),
+      );
+      await liveSave(laptop.id, laptop.markdown.replace("three", "THREE"), 1);
+      await step(request("POST", `${url}/pages/${laptop.id}/rebase`, { userId: reader.id, body: {} }));
+      expect(new Set(versions).size).toBe(3);
+
+      await request("PUT", `${url}/pages`, {
+        userId: editor.id,
+        body: { path: "other", markdown: file("Other") },
+      });
+      await request("POST", `${url}/comments`, { userId: editor.id, body: { body: "Nice" } });
+      expect(await versionNow()).toBe(versions.at(-1));
+      const detail = await request("GET", url, { userId: reader.id });
+      expect(detail.body.items.find((item: { pageId: string }) => item.pageId === laptop.id).version).toBe(
+        versions.at(-1),
+      );
+    });
+
+    it("replaces the text for callers that name no version", async () => {
+      const { editor, reader, laptop, open, save } = await shared();
+      await save(editor.id, laptop.markdown.replace("one", "ONE"));
+      expect((await save(reader.id, laptop.markdown.replace("two", "TWO"))).status).toBe(200);
+      expect((await open(reader.id)).body.proposed).toBe(laptop.markdown.replace("two", "TWO"));
+    });
+  });
+
   it("collects changes invisibly, and an editor merges them", async () => {
     const { editor, reader, laptop } = await setup();
     const created = await request("POST", "/api/v1/handbook/change-sets", {

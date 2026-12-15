@@ -51,9 +51,14 @@ function liveServer() {
 
 const file = (body: string) => `---\ntitle: VPN\n---\n\n${body}\n`;
 
-/** The editor of a page in change set 12; `proposed` is the page there, null when it is not in it. */
+/**
+ * The editor of a page in change set 12. `proposed` is the page there, null when it is not in it;
+ * `deletedBy` names who deletes it there. Saves need the version they started from, as on the server.
+ */
 function changeSetServer(proposed: string | null) {
-  const suggestion = { proposed };
+  const suggestion = { proposed, deletedBy: null as string | null };
+  const version = () =>
+    suggestion.deletedBy ? "deleted" : suggestion.proposed && `text:${suggestion.proposed.length}`;
   const server = startServer({
     "GET /handbook/spaces/it": () => ({ body: space }),
     "GET /handbook/change-sets/12": () => ({ body: changeSet }),
@@ -61,7 +66,29 @@ function changeSetServer(proposed: string | null) {
     [`GET /handbook/change-sets/12/pages/${PAGE_ID}`]: () =>
       suggestion.proposed === null
         ? { status: 404, body: { error: { code: "not_found", message: "Not in this change set" } } }
-        : { body: { item, base: page.markdown, live: page.markdown, proposed: suggestion.proposed } },
+        : {
+            body: {
+              item: { ...item, version: version() },
+              base: page.markdown,
+              live: page.markdown,
+              proposed: suggestion.proposed,
+            },
+          },
+    "PUT /handbook/change-sets/12/pages": (body) => {
+      const sent = body as { markdown: string; itemVersion?: string | null };
+      if (sent.itemVersion !== undefined && sent.itemVersion !== version()) {
+        const current = {
+          version: version(),
+          action: suggestion.deletedBy ? "delete" : suggestion.proposed && "update",
+          baseRevision: 3,
+          markdown: suggestion.deletedBy ? null : (suggestion.proposed ?? page.markdown),
+          updatedBy: { id: null, name: suggestion.deletedBy ?? "Ed Editor", email: null },
+        };
+        return { status: 409, body: { error: { code: "item_changed", message: "Changed" }, current } };
+      }
+      Object.assign(suggestion, { proposed: sent.markdown, deletedBy: null });
+      return { body: changeSet };
+    },
   });
   return { server, suggestion };
 }
@@ -157,5 +184,72 @@ describe("the page editor in a change set", () => {
     suggestion.proposed = file("Suggested again.");
     await edit();
     expect(await text()).toHaveValue("Suggested again.\n");
+  });
+
+  describe("when someone else changed the page there meanwhile", () => {
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save suggestion" }));
+    const saved = () => screen.findByText(/^Update VPN$/);
+    const open = async () => {
+      openApp(`/handbook/pages/${PAGE_ID}/edit?changeSet=12`);
+      return text();
+    };
+
+    it("saves both changes when they are in different places", async () => {
+      const { suggestion } = changeSetServer(file("One.\n\nTwo.\n\nThree."));
+      await open();
+      suggestion.proposed = file("One.\n\nTwo.\n\nThree, checked.");
+      await type("One, by me.\n\nTwo.\n\nThree.\n");
+      save();
+      await saved();
+      expect(suggestion.proposed).toBe(file("One, by me.\n\nTwo.\n\nThree, checked."));
+    });
+
+    it("shows both versions of the same place, and saves once that is resolved", async () => {
+      const { suggestion, server } = changeSetServer(file("One.\n\nTwo."));
+      await open();
+      const theirs = file("One, by Ed.\n\nTwo.");
+      suggestion.proposed = theirs;
+      await type("One, by me.\n\nTwo.\n");
+      save();
+      expect(await screen.findByText(/^Ed Editor saved changes in the same places/)).toBeInTheDocument();
+      // Only the Markdown view shows the marked parts.
+      const source = await screen.findByLabelText<HTMLTextAreaElement>(/^Whole page file/);
+      expect(source.value).toMatch(/One, by me\.[^]*One, by Ed\.[^]*Two\./);
+
+      const requests = server.requests.length;
+      save();
+      expect(await screen.findByText("Resolve the marked conflicts before saving.")).toBeInTheDocument();
+      expect(server.requests).toHaveLength(requests);
+      expect(suggestion.proposed).toBe(theirs);
+
+      fireEvent.change(source, { target: { value: file("One, by Ed and me.\n\nTwo.") } });
+      save();
+      await saved();
+      expect(suggestion.proposed).toBe(file("One, by Ed and me.\n\nTwo."));
+    });
+
+    it("combines two first edits of a page", async () => {
+      const { suggestion } = changeSetServer(null);
+      await open();
+      suggestion.proposed = file("Old text.\n\nAdded by Ed.");
+      await type("My new start.\n\nOld text.\n");
+      save();
+      await saved();
+      expect(suggestion.proposed).toBe(file("My new start.\n\nOld text.\n\nAdded by Ed."));
+    });
+
+    it("keeps the text when they deleted the page, and saves it on a second try", async () => {
+      const { suggestion } = changeSetServer(file("One."));
+      await open();
+      suggestion.deletedBy = "Ed Editor";
+      await type("One, by me.\n");
+      save();
+      expect(await screen.findByText(/^Ed Editor deleted this page in the change set/)).toBeInTheDocument();
+      expect(await text()).toHaveValue("One, by me.\n");
+      expect(suggestion.deletedBy).not.toBeNull();
+      save();
+      await saved();
+      expect(suggestion).toEqual({ proposed: file("One, by me."), deletedBy: null });
+    });
   });
 });

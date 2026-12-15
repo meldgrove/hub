@@ -65,6 +65,7 @@ export const page: Page = {
 /** The change of `page` in `changeSet`. */
 export const item: ChangeSetItem = {
   pageId: PAGE_ID,
+  version: "v1",
   action: "update",
   path: "vpn",
   fromPath: null,

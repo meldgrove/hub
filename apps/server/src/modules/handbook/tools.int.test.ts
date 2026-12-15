@@ -192,6 +192,34 @@ describe("MCP server", () => {
     expect(live.revision).toBe(2);
   });
 
+  it("writes a whole page only over the version the app read", async () => {
+    const { editor, laptop, token } = await setup();
+    const { changeSet: number } = await data(token, "start_change_set", { space: "it", title: "Laptop" });
+    const read = () => data(token, "read_page", { page: "it/laptop", change_set: number });
+    const write = (markdown: string, version?: string) =>
+      call(token, "write_page", { change_set: number, page: "it/laptop", markdown, version });
+    const before = await read();
+    expect(before.version).toBe("none");
+
+    // A person changes the page in the same change set before the app writes it.
+    const persons = laptop.markdown.replace("Install", "First install");
+    const saved = await request("PUT", `/api/v1/handbook/change-sets/${number}/pages`, {
+      userId: editor.id,
+      body: { pageId: laptop.id, markdown: persons },
+    });
+    expect(saved.status).toBe(200);
+    const late = await write(before.markdown.replace("office", "guest"), before.version);
+    expect(late.isError).toBe(true);
+    expect(late.content[0]!.text).toContain("Read it again");
+    const now = await read();
+    expect(now.markdown).toBe(persons);
+
+    expect((await write(now.markdown.replace("office", "guest"), now.version)).isError).toBeFalsy();
+    expect((await read()).markdown).toBe(persons.replace("office", "guest"));
+    // Without a version it replaces the file, as before.
+    expect((await write(laptop.markdown.replace("office", "guest"))).isError).toBeFalsy();
+  });
+
   it("reads spaces, pages and history, and finds pages through the Hub's search", async () => {
     const { token, laptop } = await setup();
     const spaces = await data(token, "list_spaces");

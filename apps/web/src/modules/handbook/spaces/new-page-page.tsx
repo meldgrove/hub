@@ -157,11 +157,18 @@ function NewPageForm(props: {
     }
   };
 
+  const sayPathTaken = () => {
+    const message = t("pathTaken", { path });
+    setFields({ slug: message });
+    toast.error(message);
+  };
+
   const putInChangeSet = async (number: number) => {
     setSaving(true);
     setFields(undefined);
     try {
-      await api.put<unknown>(`/change-sets/${number}/pages`, { path, markdown: file });
+      // Only as a new page: never over one that someone else added there meanwhile.
+      await api.put<unknown>(`/change-sets/${number}/pages`, { path, markdown: file, itemVersion: null });
       let sent = false;
       if (submitAfterSave.current) {
         sent = await submitSuggestion(number).then(
@@ -178,6 +185,7 @@ function NewPageForm(props: {
       toast.success(t(sent ? "suggestionSent" : "suggestionSaved", { number }));
       done({ number });
     } catch (error) {
+      if (error instanceof ApiError && error.code === "item_changed") return sayPathTaken();
       if (error instanceof ApiError && error.fields) setFields(error.fields);
       toast.error(errorMessage(error));
     } finally {
@@ -213,11 +221,7 @@ function NewPageForm(props: {
           throw error;
         },
       );
-    if (taken) {
-      const message = t("pathTaken", { path });
-      setFields({ slug: message });
-      toast.error(message);
-    }
+    if (taken) sayPathTaken();
     return taken;
   };
 

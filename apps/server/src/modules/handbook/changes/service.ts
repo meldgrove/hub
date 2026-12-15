@@ -1,21 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import type { ChangeSetCreate } from "@hub/shared/api/handbook/changes";
+import type { ChangeSetCreate, ItemConflict } from "@hub/shared/api/handbook/changes";
 import { applyEdits, lineStats, mergeText, type TextEdit } from "@hub/shared/handbook/merge";
 import { parentPath, pathProblem } from "@hub/shared/handbook/paths";
 import type { ParsedPage } from "@hub/shared/handbook/page";
 import type { Db, DbOrTx } from "../../../db/client";
 import { changeSetItems, changeSets, pages } from "../schema";
 import type { Principal } from "../principal";
-import { conflict, notFound, validationError } from "../../../http/errors";
+import { AppError, conflict, notFound, validationError } from "../../../http/errors";
 import { markFilesUsed } from "../files";
 import { requireAbility, spaceContext } from "../spaces/access";
 import { spaceVisibility } from "../spaces/visibility";
 import { canonicalize, revisionMarkdown, type PageRow } from "../pages/core";
 import {
+  actorOf,
+  actorsOf,
   addEvent,
   effectivePaths,
   itemsOf,
+  itemVersion,
   livePageById,
   loadChangeSet,
   proposesDraft,
@@ -99,6 +102,34 @@ async function targetById(tx: DbOrTx, access: ChangeSetAccess, pageId: string) {
   const live = await visibleLive(tx, access, await livePageById(tx, access.changeSet.spaceId, pageId));
   if (!item && !live) throw notFound("No such page in this space");
   return { item, live };
+}
+
+/**
+ * 409 when the page's item is not the one a file was written from any more,
+ * with the text as it is now: two people edit one page of a change set, and
+ * the later save must not take the earlier one back.
+ */
+async function checkItemVersion(
+  tx: DbOrTx,
+  { item, live }: { item: ItemRow | null; live: PageRow | null },
+  expected: string | null | undefined,
+) {
+  const version = item ? itemVersion(item) : null;
+  if (expected === undefined || expected === version) return;
+  const current: ItemConflict["current"] = {
+    version,
+    action: (item?.action as Upsert["action"] | undefined) ?? null,
+    baseRevision: item ? item.baseRevision : (live?.revision ?? null),
+    markdown: item ? item.markdown : (live?.markdown ?? null),
+    updatedBy: item ? actorOf(await actorsOf(tx, [item.updatedById]), item.updatedById) : null,
+  };
+  throw new AppError(
+    409,
+    "item_changed",
+    "Someone else changed this page in the change set meanwhile. Read it again and add your change to it.",
+    undefined,
+    { current },
+  );
 }
 
 function checkPathSyntax(path: string) {
@@ -206,13 +237,20 @@ function statsText(before: string, after: string) {
 /**
  * Puts a whole page file into a change set: an existing page (by id, or by
  * its path inside the change set) is updated, a new path creates a page.
- * `newPath` also moves an existing page.
+ * `newPath` also moves an existing page. `itemVersion` is what the file was
+ * written from (`checkItemVersion`).
  */
 export async function putPage(
   db: Db,
   principal: Principal,
   number: number,
-  input: { pageId?: string; path?: string; markdown: string; baseRevision?: number },
+  input: {
+    pageId?: string;
+    path?: string;
+    markdown: string;
+    baseRevision?: number;
+    itemVersion?: string | null;
+  },
 ): Promise<ItemRow | null> {
   return db.transaction(async (tx) => {
     const access = await loadChangeSet(tx, principal, number, { forUpdate: true });
@@ -233,6 +271,7 @@ export async function putPage(
       }
     }
     const { item, live } = target;
+    await checkItemVersion(tx, target, input.itemVersion);
     if (input.pageId && input.path) checkPathSyntax(input.path);
 
     if (!item && !live) {

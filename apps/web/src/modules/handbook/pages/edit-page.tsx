@@ -8,7 +8,7 @@ import type { Draft, Page } from "@hub/shared/api/handbook/pages";
 import type { FileInfo, Space } from "@hub/shared/api/handbook/spaces";
 import { hasConflictMarkers } from "@hub/shared/handbook/merge";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
-import { readPageConflict, saveBlocker, type PageConflict } from "../editor/conflict";
+import { combineWithItem, readItemConflict, readPageConflict, saveBlocker } from "../editor/conflict";
 import { lockToken, readLockHolder } from "../editor/lock";
 import { apiErrorOf, rawRequest } from "../editor/raw-api";
 import { useEditLock } from "../editor/use-edit-lock";
@@ -40,12 +40,17 @@ type EditorInit = {
   title: string;
   file: string;
   baseRevision: number;
+  /** The page's item in the change set the text comes from; null: from the live page. */
+  itemVersion: string | null;
   mode: "live" | "changeSet";
   /** The change set to save into; null: create one on save. */
   changeSetNumber: number | null;
   changeSetTitle: string | null;
   draft: Page["draft"];
 };
+
+/** Someone else changed the page meanwhile: live, or in the change set, where they may have deleted it. */
+type Conflict = { where: "live" | "changeSet"; deleted: boolean; updatedBy: string | null };
 
 /**
  * The page editor. Live: with the edit lock, drafts and conflict merging.
@@ -111,6 +116,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         title: item.data.item.title,
         file: item.data.proposed ?? item.data.live ?? "",
         baseRevision: item.data.item.baseRevision ?? 0,
+        itemVersion: item.data.item.version,
         mode: "changeSet",
         changeSetNumber: number,
         changeSetTitle: changeSetData.data.title,
@@ -124,6 +130,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         title: live.data.title,
         file: live.data.markdown,
         baseRevision: live.data.revision,
+        itemVersion: null,
         mode: changeSet === undefined ? "live" : "changeSet",
         changeSetNumber: number,
         changeSetTitle: changeSetData.data?.title ?? null,
@@ -150,7 +157,8 @@ function Editor({ init }: { init: EditorInit }) {
   const [file, setFile] = useState(init.file);
   const [savedFile, setSavedFile] = useState(init.file);
   const [baseRevision, setBaseRevision] = useState(init.baseRevision);
-  const [conflict, setConflict] = useState<PageConflict | null>(null);
+  const [itemVersion, setItemVersion] = useState(init.itemVersion);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const [fields, setFields] = useState<Record<string, string> | undefined>();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -241,7 +249,7 @@ function Editor({ init }: { init: EditorInit }) {
       if (conflictBody) {
         setFile(conflictBody.merged);
         setBaseRevision(conflictBody.currentRevision);
-        setConflict(conflictBody);
+        setConflict({ where: "live", deleted: false, updatedBy: conflictBody.updatedBy });
         toast.warning(t("conflictTitle"));
         return;
       }
@@ -258,17 +266,54 @@ function Editor({ init }: { init: EditorInit }) {
     }
   };
 
+  /**
+   * Puts the text into the change set. When someone else changed the page there meanwhile, both
+   * changes are combined and saved again; false when the person has to resolve something first.
+   */
+  const putInChangeSet = async (number: number) => {
+    let text = file;
+    let base = { savedFile, baseRevision, itemVersion };
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await api.put<unknown>(`/change-sets/${number}/pages`, {
+          pageId: init.pageId,
+          markdown: text,
+          // What the text was written from: changes saved live meanwhile are merged, not undone.
+          baseRevision: base.baseRevision > 0 ? base.baseRevision : undefined,
+          itemVersion: base.itemVersion,
+        });
+        if (attempt > 1) toast.success(t("mergedSaved"));
+        setSavedFile(text);
+        return true;
+      } catch (error) {
+        const current = error instanceof ApiError ? readItemConflict(error.body) : null;
+        if (!current || attempt === 3) throw error;
+        const combined = combineWithItem(text, base, current);
+        ({ file: text, base } = combined);
+        setFile(text);
+        setSavedFile(base.savedFile);
+        setBaseRevision(base.baseRevision);
+        setItemVersion(base.itemVersion);
+        if (!combined.clean) {
+          const updatedBy = current.updatedBy?.name ?? null;
+          setConflict({ where: "changeSet", deleted: current.markdown === null, updatedBy });
+          toast.warning(t("conflictTitle"));
+          return false;
+        }
+      }
+    }
+  };
+
   const saveToChangeSet = async (number: number) => {
+    // Blocks that "Update from live" left in the text may be saved and resolved later.
+    if (conflict?.where === "changeSet" && saveBlocker(file)) {
+      toast.error(t("conflictMarkersLeft"));
+      return;
+    }
     setSaving(true);
     setFields(undefined);
     try {
-      // The revision the text was written from: changes saved live meanwhile are merged, not undone.
-      await api.put<unknown>(`/change-sets/${number}/pages`, {
-        pageId: init.pageId,
-        markdown: file,
-        baseRevision: baseRevision > 0 ? baseRevision : undefined,
-      });
-      setSavedFile(file);
+      if (!(await putInChangeSet(number))) return;
       let sent = false;
       if (submitAfterSave.current) {
         sent = await submitSuggestion(number).then(
@@ -462,8 +507,10 @@ function Editor({ init }: { init: EditorInit }) {
           icon={<GitMerge />}
           title={t("conflictTitle")}
         >
-          {hasConflictMarkers(file)
-            ? t("conflictText", { name: conflict.updatedBy ?? t("conflictSomeone") })
+          {conflict.deleted || hasConflictMarkers(file)
+            ? t(conflict.deleted ? "conflictDeleted" : "conflictText", {
+                name: conflict.updatedBy ?? t("conflictSomeone"),
+              })
             : t("conflictResolved")}
         </EditorBanner>
       ) : null}

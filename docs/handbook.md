@@ -170,6 +170,11 @@ the current lines
 >>>>>>> current
 ```
 
+A change set has no lock and no drafts: several people can edit the same
+page in it. The later save combines both changes in the same way. If someone
+deleted the page in the change set meanwhile, the editor says so, and saving
+again brings the page back.
+
 ## Setting up a space
 
 Admins create spaces under **Administration → Handbook spaces**: a name,
@@ -404,6 +409,10 @@ GitHub and is read-only.
 Pages are named `<space>/<path>`, e.g. `it/onboarding/laptop`; the tools
 also take a page's address or ID. Each change set names the app that wrote
 it, and Administration → AI activity lists every call.
+
+`read_page` with a change set also returns the page's `version` there. An app
+passes it to `write_page`, which then fails when someone else changed the page
+in the change set meanwhile. Without it, the new file replaces what is there.
 
 To bring existing documents in, give them to an AI app and let it create
 the pages in a change set (`get_space_schema`, then `create_page`); an
