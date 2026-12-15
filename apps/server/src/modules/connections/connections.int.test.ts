@@ -555,11 +555,14 @@ describe("the overview from the person's accounts", () => {
       return (await read).body.state;
     };
     const late = () => json({ access_token: "late", expires_in: 3600 });
-    expect(await refresh(() => connectGoogle(user.id, { refreshToken: "refresh-new" }), late())).toBe("ok");
-    const row = await connectionOf(user.id);
-    expect(decryptSecret(row!.refreshToken!)).toBe("refresh-new");
-    expect(decryptSecret(row!.accessToken)).toBe("access-1");
-    expect(row!.status).toBe("active");
+    const ended = () => json({ error: "invalid_grant" }, 400);
+    for (const answer of [late(), ended()]) {
+      expect(await refresh(() => connectGoogle(user.id, { refreshToken: "refresh-new" }), answer)).toBe("ok");
+      const row = await connectionOf(user.id);
+      expect(decryptSecret(row!.refreshToken!)).toBe("refresh-new");
+      expect(decryptSecret(row!.accessToken)).toBe("access-1");
+      expect(row!.status).toBe("active");
+    }
 
     const disconnect = () => request("DELETE", "/api/v1/connections/google", { userId: user.id });
     expect(await refresh(disconnect, late())).toBe("reconnect");

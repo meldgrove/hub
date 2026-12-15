@@ -114,11 +114,14 @@ async function exchange(
   try {
     tokens = await rotation.exchange(row, refreshToken);
   } catch (error) {
-    await db
+    const released = await db
       .update(connections)
       .set({ refreshingUntil: null })
       .where(unchanged)
+      .returning({ id: connections.id })
       .catch((cause: unknown) => logger.warn({ err: cause }, "releasing a token refresh failed"));
+    // The end of a replaced token says nothing about the connection stored now.
+    if (released?.length === 0) return null;
     throw error;
   }
   const [saved] = await db
