@@ -15,19 +15,20 @@ const origin = address("hub");
 const nonce = () => randomBytes(32).toString("base64url");
 const db = getDb();
 const credentials = new Map<string, string>();
-function fakePeers() {
+function fakePeers(legacy = false) {
   const check = vi.fn(async (url: string, options: RequestInit) => {
     expect(options.redirect).toBe("error");
     const app = peers.find((id) => address(id) + "/api/v1/hooks/switcher" === url);
     if (!app) throw new Error("unknown app");
     const step = JSON.parse(String(options.body));
     if (step.action === "connect") {
-      const confirm = { ...step, action: "confirm", app };
+      const peer = legacy && app === "backup" ? "backups" : app;
+      const confirm = { ...step, action: "confirm", app: peer };
       expect(await receive(address(app), origin, { ...confirm, code: nonce() })).toBeNull();
       expect(await receive(address(app), origin, confirm)).toEqual({ ok: true });
       const token = nonce();
       credentials.set(app, token);
-      return Response.json({ app, token });
+      return Response.json({ app: peer, token });
     }
     return Response.json({ ok: credentials.get(app) === step.token });
   });
@@ -69,6 +70,29 @@ it("only a superadmin can connect. A member can switch without any peer session"
   });
   expect(JSON.stringify(await db.select().from(switcherPairs))).not.toContain(credentials.get("event"));
   expect(await change(await switchIdentity(admin.id), { action: "disconnect", app: "event" })).toBe(false);
+});
+it("keeps an existing Backup connection across the rename and accepts v2 messages", async () => {
+  vi.stubEnv("BACKUP_ORIGIN", undefined);
+  vi.stubEnv("BACKUPS_ORIGIN", address("backup"));
+  resetConfigForTests();
+  fakePeers(true);
+  const person = await switchIdentity((await createUser("superadmin")).id);
+  const connect = () => change(person, { action: "connect", app: "backup", code: nonce() });
+  expect(await connect()).toBe(true);
+  const switchTo = [{ id: "backup", name: "Backup", origin: address("backup") }];
+  expect(await list(person)).toEqual(switchTo);
+  // Simulate the row created before the rename.
+  await db.update(switcherPairs).set({ id: "backups" }).where(eq(switcherPairs.id, "backup"));
+  expect(await list(person)).toEqual(switchTo);
+  const disconnect = (app: string) =>
+    receive(address("backup"), origin, { action: "disconnect", app, token: credentials.get("backup") });
+  expect(await disconnect("backups")).toEqual({ ok: true });
+  expect(await list(person)).toEqual([]);
+  expect(await connect()).toBe(true);
+  await db.update(switcherPairs).set({ id: "backups" }).where(eq(switcherPairs.id, "backup"));
+  expect(await connect()).toBe(true);
+  expect(await db.select({ id: switcherPairs.id }).from(switcherPairs)).toEqual([{ id: "backup" }]);
+  expect(await disconnect("backup")).toEqual({ ok: true });
 });
 it("filters all five peers independently and brokers direct switching without granting Hub access", async () => {
   const remote = fakePeers();
@@ -185,7 +209,7 @@ it("shares one live check across the menu and respects each app's group rules", 
     });
     return menu?.applications?.map((link) => link.name);
   };
-  expect(await fromEvent()).toEqual(["Hub", "CRM", "IAM", "Helpdesk", "Backups"]);
+  expect(await fromEvent()).toEqual(["Hub", "CRM", "IAM", "Helpdesk", "Backup"]);
   expect(reads).toBe(1);
   expect(await switchAccess(person)).toBeNull();
   expect(await list(person)).toEqual([]);

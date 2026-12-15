@@ -27,7 +27,7 @@ tabs and refresh the tool list in AI apps.
    the migration. On success, compare the retained work with its previous
    owners and access, and check a sample of meeting notes and decisions.
 4. [Review staff identities](identity-and-access.md#review-staff-identities)
-   and [grant the backup login access to the archive](deployment.md#meldgrove-backups)
+   and [grant the backup login access to the archive](deployment.md#meldgrove-backup)
    before starting the upgraded web and worker processes. The worker rebuilds
    meeting search documents and embeddings. Project entries and cached
    briefs that could contain a due task are removed. Check search, a
@@ -79,7 +79,7 @@ linked tasks or verified copies. It removes the review table on success.
 ## Move independent work
 
 The migration creates `hub_retired_work.records` only when there is
-independent work. Include this schema in [database backups](deployment.md#meldgrove-backups). It holds
+independent work. Include this schema in [database backups](deployment.md#meldgrove-backup). It holds
 projects and tasks with original IDs, membership, owners, creators,
 comments and change history. Hub has no page, search source or AI tool
 for these records. Keep database access restricted to operators.
