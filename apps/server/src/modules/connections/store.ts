@@ -2,13 +2,13 @@ import { and, eq, exists, inArray, lt, sql, type AnyColumn, type SQL } from "dri
 import type { Provider } from "@hub/shared/api/connections";
 import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
-import { getDb, type DbOrTx } from "../../db/client";
+import type { DbOrTx } from "../../db/client";
 import { connectionRequests, connections } from "./schema";
 import { logger } from "../../logger";
 import { googleRefresh, googleRevoke } from "./google";
 import { ProviderAccessError, ProviderError, type TokenSet } from "./http";
 import { notionRefresh, notionRevoke } from "./notion";
-import { renewToken, type Rotation } from "./refresh";
+import { markReconnect, renewToken, type Rotation } from "./refresh";
 
 export type StoredConnection = typeof connections.$inferSelect;
 
@@ -126,13 +126,6 @@ export async function updateDetails(db: DbOrTx, id: string, details: Record<stri
     .where(eq(connections.id, id));
 }
 
-async function markReconnect(db: DbOrTx, id: string) {
-  await db
-    .update(connections)
-    .set({ status: "reconnect", updatedAt: sql`now()` })
-    .where(eq(connections.id, id));
-}
-
 const REFRESH = { google: googleRefresh, notion: notionRefresh } satisfies Record<
   Provider,
   (refreshToken: string) => Promise<TokenSet>
@@ -166,9 +159,10 @@ export async function withAccessToken<T>(
 ): Promise<T> {
   const provider = row.provider as Provider;
   if (row.status !== "active") throw new ProviderAccessError(provider);
+  let token = decryptSecret(row.accessToken);
   try {
     const rotation = rotationOf(provider);
-    let token = expired(row) ? await renewToken(row.id, null, rotation) : decryptSecret(row.accessToken);
+    if (expired(row)) token = await renewToken(row.id, null, rotation);
     try {
       return await call(token);
     } catch (error) {
@@ -178,7 +172,7 @@ export async function withAccessToken<T>(
     }
   } catch (error) {
     if (error instanceof ProviderAccessError) {
-      await markReconnect(getDb(), row.id);
+      await markReconnect(row.id, token);
       logger.info({ userId: row.userId, provider }, "connection needs reconnecting");
     }
     throw error;

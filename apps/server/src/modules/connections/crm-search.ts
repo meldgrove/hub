@@ -11,8 +11,7 @@ import { AppError, forbidden } from "../../http/errors";
 import { binding } from "./crm-account";
 import { crmPolicy, currentMember, sameInstallation } from "./crm-policy";
 import { COMBINED, issue, lookup, reconnect, revoke, unavailable } from "./crm-provider";
-import { EXCHANGE_TIMEOUT_MS, renewToken, type Rotation } from "./refresh";
-import { connections } from "./schema";
+import { EXCHANGE_TIMEOUT_MS, markReconnect, renewToken, type Rotation } from "./refresh";
 import { getConnection, type StoredConnection } from "./store";
 
 async function activeAccount(userId: string) {
@@ -133,22 +132,20 @@ async function requestCrm<T>(
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(2000)]);
   const { row, origin } = await authorized(caller);
   if (followUps && (caller.agent || row.scopes !== COMBINED)) throw forbidden();
+  let token = decryptSecret(row.accessToken);
   try {
-    const token = expired(row) ? await renewed(row, origin, signal, null) : decryptSecret(row.accessToken);
+    if (expired(row)) token = await renewed(row, origin, signal, null);
     const result = await perform(origin, token, signal).catch(async (error: unknown) => {
       if (!(error instanceof AppError && error.code === "crm_reconnect")) throw error;
-      return perform(origin, await renewed(row, origin, signal, token), signal);
+      token = await renewed(row, origin, signal, token);
+      return perform(origin, token, signal);
     });
     await authorized(caller);
     if (signal.aborted) throw new AppError(503, "crm_unavailable", "CRM request timed out");
     return result;
   } catch (error) {
-    if (error instanceof AppError && (error.code === "crm_reconnect" || error.code === "crm_denied")) {
-      await getDb()
-        .update(connections)
-        .set({ status: "reconnect", updatedAt: new Date() })
-        .where(eq(connections.id, row.id));
-    }
+    if (error instanceof AppError && (error.code === "crm_reconnect" || error.code === "crm_denied"))
+      await markReconnect(row.id, token);
     throw error;
   }
 }

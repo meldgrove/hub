@@ -58,7 +58,12 @@ const ALL_SCOPES = ["openid", "email", ...Object.values(GOOGLE_SCOPES)];
 
 async function connectGoogle(
   userId: string,
-  options: { expiresAt?: Date | null; scopes?: string[]; refreshToken?: string | null } = {},
+  options: {
+    expiresAt?: Date | null;
+    scopes?: string[];
+    accessToken?: string;
+    refreshToken?: string | null;
+  } = {},
 ) {
   await saveConnection(getDb(), {
     userId,
@@ -66,7 +71,7 @@ async function connectGoogle(
     accountId: "google-subject",
     accountName: "ada@example.org",
     tokens: {
-      accessToken: "access-1",
+      accessToken: options.accessToken ?? "access-1",
       refreshToken: options.refreshToken === undefined ? "refresh-1" : options.refreshToken,
       expiresAt: options.expiresAt === undefined ? new Date(Date.now() + 3600_000) : options.expiresAt,
       scopes: options.scopes ?? ALL_SCOPES,
@@ -556,17 +561,37 @@ describe("the overview from the person's accounts", () => {
     };
     const late = () => json({ access_token: "late", expires_in: 3600 });
     const ended = () => json({ error: "invalid_grant" }, 400);
+    const again = { accessToken: "access-new", refreshToken: "refresh-new" };
     for (const answer of [late(), ended()]) {
-      expect(await refresh(() => connectGoogle(user.id, { refreshToken: "refresh-new" }), answer)).toBe("ok");
+      expect(await refresh(() => connectGoogle(user.id, again), answer)).toBe("ok");
       const row = await connectionOf(user.id);
       expect(decryptSecret(row!.refreshToken!)).toBe("refresh-new");
-      expect(decryptSecret(row!.accessToken)).toBe("access-1");
+      expect(decryptSecret(row!.accessToken)).toBe("access-new");
       expect(row!.status).toBe("active");
     }
 
     const disconnect = () => request("DELETE", "/api/v1/connections/google", { userId: user.id });
     expect(await refresh(disconnect, late())).toBe("reconnect");
     expect(await connectionOf(user.id)).toBeUndefined();
+  });
+
+  it("asks for connecting again only while the refused token is the stored one", async () => {
+    const user = await createUser("member");
+    const refused = async (meanwhile: () => Promise<unknown>) => {
+      await connectGoogle(user.id);
+      fakeProviders({
+        "https://oauth2.googleapis.com/token": () => json({ access_token: "access-2", expires_in: 3600 }),
+        "https://www.googleapis.com/calendar/v3/": async (call) => {
+          const headers = call.init?.headers as Record<string, string> | undefined;
+          if (headers?.authorization === "Bearer access-2") await meanwhile();
+          return json({ error: { code: 401 } }, 401);
+        },
+      });
+      await request("GET", "/api/v1/overview/meetings", { userId: user.id });
+      return (await connectionOf(user.id))!.status;
+    };
+    expect(await refused(() => connectGoogle(user.id, { accessToken: "access-new" }))).toBe("active");
+    expect(await refused(async () => undefined)).toBe("reconnect");
   });
 
   it("asks the person to connect again when Google ended the access", async () => {

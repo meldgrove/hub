@@ -28,6 +28,24 @@ export type Rotation = {
   unavailable: () => Error;
 };
 
+/**
+ * Marks that the person has to connect again, after the provider refused
+ * `token`. Not when another one is stored by now: the person has just
+ * connected again, or another request got a new one.
+ */
+export async function markReconnect(id: string, token: string) {
+  const db = getDb();
+  const [row] = await db
+    .select({ accessToken: connections.accessToken })
+    .from(connections)
+    .where(eq(connections.id, id));
+  if (!row || decryptSecret(row.accessToken) !== token) return;
+  await db
+    .update(connections)
+    .set({ status: "reconnect", updatedAt: sql`now()` })
+    .where(and(eq(connections.id, id), eq(connections.accessToken, row.accessToken)));
+}
+
 /** The exchange of each connection that runs in this process, or just failed. */
 const running = new Map<string, Promise<string>>();
 
