@@ -2,12 +2,13 @@ import { and, eq, exists, inArray, lt, sql, type AnyColumn, type SQL } from "dri
 import type { Provider } from "@hub/shared/api/connections";
 import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
-import { getDb, type DbOrTx } from "../../db/client";
+import type { DbOrTx } from "../../db/client";
 import { connectionRequests, connections } from "./schema";
 import { logger } from "../../logger";
 import { googleRefresh, googleRevoke } from "./google";
-import { ProviderAccessError, type TokenSet } from "./http";
+import { ProviderAccessError, ProviderError, type TokenSet } from "./http";
 import { notionRefresh, notionRevoke } from "./notion";
+import { markReconnect, renewToken, type Rotation } from "./refresh";
 
 export type StoredConnection = typeof connections.$inferSelect;
 
@@ -89,6 +90,7 @@ export async function saveConnection(
     scopes: input.tokens.scopes.join(" "),
     status: "active",
     details: input.details ?? {},
+    refreshingUntil: null,
   };
   await db
     .insert(connections)
@@ -124,13 +126,6 @@ export async function updateDetails(db: DbOrTx, id: string, details: Record<stri
     .where(eq(connections.id, id));
 }
 
-async function markReconnect(db: DbOrTx, id: string) {
-  await db
-    .update(connections)
-    .set({ status: "reconnect", updatedAt: sql`now()` })
-    .where(eq(connections.id, id));
-}
-
 const REFRESH = { google: googleRefresh, notion: notionRefresh } satisfies Record<
   Provider,
   (refreshToken: string) => Promise<TokenSet>
@@ -140,30 +135,16 @@ const REFRESH = { google: googleRefresh, notion: notionRefresh } satisfies Recor
 const expired = (row: StoredConnection) =>
   row.accessTokenExpiresAt !== null && row.accessTokenExpiresAt.getTime() < Date.now() + 60_000;
 
-/**
- * A new access token, unless another request got one since `rejected` was
- * used. Locks the row, so a refresh token is only used once at a time.
- */
-async function refreshed(row: StoredConnection, rejected: string | null): Promise<string> {
-  return getDb().transaction(async (tx) => {
-    const [current] = await tx.select().from(connections).where(eq(connections.id, row.id)).for("update");
-    if (!current || current.status !== "active") throw new ProviderAccessError(row.provider as Provider);
-    const token = decryptSecret(current.accessToken);
-    if (token !== rejected && !expired(current)) return token;
-    if (!current.refreshToken) throw new ProviderAccessError(row.provider as Provider);
-    const tokens = await REFRESH[row.provider as Provider](decryptSecret(current.refreshToken));
-    await tx
-      .update(connections)
-      .set({
-        accessToken: encryptSecret(tokens.accessToken),
-        refreshToken: tokens.refreshToken ? encryptSecret(tokens.refreshToken) : current.refreshToken,
-        accessTokenExpiresAt: tokens.expiresAt,
-        ...(tokens.scopes.length > 0 ? { scopes: tokens.scopes.join(" ") } : {}),
-        updatedAt: sql`now()`,
-      })
-      .where(eq(connections.id, row.id));
-    return tokens.accessToken;
-  });
+/** Google and Notion: how a connection of the provider gets a new access token. */
+function rotationOf(provider: Provider): Rotation {
+  return {
+    expired,
+    exchange: (_row, refreshToken) => REFRESH[provider](refreshToken),
+    // Google keeps its refresh token, and disconnecting already ended that one.
+    discard: async (tokens) => (provider === "notion" ? notionRevoke(tokens.accessToken) : undefined),
+    ended: () => new ProviderAccessError(provider),
+    unavailable: () => new ProviderError(provider, null),
+  };
 }
 
 /**
@@ -178,18 +159,20 @@ export async function withAccessToken<T>(
 ): Promise<T> {
   const provider = row.provider as Provider;
   if (row.status !== "active") throw new ProviderAccessError(provider);
+  let token = decryptSecret(row.accessToken);
   try {
-    let token = expired(row) ? await refreshed(row, null) : decryptSecret(row.accessToken);
+    const rotation = rotationOf(provider);
+    if (expired(row)) token = await renewToken(row.id, null, rotation);
     try {
       return await call(token);
     } catch (error) {
       if (!(error instanceof ProviderAccessError)) throw error;
-      token = await refreshed(row, token);
+      token = await renewToken(row.id, token, rotation);
       return await call(token);
     }
   } catch (error) {
     if (error instanceof ProviderAccessError) {
-      await markReconnect(getDb(), row.id);
+      await markReconnect(row.id, token);
       logger.info({ userId: row.userId, provider }, "connection needs reconnecting");
     }
     throw error;

@@ -8,6 +8,7 @@ import { agentActivity, auditLog, oauthClients, users } from "../../db/schema";
 import { exchangeCode, refreshTokens, startAuthorization } from "../../agents/oauth/flow";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 import { crmCommand } from "./crm-policy";
+import { searchCrm } from "./crm-search";
 import { connections, connectionRequests } from "./schema";
 import { hasActiveConnection, withActiveConnection } from "./store";
 
@@ -434,6 +435,43 @@ describe("CRM contact lookup", () => {
       });
     expect((await search(key)).status).toBe(409);
     expect((await status()).connected).toBe(false);
+  });
+
+  it("keeps the connection when the person leaves while the CRM replaces the token", async () => {
+    await policy();
+    const key = await connect();
+    await getDb()
+      .update(connections)
+      .set({ accessTokenExpiresAt: new Date(0) });
+    const [before] = await getDb().select().from(connections);
+    const asked = Promise.withResolvers<void>(),
+      answer = Promise.withResolvers<void>();
+    crm.hooks["/oauth/hub/token"] = async () => {
+      asked.resolve();
+      await answer.promise;
+      crm.grants.set("access-2", "Alex");
+      return Response.json({
+        token_type: "Bearer",
+        scope: "contacts:lookup",
+        expires_in: 300,
+        access_token: "access-2",
+        refresh_token: "refresh-2",
+        account: { id: accounts.Alex, name: "Alex" },
+      });
+    };
+    const leaving = new AbortController();
+    const caller = { userId, approval: key };
+    const left = searchCrm(caller, "Gray", leaving.signal);
+    await asked.promise;
+    leaving.abort();
+    await expect(left).rejects.toMatchObject({ code: "crm_unavailable" });
+    // The next request waits for the same exchange and never sends the replaced token.
+    const next = search(key);
+    answer.resolve();
+    expect((await next).body).toEqual(expected("Alex"));
+    expect(crm.calls.filter((c) => c.body.includes("grant_type=refresh_token"))).toHaveLength(1);
+    const [after] = await getDb().select().from(connections);
+    expect(after).toMatchObject({ id: before!.id, status: "active", refreshingUntil: null });
   });
 
   it("discards a delayed response after disconnect, even if remote revocation is offline", async () => {

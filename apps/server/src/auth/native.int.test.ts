@@ -377,7 +377,9 @@ it("never slides the 15 minute deadline on an outage, then rechecks each browser
   expect((await me(first.cookie)).status).toBe(401);
   expect(await switchAccess({ issuer, subject: sub })).toBeNull();
   await expect(resolveBearer(db, access)).rejects.toMatchObject({ status: 401 });
-  await expect(refreshTokens(db, client, { refresh_token: refresh })).rejects.toThrow("refresh token");
+  // No tokens either, but the app keeps its connection.
+  const unconfirmed = { status: 503, error: "temporarily_unavailable" };
+  await expect(refreshTokens(db, client, { refresh_token: refresh })).rejects.toMatchObject(unconfirmed);
   status = active;
   expect((await me(first.cookie)).status).toBe(200);
   status = { active: false };
@@ -438,7 +440,10 @@ it("checks access before code exchange and keeps background refresh separate fro
   const body = { code, code_verifier: verifier, redirect_uri: redirectUri };
   const then = await age(16);
   status = "offline";
-  await expect(exchangeCode(db, client!, body)).rejects.toThrow("code");
+  await expect(exchangeCode(db, client!, body)).rejects.toMatchObject({
+    status: 503,
+    error: "temporarily_unavailable",
+  });
   status = active;
   const tokens = await exchangeCode(db, client!, body);
   expect(await resolveBearer(db, tokens.access_token)).toBeTruthy();

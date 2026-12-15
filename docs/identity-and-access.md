@@ -167,8 +167,10 @@ groups loses access at the next sync or sign-in.
 5. Set `DIRECTORY=keycloak` and `OIDC_ISSUER=https://<host>/realms/<realm>`.
 
 Superadmins can check the connection and start a sync on **Access**.
-An unavailable Admin API denies new sessions. Existing roles expire after
-two sync intervals without a successful check (30 minutes by default).
+An unavailable Admin API denies new sessions. A failed sync runs again after
+a minute, then at the next interval. Existing roles expire after two sync
+intervals plus five minutes without a successful check (35 minutes by
+default), so one missed sync locks nobody out.
 A successful empty sync removes every group role. A missing group fails
 the sync without extending access. The sync skips conflicting or disabled
 accounts. Email alone can never claim an existing Hub ID.
