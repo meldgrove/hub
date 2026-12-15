@@ -124,4 +124,38 @@ describe("the page editor in a change set", () => {
       expect(await text()).toHaveValue("An hour of work.\n");
     }
   });
+
+  it("opens with the suggestion as it is now, not as it was at the last visit", async () => {
+    const { suggestion } = changeSetServer(file("First version."));
+    const { router } = openApp(`/handbook/pages/${PAGE_ID}/edit?changeSet=12`);
+    expect(await text()).toHaveValue("First version.\n");
+    await act(() => router.navigate({ to: "/handbook/changes/$number", params: { number: "12" } }));
+    expect(screen.queryByLabelText("Page text")).not.toBeInTheDocument();
+
+    later(1_000);
+    suggestion.proposed = file("First version, with a colleague's text.");
+    fireEvent.click(await screen.findByRole("link", { name: "Edit" }));
+    expect(await text()).toHaveValue("First version, with a colleague's text.\n");
+  });
+
+  it("opens with the suggestion also when the page was not in the change set at the last visit", async () => {
+    const { suggestion } = changeSetServer(file("First version."));
+    const { router } = openApp(`/handbook/pages/${PAGE_ID}/edit?changeSet=12`);
+    const leave = () =>
+      act(() => router.navigate({ to: "/handbook/changes/$number", params: { number: "12" } }));
+    const edit = async () => fireEvent.click(await screen.findByRole("link", { name: "Edit" }));
+    await text();
+    await leave();
+
+    later(1_000);
+    suggestion.proposed = null;
+    await edit();
+    expect(await text()).toHaveValue(page.body);
+    await leave();
+
+    later(2_000);
+    suggestion.proposed = file("Suggested again.");
+    await edit();
+    expect(await text()).toHaveValue("Suggested again.\n");
+  });
 });

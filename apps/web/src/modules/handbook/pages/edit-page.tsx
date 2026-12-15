@@ -54,17 +54,20 @@ type EditorInit = {
 export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: ChangeSetParam }) {
   const navigate = useNavigate();
   const number = typeof changeSet === "number" ? changeSet : null;
+  // The editor opens only with a page read since: a copy cached before would miss the draft saved
+  // since, and others' edits.
+  const [openedAt] = useState(Date.now);
   const changeSetData = useQuery({ ...changeSetQuery(number ?? 0), enabled: number !== null });
   const item = useQuery({
     ...changeSetPageQuery(number ?? 0, pageId),
     enabled: number !== null,
     retry: false,
   });
-  const itemMissing = item.error instanceof ApiError && item.error.status === 404;
+  const itemRead = item.data !== undefined && item.dataUpdatedAt >= openedAt;
+  const itemError = item.errorUpdatedAt >= openedAt ? item.error : null;
+  const itemMissing = itemError instanceof ApiError && itemError.status === 404;
   const needLive = number === null || itemMissing;
-  // Read once the editor needs it: a copy cached before it opened would miss the draft saved since
-  // (and others' edits). Not again while editing: the editor keeps the text it started from.
-  const [openedAt] = useState(Date.now);
+  // Not read again while editing: the editor keeps the text it started from.
   const live = useQuery({
     ...pageQuery(pageId),
     enabled: needLive,
@@ -100,7 +103,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
 
   let init: EditorInit | null = null;
   if (space.data && !mustSuggest) {
-    if (number !== null && item.data && changeSetData.data) {
+    if (number !== null && itemRead && changeSetData.data) {
       init = {
         pageId,
         space: space.data,
@@ -131,7 +134,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
   if (!init) {
     const error =
       (needLive && !liveRead && live.errorUpdatedAt >= openedAt ? live.error : null) ??
-      (itemMissing ? null : loadError(item)) ??
+      (itemRead || itemMissing ? null : itemError) ??
       loadError(changeSetData, space);
     return <PageLayout>{error ? <ErrorState error={error} /> : <LoadingState />}</PageLayout>;
   }
