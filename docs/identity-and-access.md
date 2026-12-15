@@ -297,7 +297,7 @@ allowing traffic.
 
 ## Local IAM revocation pilot
 
-Only the isolated two-app test uses `IAM_PILOT_TOKEN`. It pins the IAM origin
+Only the isolated six-app test uses `IAM_PILOT_TOKEN`. It pins the IAM origin
 alongside the issuer and client on an empty Hub. The pilot requires local
 assignments and HTTPS on the same port at `hub.localhost`, `iam.localhost`
 and `login.localhost`. Removing the token does not restore ordinary local
