@@ -68,7 +68,7 @@ Leave `CRM_ORIGIN` unset to run the Hub without CRM.
 | `EVENT_ORIGIN`         | Optional HTTPS origin of Meldgrove Event for the switcher.                                                                             |
 | `IAM_ORIGIN`           | Optional HTTPS origin of Meldgrove IAM for the switcher.                                                                               |
 | `HELPDESK_ORIGIN`      | Optional HTTPS origin of Meldgrove Helpdesk for the switcher.                                                                          |
-| `BACKUPS_ORIGIN`       | Optional HTTPS origin of Meldgrove Backups for the switcher.                                                                           |
+| `BACKUP_ORIGIN`        | Optional HTTPS origin of Meldgrove Backup for the switcher.                                                                            |
 | `CRM_ORIGIN`           | Optional HTTPS origin of one CRM, e.g. `https://crm.example.org`. Requires an HTTPS `APP_URL`. Both URLs must contain only the origin. |
 | `GOOGLE_CLIENT_ID`     | The OAuth client in Google Cloud through which people connect Google.                                                                  |
 | `GOOGLE_CLIENT_SECRET` | Its secret.                                                                                                                            |
@@ -143,7 +143,7 @@ See [AI apps and bots](agents.md).
 ## Docker Compose
 
 [Backups](deployment.md#backups) uses `BACKUP_URL` (the HTTPS address of
-Meldgrove Backups), `BACKUP_TOKEN` (the token for this Hub source) and
+Meldgrove Backup), `BACKUP_TOKEN` (the token for this Hub source) and
 optionally `BACKUP_DATABASE_URL` (a dedicated read-only PostgreSQL login).
 Without a separate login the agent uses `DATABASE_URL`. Leave `BACKUP_URL`
 blank to keep the agent idle.

@@ -1,6 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { names, peers, type PairStatus, type Peer, type SwitchCommand } from "@hub/shared/api/switcher";
+import {
+  names,
+  peerId,
+  peers,
+  type PairStatus,
+  type Peer,
+  type SwitchCommand,
+} from "@hub/shared/api/switcher";
 import { config } from "../../config";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
 import { getPool } from "../../db/client";
@@ -14,27 +21,27 @@ type Identity = z.infer<typeof identity>;
 const incoming = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("confirm"),
-    app: z.enum(peers),
+    app: peerId,
     identity,
     code: token,
     until: z.number().int(),
     proof: token,
   }),
-  z.strictObject({ action: z.literal("list"), app: z.enum(peers), token, identity }),
-  z.strictObject({ action: z.literal("disconnect"), app: z.enum(peers), token }),
+  z.strictObject({ action: z.literal("list"), app: peerId, token, identity }),
+  z.strictObject({ action: z.literal("disconnect"), app: peerId, token }),
 ]);
 const https = (value: string) => {
   const url = URL.parse(value);
   return url?.protocol === "https:" && url.origin === value;
 };
 function installations() {
-  const { APP_URL, CRM_ORIGIN, EVENT_ORIGIN, IAM_ORIGIN, HELPDESK_ORIGIN, BACKUPS_ORIGIN } = config();
+  const { APP_URL, CRM_ORIGIN, EVENT_ORIGIN, IAM_ORIGIN, HELPDESK_ORIGIN, BACKUP_ORIGIN } = config();
   const origins = {
     crm: CRM_ORIGIN,
     event: EVENT_ORIGIN,
     iam: IAM_ORIGIN,
     helpdesk: HELPDESK_ORIGIN,
-    backups: BACKUPS_ORIGIN,
+    backup: BACKUP_ORIGIN,
   };
   return peers.flatMap((id) => {
     const origin = origins[id];
@@ -50,6 +57,9 @@ function installations() {
   });
 }
 type Installation = ReturnType<typeof installations>[number];
+// A v2 peer rejects the whole menu on an unknown ID. Keep the original
+// wire spelling and confirmation context while apps upgrade independently.
+const wireId = (id: Peer | "hub") => (id === "backup" ? "backups" : id);
 // The peer calls the pinned Hub to confirm its superadmin initiated this
 // exact exchange. This works across replicas and never trusts origin headers alone.
 function confirmation(peer: Installation, person: Identity, code: string, until: number) {
@@ -58,7 +68,7 @@ function confirmation(peer: Installation, person: Identity, code: string, until:
       JSON.stringify([
         "app-switch-confirm",
         config().APP_URL,
-        peer.id,
+        wireId(peer.id),
         peer.origin,
         person.issuer,
         person.subject,
@@ -69,14 +79,14 @@ function confirmation(peer: Installation, person: Identity, code: string, until:
     .digest("base64url");
 }
 async function credential({ id, origin }: Installation) {
-  const { rows } = await getPool().query<{ proof: string }>(
-    "SELECT proof FROM switcher_pairs WHERE id=$1 AND origin=$2 AND peer=$3 AND issuer=$4",
-    [id, config().APP_URL, origin, config().OIDC_ISSUER],
+  const { rows } = await getPool().query<{ id: string; proof: string }>(
+    "SELECT id, proof FROM switcher_pairs WHERE id IN ($1,$5) AND origin=$2 AND peer=$3 AND issuer=$4",
+    [id, config().APP_URL, origin, config().OIDC_ISSUER, wireId(id)],
   );
   try {
-    const proof = rows[0]?.proof;
-    if (!proof) return null;
-    return { proof, token: token.parse(decryptSecret(proof)) };
+    const row = rows[0];
+    if (rows.length !== 1 || !row?.proof) return null;
+    return { ...row, token: token.parse(decryptSecret(row.proof)) };
   } catch {
     return null;
   }
@@ -190,7 +200,7 @@ export async function change(person: Identity | null, cmd: SwitchCommand) {
   if (cmd.action === "disconnect") {
     const saved = await credential(peer);
     if (saved) {
-      await getPool().query("DELETE FROM switcher_pairs WHERE id=$1 AND proof=$2", [peer.id, saved.proof]);
+      await getPool().query("DELETE FROM switcher_pairs WHERE id=$1 AND proof=$2", [saved.id, saved.proof]);
       await send(peer, { action: "disconnect", token: saved.token });
     }
     return true;
@@ -198,11 +208,13 @@ export async function change(person: Identity | null, cmd: SwitchCommand) {
   const until = Date.now() + 60_000;
   const proof = confirmation(peer, person, cmd.code, until);
   const reply = z
-    .strictObject({ app: z.literal(peer.id), token })
+    .strictObject({ app: peerId, token })
     .safeParse(await send(peer, { action: "connect", code: cmd.code, identity: person, until, proof }));
-  if (!reply.success || (await switchAccess(person)) !== "superadmin") return false;
+  if (!reply.success || reply.data.app !== peer.id || (await switchAccess(person)) !== "superadmin")
+    return false;
   await getPool().query(
-    `INSERT INTO switcher_pairs(id,origin,peer,issuer,proof) VALUES ($1,$2,$3,$4,$5)
+    `WITH previous AS (DELETE FROM switcher_pairs WHERE id='backups' AND $1='backup')
+     INSERT INTO switcher_pairs(id,origin,peer,issuer,proof) VALUES ($1,$2,$3,$4,$5)
      ON CONFLICT(id) DO UPDATE SET origin=$2,peer=$3,issuer=$4,proof=$5`,
     [peer.id, config().APP_URL, peer.origin, person.issuer, encryptSecret(reply.data.token)],
   );
@@ -230,11 +242,11 @@ export async function receive(sender: string | undefined, target: string | undef
   const saved = await credential(source);
   if (!saved || !timingSafeEqual(Buffer.from(saved.token), Buffer.from(step.token))) return null;
   if (step.action === "disconnect") {
-    await getPool().query("DELETE FROM switcher_pairs WHERE id=$1 AND proof=$2", [source.id, saved.proof]);
+    await getPool().query("DELETE FROM switcher_pairs WHERE id=$1 AND proof=$2", [saved.id, saved.proof]);
     return { ok: true };
   }
   if (step.identity.issuer !== config().OIDC_ISSUER) return null;
   const applications = await destinations(step.identity, source.id);
   if (saved.proof !== (await credential(source))?.proof) return null;
-  return { applications };
+  return { applications: applications.map((link) => ({ ...link, id: wireId(link.id) })) };
 }

@@ -134,7 +134,7 @@ const schema = z
     EVENT_ORIGIN: appOrigin,
     IAM_ORIGIN: appOrigin,
     HELPDESK_ORIGIN: appOrigin,
-    BACKUPS_ORIGIN: appOrigin,
+    BACKUP_ORIGIN: appOrigin,
     /** Public Notion integration through which each person connects their own Notion; off when unset. */
     NOTION_CLIENT_ID: optional(z.string().min(1).max(255)),
     NOTION_CLIENT_SECRET: optional(z.string().min(1).max(255)),
@@ -357,7 +357,10 @@ export class ConfigError extends Error {
 
 export function config(): Config {
   if (cached) return cached;
-  const parsed = schema.safeParse(process.env);
+  const parsed = schema.safeParse({
+    ...process.env,
+    BACKUP_ORIGIN: process.env.BACKUP_ORIGIN ?? process.env.BACKUPS_ORIGIN,
+  });
   if (!parsed.success) {
     const problems = parsed.error.issues
       .map((issue) => `  ${issue.path.join(".")}: ${issue.message}`)

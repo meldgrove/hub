@@ -257,10 +257,10 @@ Back up together:
   `ENCRYPTION_KEY`, `OIDC_CLIENT_SECRET` and any other integration secrets.
   The database and uploads do not contain these keys.
 
-### Meldgrove Backups
+### Meldgrove Backup
 
 1. On existing installations, update `compose.yaml` to a release with the
-   `backup-agent` service. In Meldgrove Backups create one app source for
+   `backup-agent` service. In Meldgrove Backup create one app source for
    this Hub. Keep the recovery kit separate from the server.
 2. Save its `BACKUP_URL` and `BACKUP_TOKEN` in `.env`. Use HTTPS. Prefer
    `BACKUP_DATABASE_URL` with a dedicated login that can read all Hub tables
@@ -290,14 +290,14 @@ Back up together:
 
 3. Run `docker compose up -d backup-agent` and
    `docker compose run --rm --no-deps backup-agent check`. Confirm that
-   Backups reports Hub, its database and the `files` volume.
+   Backup reports Hub, its database and the `files` volume.
 4. For a consistent restore point, pause imports and updates and stop
    writers with `docker compose stop web worker`. Keep PostgreSQL and the
-   agent running. Start a backup in Backups. Check that it finishes without
+   agent running. Start a backup in Backup. Check that it finishes without
    warnings, then restart the writers with `docker compose start web worker`.
    A live dump and file copy alone cannot guarantee a common point in time.
 
-Follow the [restore guide](https://github.com/meldgrove/backups/blob/main/docs/restore.md)
+Follow the [restore guide](https://github.com/meldgrove/backup/blob/main/docs/restore.md)
 in an isolated installation first. Restore both the database and `files`
 with their permissions, recover the matching keys, then start only `web`
 with outbound delivery blocked. Verify sign-in, a private page and an

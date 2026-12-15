@@ -35,11 +35,15 @@ and permission for AI apps still need their own approvals.
 | Event    | `EVENT_ORIGIN`    | Administration                |
 | IAM      | `IAM_ORIGIN`      | Admin → Settings              |
 | Helpdesk | `HELPDESK_ORIGIN` | Administration → Integrations |
-| Backups  | `BACKUPS_ORIGIN`  | Updates                       |
+| Backup   | `BACKUP_ORIGIN`   | Updates                       |
 
 The operator can omit any app. An origin alone grants no access. Each
 installation connects to one Hub. Hub accepts one installation per app.
 Upgrading leaves existing personal switcher links inactive.
+
+Existing Backup connections keep working with the same origin. Rename
+`BACKUPS_ORIGIN` to `BACKUP_ORIGIN` when updating the environment. If both
+are present, Hub uses `BACKUP_ORIGIN`.
 
 ## How links stay current
 
@@ -62,7 +66,7 @@ account and its direct group paths once per menu. A connected app sends
 keyed hashes of the allowed paths for this person. Hub keeps the
 memberships private.
 
-- CRM and Backups require an exact full path. IAM also accepts a
+- CRM and Backup require an exact full path. IAM also accepts a
   configured name for a top-level group. IAM superadmin groups count
   only for people reviewed for that role.
 - Helpdesk and Hub also accept subgroups of their role groups.
