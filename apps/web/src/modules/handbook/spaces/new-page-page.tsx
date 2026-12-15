@@ -23,6 +23,7 @@ import { ApiError, api, errorMessage } from "../api";
 import { cn } from "@meldgrove/ui/utils";
 import { loadError } from "@/lib/query";
 import { useT } from "@/i18n";
+import { keepOwnChange } from "../changes/api";
 import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
 
@@ -168,7 +169,9 @@ function NewPageForm(props: {
     setFields(undefined);
     try {
       // Only as a new page: never over one that someone else added there meanwhile.
-      await api.put<unknown>(`/change-sets/${number}/pages`, { path, markdown: file, itemVersion: null });
+      const input = { path, markdown: file, itemVersion: null };
+      const saved = await api.put<ChangeSet>(`/change-sets/${number}/pages`, input);
+      keepOwnChange(queryClient, saved, (item) => item.path === path);
       let sent = false;
       if (submitAfterSave.current) {
         sent = await submitSuggestion(number).then(

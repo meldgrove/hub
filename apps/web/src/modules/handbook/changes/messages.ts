@@ -55,6 +55,10 @@ export const messages = defineMessages({
     mergeDescription_one:
       "Its page change goes live. Everyone who reads the space sees it, and the history keeps every earlier version.",
     merged: "Merged",
+    updatedTitle: "The changes were updated",
+    updatedText:
+      "Someone changed these pages in the change set since you opened it: {pages}. Look at them again before you merge.",
+    updatedSeen: "I looked at them again",
     mergeConflicts: "These pages changed meanwhile in the same places",
     mergeConflictsHint: "Use “Update from live” on each page, resolve the marked parts, then merge again.",
     close: "Close",
@@ -177,6 +181,10 @@ export const messages = defineMessages({
     mergeDescription_one:
       "Seine Seitenänderung geht live. Alle, die den Bereich lesen, sehen sie, und der Verlauf behält jede frühere Version.",
     merged: "Zusammengeführt",
+    updatedTitle: "Die Änderungen wurden aktualisiert",
+    updatedText:
+      "Jemand hat diese Seiten im Änderungspaket geändert, seit du es geöffnet hast: {pages}. Sieh sie dir noch mal an, bevor du zusammenführst.",
+    updatedSeen: "Ich habe sie mir angesehen",
     mergeConflicts: "Diese Seiten wurden inzwischen an denselben Stellen geändert",
     mergeConflictsHint:
       "Nutze bei jeder Seite „Live-Stand übernehmen“, löse die markierten Stellen und führe dann erneut zusammen.",

@@ -28,6 +28,7 @@ import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
 import { loadError } from "@/lib/query";
 import { useT } from "@/i18n";
+import { keepOwnChange } from "../changes/api";
 import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
 
@@ -275,14 +276,16 @@ function Editor({ init }: { init: EditorInit }) {
     let base = { savedFile, baseRevision, itemVersion };
     for (let attempt = 1; ; attempt += 1) {
       try {
-        await api.put<unknown>(`/change-sets/${number}/pages`, {
+        const saved = await api.put<ChangeSet>(`/change-sets/${number}/pages`, {
           pageId: init.pageId,
           markdown: text,
           // What the text was written from: changes saved live meanwhile are merged, not undone.
           baseRevision: base.baseRevision > 0 ? base.baseRevision : undefined,
           itemVersion: base.itemVersion,
         });
+        // Combined with a text they have not seen: the change set page then asks them to look at it.
         if (attempt > 1) toast.success(t("mergedSaved"));
+        else keepOwnChange(queryClient, saved, (item) => item.pageId === init.pageId);
         setSavedFile(text);
         return true;
       } catch (error) {

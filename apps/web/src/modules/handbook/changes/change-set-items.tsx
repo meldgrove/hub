@@ -93,22 +93,26 @@ function ItemDetails(props: { changeSet: ChangeSet; item: ChangeSetItem; page: C
 }
 
 function ItemPanel(props: { changeSet: ChangeSet; item: ChangeSetItem }) {
-  const page = useChangeSetPage(props.changeSet.number, props.item.pageId, true);
+  const page = useChangeSetPage(props.changeSet.number, props.item);
   if (page.isLoading) return <LoadingState />;
   if (page.isError || !page.data)
     return <ErrorState error={page.error} onRetry={() => void page.refetch()} />;
   return <ItemDetails changeSet={props.changeSet} item={props.item} page={page.data} />;
 }
 
-function ItemRow(props: { changeSet: ChangeSet; item: ChangeSetItem }) {
+/** Called with the answer to the person's own change of a page. */
+type OnOwnChange = (saved: ChangeSet, pageId: string) => void;
+
+function ItemRow(props: { changeSet: ChangeSet; item: ChangeSetItem; onOwnChange: OnOwnChange }) {
   const t = useT(messages);
   const { changeSet, item } = props;
   const [open, setOpen] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const kind = itemKind(item);
   const number = changeSet.number;
-  const rebase = useChangeSetAction(() => changeSetApi.rebase(number, item.pageId));
-  const undo = useChangeSetAction(() => changeSetApi.undo(number, item.pageId));
+  const own = (saved: ChangeSet) => props.onOwnChange(saved, item.pageId);
+  const rebase = useChangeSetAction(() => changeSetApi.rebase(number, item.pageId).then(own));
+  const undo = useChangeSetAction(() => changeSetApi.undo(number, item.pageId).then(own));
   const canEdit = changeSet.permissions.edit;
 
   return (
@@ -222,7 +226,7 @@ function ItemRow(props: { changeSet: ChangeSet; item: ChangeSetItem }) {
 }
 
 /** The pages a change set changes, each with its diff and actions. */
-export function ChangeSetItems(props: { changeSet: ChangeSet }) {
+export function ChangeSetItems(props: { changeSet: ChangeSet; onOwnChange: OnOwnChange }) {
   const t = useT(messages);
   const { changeSet } = props;
   if (changeSet.items.length === 0) {
@@ -231,7 +235,7 @@ export function ChangeSetItems(props: { changeSet: ChangeSet }) {
   return (
     <ul className="divide-y">
       {changeSet.items.map((item) => (
-        <ItemRow key={item.pageId} changeSet={changeSet} item={item} />
+        <ItemRow key={item.pageId} changeSet={changeSet} item={item} onOwnChange={props.onOwnChange} />
       ))}
     </ul>
   );

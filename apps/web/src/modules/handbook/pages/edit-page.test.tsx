@@ -1,5 +1,6 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChangeSetItem } from "@hub/shared/api/handbook/changes";
 import { later, openApp, returnToTab, startServer } from "@/test-app";
 import { changeSet, item, page, PAGE_ID, space } from "../test-data";
 
@@ -56,12 +57,16 @@ const file = (body: string) => `---\ntitle: VPN\n---\n\n${body}\n`;
  * `deletedBy` names who deletes it there. Saves need the version they started from, as on the server.
  */
 function changeSetServer(proposed: string | null) {
-  const suggestion = { proposed, deletedBy: null as string | null };
+  const suggestion = { proposed, deletedBy: null as string | null, others: [] as ChangeSetItem[] };
   const version = () =>
     suggestion.deletedBy ? "deleted" : suggestion.proposed && `text:${suggestion.proposed.length}`;
+  const detail = () => {
+    const own = suggestion.proposed === null ? [] : [{ ...item, version: version() }];
+    return { ...changeSet, items: [...own, ...suggestion.others] };
+  };
   const server = startServer({
     "GET /handbook/spaces/it": () => ({ body: space }),
-    "GET /handbook/change-sets/12": () => ({ body: changeSet }),
+    "GET /handbook/change-sets/12": () => ({ body: detail() }),
     [`GET /handbook/pages/${PAGE_ID}`]: () => ({ body: page }),
     [`GET /handbook/change-sets/12/pages/${PAGE_ID}`]: () =>
       suggestion.proposed === null
@@ -87,7 +92,7 @@ function changeSetServer(proposed: string | null) {
         return { status: 409, body: { error: { code: "item_changed", message: "Changed" }, current } };
       }
       Object.assign(suggestion, { proposed: sent.markdown, deletedBy: null });
-      return { body: changeSet };
+      return { body: detail() };
     },
   });
   return { server, suggestion };
@@ -249,7 +254,43 @@ describe("the page editor in a change set", () => {
       expect(suggestion.deletedBy).not.toBeNull();
       save();
       await saved();
-      expect(suggestion).toEqual({ proposed: file("One, by me."), deletedBy: null });
+      expect(suggestion).toMatchObject({ proposed: file("One, by me."), deletedBy: null });
+    });
+  });
+
+  describe("back on the change set's page, where the person may merge", () => {
+    const other: ChangeSetItem = { ...item, pageId: "1c8a0e3f-4d5b-4f6a-9b7c-8d9e0f1a2b3c", title: "Wifi" };
+    const review = async () => {
+      const { client } = openApp("/handbook/changes/12");
+      fireEvent.click((await screen.findAllByRole("link", { name: "Edit" }))[0]!);
+      await text();
+      return async (value: string) => {
+        await type(value);
+        fireEvent.click(screen.getByRole("button", { name: "Save suggestion" }));
+        await screen.findByRole("button", { name: "Merge" });
+        await waitFor(() => expect(client.isFetching()).toBe(0));
+      };
+    };
+
+    it("takes their own change for seen", async () => {
+      const { suggestion } = changeSetServer(file("One."));
+      const save = await review();
+      await save("One, by me.\n");
+      expect(suggestion.proposed).toBe(file("One, by me."));
+      expect(screen.queryByText("The changes were updated")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Merge" })).toBeEnabled();
+    });
+
+    it("asks them to look at what others changed meanwhile, also in the same page", async () => {
+      const { suggestion } = changeSetServer(file("One.\n\nTwo."));
+      suggestion.others = [other];
+      const save = await review();
+      suggestion.proposed = file("One.\n\nTwo, by Ed.");
+      suggestion.others = [{ ...other, version: "v2" }];
+      await save("One, by me.\n\nTwo.\n");
+      expect(suggestion.proposed).toBe(file("One, by me.\n\nTwo, by Ed."));
+      expect(screen.getByText(/since you opened it: VPN, Wifi\./)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
     });
   });
 });

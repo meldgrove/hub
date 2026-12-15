@@ -144,8 +144,9 @@ page lists them.
    changed live in the meantime, both changes are combined; if they overlap,
    **Update from live** brings the current version in with the overlapping
    lines marked, to resolve before merging. It publishes only the changes
-   the editor has on screen: if the author changed a page since, the merge
-   stops and the editor looks again.
+   the editor has seen: if someone else changed a page since the editor
+   opened the change set, it names these pages and asks for another look
+   before it can be merged.
 5. **Revert** on a merged change set undoes all its pages at once, as a new
    change set.
 
