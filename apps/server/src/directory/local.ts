@@ -6,7 +6,7 @@ import { audit } from "../core/audit";
 import type { Tx } from "../db/client";
 import { users } from "../db/schema";
 import { conflict, forbidden } from "../http/errors";
-import { currentStaff, requireAuthority, revokeStaff } from "./access";
+import { currentStaff, pilotAccess, requireAuthority, revokeStaff } from "./access";
 import { setUserTeams, upsertTeam } from "./teams";
 
 export function localTeamKey(name: string) {
@@ -28,7 +28,11 @@ export async function assignLocal(tx: Tx, actor: UserPrincipal | null, id: strin
     if (!admin) throw forbidden();
     canManageSuperadmins = admin.role === "superadmin";
   }
-  const [person] = await tx.select().from(users).where(eq(users.id, id)).for("update");
+  const [person] = await tx
+    .select()
+    .from(users)
+    .where(and(eq(users.id, id), input.role ? pilotAccess(input.subject) : undefined))
+    .for("update");
   if (!person || person.staffDisabled || person.directoryId !== input.subject)
     throw conflict("The OIDC identity has changed or is disabled");
   if (!canManageSuperadmins && (person.role === "superadmin" || input.role === "superadmin"))

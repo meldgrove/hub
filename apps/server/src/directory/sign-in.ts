@@ -6,7 +6,7 @@ import { users } from "../db/schema";
 import { logger } from "../logger";
 import { jwtClaims } from "./claims";
 import { roleFromGroups, teamsFromGroups } from "./groups";
-import { browserStillOpen, requireAuthority, revokeStaff } from "./access";
+import { browserStillOpen, pilotAccess, requireAuthority, revokeStaff } from "./access";
 import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
 import { nativeSession, nativeStatus } from "./native";
 
@@ -87,7 +87,13 @@ export async function admit(
     const [user] = await tx
       .select()
       .from(users)
-      .where(and(eq(users.id, userId), native ? browserStillOpen(subject, native.sid) : undefined))
+      .where(
+        and(
+          eq(users.id, userId),
+          pilotAccess(subject),
+          native ? browserStillOpen(subject, native.sid) : undefined,
+        ),
+      )
       .for("update");
     if (!user || user.staffDisabled || (user.directoryId && user.directoryId !== subject)) return null;
     if (native && user.nativePrivilege && !native.protected) return null;
