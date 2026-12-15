@@ -79,8 +79,8 @@ const shouldBlock: ShouldBlockFn = ({ current, next }) =>
   hasUnsavedInput() &&
   (current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search));
 
-/** The question whether to leave, once for the whole app. */
-export function UnsavedInputGuard() {
+/** The question whether to leave, once for the whole app. While on `hold` it waits, and nobody leaves. */
+export function UnsavedInputGuard({ hold = false }: { hold?: boolean }) {
   const t = useT(messages);
   const unsaved = useSyncExternalStore(subscribe, hasUnsavedInput);
   const action = useSyncExternalStore(subscribe, () => waiting);
@@ -102,7 +102,7 @@ export function UnsavedInputGuard() {
   });
   return (
     <ConfirmDialog
-      open={asking && unsaved}
+      open={asking && unsaved && !hold}
       onOpenChange={(open) => {
         if (!open) stay();
       }}

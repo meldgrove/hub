@@ -9,6 +9,7 @@ import type {
   revertResultSchema,
 } from "@hub/shared/api/handbook/changes";
 import type { ErrorBody } from "@hub/shared/api/common";
+import { send } from "@/lib/api";
 import { api, ApiError, apiUrl } from "../api";
 
 export type ChangeSetFilters = {
@@ -91,7 +92,7 @@ export function keepOwnChange(client: QueryClient, saved: ChangeSet, isOwn: IsOw
  * request reads the body itself.
  */
 export async function mergeChangeSet(number: number, itemsVersion: string): Promise<ChangeSet> {
-  const response = await fetch(apiUrl(`/change-sets/${number}/merge`), {
+  const response = await send(apiUrl(`/change-sets/${number}/merge`), {
     method: "POST",
     credentials: "same-origin",
     headers: { accept: "application/json", "content-type": "application/json" },

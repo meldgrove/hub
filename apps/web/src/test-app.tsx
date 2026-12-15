@@ -3,6 +3,7 @@ import { createMemoryHistory, RouterProvider, type RouterHistory } from "@tansta
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { Me } from "@hub/shared/api/users";
+import { watchSession } from "@/app/session-ended";
 import { queryClient } from "@/lib/query";
 import { ThemeProvider } from "@/lib/theme";
 import { createAppRouter } from "@/router";
@@ -71,6 +72,7 @@ export function openApp(
     history,
     queryClient: client,
   });
+  watchSession(client, router);
   // jsdom has no scrolling; the router restores positions.
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   render(

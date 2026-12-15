@@ -1,5 +1,6 @@
 import { createBrowserHistory } from "@tanstack/react-router";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LogbookOptions, NoteValues } from "@hub/shared/api/logbook";
 import type {
@@ -301,5 +302,26 @@ describe("Logbook forms", () => {
     server.failing = 502;
     await returnToTab(client);
     expect(within(screen.getByRole("dialog")).getByRole("textbox")).toHaveValue("Typed for an hour");
+  });
+
+  it("an addendum being written stays open under the cover of an ended session", async () => {
+    const server = serve(entry({}));
+    const { client } = openApp("/logbook/LB-7");
+    fireEvent.click(await screen.findByRole("button", { name: "Add an addendum" }));
+    const field = within(await screen.findByRole("dialog")).getByRole("textbox");
+    fireEvent.change(field, { target: { value: "Typed for an hour" } });
+    server.failing = 401;
+    await returnToTab(client);
+    const cover = screen.getByRole("dialog", { name: "Your session ended" });
+    const signIn = within(cover).getByRole("link");
+    // A click, the focus or Escape outside of a dialog closes it otherwise.
+    signIn.addEventListener("click", (event) => event.preventDefault());
+    // jsdom does not know the class that lets the cover take clicks.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(signIn);
+    await user.keyboard("{Escape}");
+    expect(cover).toBeInTheDocument();
+    expect(field).toBeInTheDocument();
+    expect(field).toHaveValue("Typed for an hour");
   });
 });

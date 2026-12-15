@@ -36,6 +36,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/f
 import { Input } from "@meldgrove/ui/input";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "../api";
@@ -63,6 +64,9 @@ function EditDetailsDialog(props: {
   const tc = useT(common);
   const [title, setTitle] = useState(props.changeSet.title);
   const [description, setDescription] = useState(props.changeSet.description);
+  useUnsavedInput(
+    props.open && (title !== props.changeSet.title || description !== props.changeSet.description),
+  );
   const save = useChangeSetAction((input: { title: string; description: string }) =>
     changeSetApi.update(props.changeSet.number, input),
   );
@@ -141,6 +145,7 @@ function RequestChangesDialog(props: {
   const t = useT(messages);
   const tc = useT(common);
   const [body, setBody] = useState("");
+  useUnsavedInput(props.open && body.trim() !== "");
   const send = useChangeSetAction((text: string) =>
     changeSetApi.requestChanges(props.changeSet.number, text),
   );

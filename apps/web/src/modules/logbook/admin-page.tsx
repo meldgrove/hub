@@ -23,6 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
+import { loadError } from "@/lib/query";
 import { useSchemaResolver } from "@/lib/validation";
 import { timeZones } from "@/lib/time-zones";
 import { useAct, useAdminTags, useProcessSettings } from "./api";
@@ -237,10 +238,10 @@ export function LogbookAdminPage() {
       ) : (
         <ProcessCard settings={settings.data} />
       )}
-      {tags.isPending ? (
-        <LoadingState />
-      ) : tags.isError ? (
+      {loadError(tags) ? (
         <ErrorState error={tags.error} onRetry={() => void tags.refetch()} />
+      ) : !tags.data ? (
+        <LoadingState />
       ) : (
         <TagsCard tags={tags.data.items} />
       )}

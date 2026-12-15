@@ -25,6 +25,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { ApiError, api, errorMessage } from "../api";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 import {
@@ -479,6 +480,7 @@ export function GeneralCard({ space }: { space: Space }) {
   const t = useT(messages);
   const [name, setName] = useState(space.name);
   const [description, setDescription] = useState(space.description);
+  useUnsavedInput(name !== space.name || description !== space.description);
   const { mutation, fields } = useSaveSpace(space);
   return (
     <Card>

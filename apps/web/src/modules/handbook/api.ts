@@ -1,4 +1,4 @@
-import { api as hubApi, apiUrl as hubApiUrl, parse } from "@/lib/api";
+import { api as hubApi, apiUrl as hubApiUrl, parse, send } from "@/lib/api";
 
 export { ApiError, errorMessage } from "@/lib/api";
 
@@ -19,7 +19,7 @@ export const parseResponse = parse;
 async function upload<T>(path: string, file: File, signal?: AbortSignal): Promise<T> {
   const body = new FormData();
   body.append("file", file);
-  const response = await fetch(apiUrl(path), {
+  const response = await send(apiUrl(path), {
     method: "POST",
     credentials: "same-origin",
     headers: { accept: "application/json" },
