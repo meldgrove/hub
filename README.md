@@ -3,6 +3,8 @@
 A self-hosted start page for a small organisation. Each person sees their
 day at a glance and everyone shares decisions, meeting notes and pages.
 
+[Why five minutes in Hub can be enough](VISION.md)
+
 - **Overview** shows today's Google meetings, who is coming and relevant
   decisions and Handbook pages. It lists Logbook steps, Handbook reviews,
   Notion tasks due and important emails, then deadlines and unanswered
