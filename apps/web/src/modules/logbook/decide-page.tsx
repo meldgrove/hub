@@ -16,6 +16,7 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useSchemaResolver } from "@/lib/validation";
@@ -54,11 +55,13 @@ function DecideForm({ entry, proposal }: { entry: EntryDetail; proposal: Proposa
       personalDataConfirmed: false,
     },
   });
+  const release = useUnsavedInput(form.formState.isDirty);
   const submit = form.handleSubmit(async (input) => {
     setProblem(null);
     try {
       await act("post", `/proposals/${entry.id}/publish`, input);
       toast.success(t("decisionPublished"));
+      release();
       await navigate({ to: "/logbook/$ref", params: { ref } });
     } catch (error) {
       // The server refuses an older version with a message on the (hidden) version.

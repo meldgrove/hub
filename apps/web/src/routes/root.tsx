@@ -7,6 +7,7 @@ import { EmptyState } from "@meldgrove/ui/states";
 import { common } from "@/i18n/common";
 import { browserLocale, UIProvider, useT } from "@/i18n";
 import { CalmSessionProvider } from "@/app/calm-mode";
+import { UnsavedInputGuard } from "@/app/unsaved-input";
 import { useLoadedMe } from "@/hooks/use-me";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -40,6 +41,7 @@ function Root() {
       <CalmSessionProvider key={me?.id} personId={me?.id}>
         <Outlet />
       </CalmSessionProvider>
+      <UnsavedInputGuard />
       {/* Above the sticky save bars of forms, so a toast never covers Save. */}
       <Toaster richColors closeButton offset={{ bottom: 80 }} mobileOffset={{ bottom: 80 }} />
     </UIProvider>

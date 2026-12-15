@@ -569,6 +569,12 @@ fails, the page keeps what it has: it shows its error only while there is
 nothing to show (`loadError` in `lib/query.ts`), so an open form never
 disappears with the text typed in it.
 
+A form whose text is not saved yet says so with `useUnsavedInput`
+(`app/unsaved-input.tsx`): the Handbook's editors, the Logbook's forms and
+dialogs, and a meeting's notes, transcript and decisions. The Hub then asks
+before a link, the browser's Back, closing the tab or signing out takes the
+page away. New forms with more than a line of text use it too.
+
 ## Database restarts
 
 When PostgreSQL restarts, the worker logs a warning and tries again after 5,

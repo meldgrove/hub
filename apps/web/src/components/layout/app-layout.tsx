@@ -23,6 +23,7 @@ import { adminNavigationFor, breadcrumbsFor, navigationFor, navMessages } from "
 import { clearCalmMode, useCalmSession } from "@/app/calm-mode";
 import { HeaderActions } from "./header-actions";
 import { PageCrumbsContext, type PageCrumbs } from "@/app/page-crumbs";
+import { askToLeave } from "@/app/unsaved-input";
 import { useRoleLabel } from "@/lib/labels";
 import { useUpdateMe } from "@/hooks/use-update-me";
 
@@ -185,7 +186,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       theme={theme}
       onThemeChange={setTheme}
       settingsHref="/settings"
-      onSignOut={() => void signOut()}
+      onSignOut={() => askToLeave(() => void signOut())}
       breadcrumbs={area === "admin" ? [{ label: appName, href: "/" }, ...breadcrumbs] : breadcrumbs}
       headerEnd={
         <>

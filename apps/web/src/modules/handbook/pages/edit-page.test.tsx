@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChangeSetItem } from "@hub/shared/api/handbook/changes";
-import { later, openApp, returnToTab, startServer } from "@/test-app";
+import { later, leaveBy, openApp, returnToTab, startServer } from "@/test-app";
 import { changeSet, item, page, PAGE_ID, space } from "../test-data";
 
 // Plain text areas instead of the real editors, which need a browser's layout.
@@ -141,6 +141,42 @@ describe("the page editor", () => {
     await returnToTab(client);
     expect(await screen.findByRole("button", { name: "Restore them" })).toBeInTheDocument();
     expect(await text()).toHaveAttribute("readonly");
+  });
+});
+
+describe("leaving the page editor", () => {
+  it("keeps the text as a draft of the page", async () => {
+    const { draft } = liveServer();
+    const { router } = openApp(`/handbook/pages/${PAGE_ID}/edit`);
+    await type("An hour of work.\n");
+    const back = screen.getByRole("link", { name: "Back to the page" });
+    await leaveBy(back, "Cancel");
+    expect(await text()).toHaveValue("An hour of work.\n");
+    act(() => back.click());
+    expect(await screen.findByText(/^Your text stays as a draft of this page/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/handbook/it/vpn"));
+    expect(draft.markdown).toBe(file("An hour of work."));
+  });
+
+  it("stays when the draft cannot be stored", async () => {
+    const { server } = liveServer();
+    const { router } = openApp(`/handbook/pages/${PAGE_ID}/edit`);
+    await type("An hour of work.\n");
+    server.failing = 502;
+    act(() => screen.getByRole("link", { name: "Back to the page" }).click());
+    fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    expect(await screen.findByText(/^Your text couldn't be kept as a draft/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/handbook/pages/${PAGE_ID}/edit`);
+    expect(await text()).toHaveValue("An hour of work.\n");
+  });
+
+  it("says that a suggestion is not saved anywhere", async () => {
+    changeSetServer(file("One."));
+    openApp(`/handbook/pages/${PAGE_ID}/edit?changeSet=12`);
+    await type("One, by me.\n");
+    act(() => screen.getByRole("link", { name: "Back to the page" }).click());
+    expect(await screen.findByText("Your changes are not saved anywhere.")).toBeInTheDocument();
   });
 });
 

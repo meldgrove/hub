@@ -21,6 +21,7 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { loadError } from "@/lib/query";
@@ -88,6 +89,7 @@ function LogForm(props: {
   const impact = form.watch("impact");
   const isDecision = type === "decision";
 
+  const release = useUnsavedInput(form.formState.isDirty);
   const submit = form.handleSubmit(async (input) => {
     setProblem(null);
     try {
@@ -98,11 +100,13 @@ function LogForm(props: {
           input,
         );
         toast.success(revision === null ? t("noChanges") : t("revisionSaved", { number: revision }));
+        release();
         await navigate({ to: "/logbook/$ref", params: { ref: props.editing.ref } });
       } else {
         const created = await act<EntryRef>("post", "/entries", input);
         const ref = formatEntryRef(created.number);
         toast.success(t("published_toast", { ref }));
+        release();
         await navigate({ to: "/logbook/$ref", params: { ref } });
       }
     } catch (error) {

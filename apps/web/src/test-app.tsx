@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, render } from "@testing-library/react";
+import { createMemoryHistory, RouterProvider, type RouterHistory } from "@tanstack/react-router";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { Me } from "@hub/shared/api/users";
 import { queryClient } from "@/lib/query";
@@ -59,13 +59,16 @@ export function startServer(routes: Record<string, Handler>) {
 }
 
 /** Opens the app at a path, with its own query defaults but without waiting between retries. */
-export function openApp(path: string) {
+export function openApp(
+  path: string,
+  history: RouterHistory = createMemoryHistory({ initialEntries: [path] }),
+) {
   const { queries, mutations } = queryClient.getDefaultOptions();
   const client = new QueryClient({
     defaultOptions: { queries: { ...queries, retryDelay: 1 }, mutations },
   });
   const router = createAppRouter({
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history,
     queryClient: client,
   });
   // jsdom has no scrolling; the router restores positions.
@@ -95,5 +98,15 @@ export async function returnToTab(client: QueryClient) {
     await vi.waitFor(() => {
       if (client.isFetching() > 0) throw new Error("still reading");
     });
+  });
+}
+
+/** Clicks a link and answers the question whether to leave without saving; fails when it does not appear. */
+export async function leaveBy(link: HTMLElement, answer: "Leave" | "Cancel") {
+  act(() => link.click());
+  const question = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+  act(() => within(question).getByRole("button", { name: answer }).click());
+  await waitFor(() => {
+    if (screen.queryByRole("alertdialog")) throw new Error("the question is still there");
   });
 }

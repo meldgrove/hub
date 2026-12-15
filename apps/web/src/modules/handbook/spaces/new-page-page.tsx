@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderClosed, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
@@ -8,7 +8,6 @@ import type { Page } from "@hub/shared/api/handbook/pages";
 import type { FileInfo, Space } from "@hub/shared/api/handbook/spaces";
 import { newPageFile } from "@hub/shared/handbook/page";
 import { joinPath, slugify } from "@hub/shared/handbook/paths";
-import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { bodyOf, valuesOf, withBody, withValues } from "../editor/file";
 import { Page as PageLayout } from "@meldgrove/ui/page";
 import { PageEditor } from "../editor/page-editor";
@@ -22,6 +21,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { cn } from "@meldgrove/ui/utils";
 import { loadError } from "@/lib/query";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { keepOwnChange } from "../changes/api";
 import { ReadOnlySpace } from "../git/read-only";
@@ -95,7 +95,6 @@ function NewPageForm(props: {
   const [createdNumber, setCreatedNumber] = useState<number | null>(
     typeof props.changeSet === "number" ? props.changeSet : null,
   );
-  const allowLeave = useRef(false);
   // A change set made by this page's dialog: submitted for review once the page is in it.
   const submitAfterSave = useRef(false);
 
@@ -109,12 +108,7 @@ function NewPageForm(props: {
   const path = effectiveSlug ? joinPath(parentPath, effectiveSlug) : (parentPath ?? "");
   const dirty = file !== initial;
 
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => !allowLeave.current && current.pathname !== next.pathname,
-    enableBeforeUnload: () => !allowLeave.current && dirty,
-    disabled: !dirty,
-    withResolver: true,
-  });
+  const release = useUnsavedInput(dirty, { consequence: t("leaveText") });
 
   const chooseType = (key: string | null) => {
     const previous = props.space.pageTypes.find((pageType) => pageType.key === type)?.template ?? "";
@@ -130,7 +124,7 @@ function NewPageForm(props: {
     (await api.upload<FileInfo>(`/spaces/${encodeURIComponent(props.space.slug)}/files`, picked)).markdown;
 
   const done = (to: { page?: Page; number?: number }) => {
-    allowLeave.current = true;
+    release();
     if (to.number) void navigate({ to: "/handbook/changes/$number", params: { number: String(to.number) } });
     else if (to.page)
       void navigate({ to: "/handbook/$space/$", params: { space: to.page.space, _splat: to.page.path } });
@@ -461,17 +455,6 @@ function NewPageForm(props: {
           onSubmit={(value) => void createChangeSet(value)}
         />
       ) : null}
-      <ConfirmDialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) blocker.reset?.();
-        }}
-        title={t("leaveTitle")}
-        description={t("leaveText")}
-        confirmLabel={t("leave")}
-        destructive
-        onConfirm={() => blocker.proceed?.()}
-      />
     </>
   );
 }

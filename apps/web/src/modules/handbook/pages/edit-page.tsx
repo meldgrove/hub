@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, GitMerge, Lock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
@@ -27,6 +27,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
 import { loadError } from "@/lib/query";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { keepOwnChange } from "../changes/api";
 import { ReadOnlySpace } from "../git/read-only";
@@ -171,7 +172,6 @@ function Editor({ init }: { init: EditorInit }) {
   const [suggesting, setSuggesting] = useState(init.mode === "changeSet");
   const [confirmTakeover, setConfirmTakeover] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  const allowLeave = useRef(false);
   // A change set made by this editor's dialog: submitted for review once the change is in it.
   const submitAfterSave = useRef(false);
 
@@ -189,12 +189,19 @@ function Editor({ init }: { init: EditorInit }) {
     enabled: live && (lockStatus === "held" || lockStatus === "expired" || lockStatus === "lost"),
   });
 
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => !allowLeave.current && current.pathname !== next.pathname,
-    enableBeforeUnload: () => !allowLeave.current && dirty,
-    disabled: !dirty,
-    withResolver: true,
-  });
+  const keepDraft = async () => {
+    // The text typed since the last autosave goes into the draft, as the question says.
+    if (!(await storeDraft())) {
+      toast.error(t("draftNotStored"));
+      throw new Error("draft not stored");
+    }
+    // The page then offers to continue editing.
+    void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
+  };
+  const release = useUnsavedInput(
+    dirty,
+    live && !suggesting ? { consequence: t("leaveText"), beforeLeave: keepDraft } : {},
+  );
 
   const upload = async (picked: File) => {
     const info = await api.upload<FileInfo>(`/spaces/${encodeURIComponent(spaceSlug)}/files`, picked);
@@ -202,7 +209,7 @@ function Editor({ init }: { init: EditorInit }) {
   };
 
   const leaveTo = (to: { pathname: "page" | "changeSet"; number?: number; path?: string }) => {
-    allowLeave.current = true;
+    release();
     if (to.pathname === "changeSet" && to.number) {
       void navigate({ to: "/handbook/changes/$number", params: { number: String(to.number) } });
     } else {
@@ -665,28 +672,6 @@ function Editor({ init }: { init: EditorInit }) {
         }
         confirmLabel={t("takeOver")}
         onConfirm={() => lock.takeOver()}
-      />
-      <ConfirmDialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) blocker.reset?.();
-        }}
-        title={t("leaveTitle")}
-        description={live && !suggesting ? t("leaveText") : t("leaveTextSuggestion")}
-        confirmLabel={t("leave")}
-        destructive
-        onConfirm={async () => {
-          // The text typed since the last autosave goes into the draft, as the dialog says.
-          if (live && !suggesting) {
-            if (!(await storeDraft())) {
-              toast.error(t("draftNotStored"));
-              throw new Error("draft not stored");
-            }
-            // The page then offers to continue editing.
-            void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
-          }
-          blocker.proceed?.();
-        }}
       />
     </>
   );

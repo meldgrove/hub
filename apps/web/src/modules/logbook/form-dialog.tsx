@@ -15,6 +15,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -50,6 +51,8 @@ export function FormDialog(props: {
 }) {
   const tc = useT(common);
   const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
+  useUnsavedInput(open && typed);
   const [pending, setPending] = useState(false);
   const [problems, setProblems] = useState<Problems>(NO_PROBLEMS);
   const shown = props.fields ? new Set(props.fields) : FIELDS_SHOWN;
@@ -76,6 +79,7 @@ export function FormDialog(props: {
         if (pending) return;
         if (next) {
           setProblems(NO_PROBLEMS);
+          setTyped(false);
           props.onOpen?.();
         }
         setOpen(next);
@@ -85,6 +89,7 @@ export function FormDialog(props: {
       <DialogContent className="sm:max-w-xl">
         <form
           className="grid gap-4"
+          onChange={() => setTyped(true)}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();

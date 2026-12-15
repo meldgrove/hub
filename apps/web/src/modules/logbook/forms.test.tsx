@@ -1,4 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { createBrowserHistory } from "@tanstack/react-router";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LogbookOptions, NoteValues } from "@hub/shared/api/logbook";
 import type {
@@ -8,7 +9,7 @@ import type {
   ProposalPermissions,
   ProposalView,
 } from "@hub/shared/api/proposals";
-import { later, me, openApp, returnToTab, startServer } from "@/test-app";
+import { later, leaveBy, me, openApp, returnToTab, startServer } from "@/test-app";
 
 const kim = { id: me.id, name: me.name };
 const ENTRY = "4b5c6d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e";
@@ -213,6 +214,80 @@ describe("Logbook forms", () => {
       expect(screen.getByLabelText(field)).toHaveValue("Typed for an hour");
     },
   );
+
+  it.each(forms)("$name asks before the person leaves what they typed", async ({ path, detail, field }) => {
+    serve(detail);
+    const { router } = openApp(path);
+    fireEvent.change(await screen.findByLabelText(field), { target: { value: "Typed for an hour" } });
+    const tasks = screen.getByRole("link", { name: "My tasks" });
+
+    await leaveBy(tasks, "Cancel");
+    expect(router.state.location.pathname).toBe(path);
+    expect(screen.getByLabelText(field)).toHaveValue("Typed for an hour");
+    await leaveBy(tasks, "Leave");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
+  });
+
+  it.each(forms)("$name does not ask while nothing is typed", async ({ path, detail, field }) => {
+    serve(detail);
+    const { router } = openApp(path);
+    await screen.findByLabelText(field);
+    fireEvent.click(screen.getByRole("link", { name: "My tasks" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
+  });
+
+  it.each([
+    {
+      form: forms[2]!,
+      button: "Save changes",
+      request: `PUT /entries/${ENTRY}/note`,
+      reply: { revision: 2 },
+    },
+    { form: forms[3]!, button: "Save draft", request: `PUT /proposals/${ENTRY}`, reply: {} },
+    {
+      form: forms[4]!,
+      button: "Publish the decision",
+      request: `POST /proposals/${ENTRY}/publish`,
+      reply: {},
+    },
+  ])("$form.name does not ask after saving", async ({ form, button, request, reply }) => {
+    const server = serve(form.detail);
+    server.routes[request.replace(" ", " /logbook")] = () => ({ body: reply });
+    const { router } = openApp(form.path);
+    fireEvent.change(await screen.findByLabelText(form.field), { target: { value: "Typed for an hour" } });
+    const confirm = screen.queryByRole("checkbox");
+    if (confirm) fireEvent.click(confirm);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/logbook/LB-7"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("asks also when another kind of entry would replace the form", async () => {
+    serve(null);
+    const { router } = openApp("/logbook/new?type=learning");
+    fireEvent.change(await screen.findByLabelText(/^Title/), { target: { value: "Typed for an hour" } });
+    act(() => void router.navigate({ to: "/logbook/new", search: { type: "update" } }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Title/)).toHaveValue("Typed for an hour");
+  });
+
+  it("asks before the browser's Back closes a dialog with typed text", async () => {
+    serve(entry({}));
+    // Only the browser's own history can stop Back.
+    window.history.replaceState(null, "", "/tasks");
+    const history = createBrowserHistory();
+    const { router } = openApp("/tasks", history);
+    await screen.findAllByRole("link", { name: "My tasks" });
+    await act(() => router.navigate({ to: "/logbook/$ref", params: { ref: "LB-7" } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add an addendum" }));
+    const field = within(await screen.findByRole("dialog")).getByRole("textbox");
+    fireEvent.change(field, { target: { value: "Typed for an hour" } });
+    act(() => window.history.back());
+    expect(await screen.findByRole("alertdialog", { name: "Leave without saving?" })).toBeInTheDocument();
+    expect(field).toBeInTheDocument();
+    expect(field).toHaveValue("Typed for an hour");
+    history.destroy();
+  });
 
   it("an entry keeps an addendum being written when reading it again fails", async () => {
     const server = serve(entry({}));
