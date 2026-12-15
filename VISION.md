@@ -2,7 +2,11 @@
 
 ## North star
 
-**People can act on what matters without having to follow everything.**
+**Build the foundation for organisations where knowledge, decision-making
+and accountability scale as fast as intelligence.**
+
+Hub gives people and AI access to the organisation’s collective knowledge
+wherever they work, under rules the organisation controls.
 
 ## The five-minute test
 
