@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { cn } from "@meldgrove/ui/utils";
+import { loadError } from "@/lib/query";
 import { useT } from "@/i18n";
 import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
@@ -35,7 +36,7 @@ export function NewPagePage(props: { space: string; parent?: string; changeSet?:
     ...changeSetQuery(typeof props.changeSet === "number" ? props.changeSet : 0),
     enabled: typeof props.changeSet === "number",
   });
-  const error = space.error ?? tree.error ?? changeSet.error;
+  const error = loadError(space, tree, changeSet);
   if (error) {
     return (
       <PageLayout>

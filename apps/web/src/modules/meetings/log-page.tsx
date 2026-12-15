@@ -536,7 +536,7 @@ export function LogPage({ id }: { id: string }) {
   const act = useMeetingAction();
   const [notesUnsaved, setNotesUnsaved] = useState(false);
   if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const log = query.data;
   return (
     <Page className="max-w-4xl">

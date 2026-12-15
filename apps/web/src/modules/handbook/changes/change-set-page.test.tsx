@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChangeSet } from "@hub/shared/api/handbook/changes";
@@ -192,6 +192,20 @@ describe("change set page", () => {
         cached.filter((key) => !client.getQueryState(key)?.isInvalidated).map((key) => key.join("/")),
       ).toEqual([]),
     );
+  });
+
+  it("keeps a comment being written when reading the change set again fails", async () => {
+    const answers = { "GET /api/v1/handbook/change-sets/12": { status: 200, body: changeSet() as unknown } };
+    routeFetch(answers);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(client);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Comment" }), "Please check");
+    answers["GET /api/v1/handbook/change-sets/12"] = { status: 502, body: null };
+    await act(() => client.refetchQueries());
+    const failed = () =>
+      client.getQueryCache().findAll({ predicate: ({ state }) => state.status === "error" });
+    await waitFor(() => expect(failed()).not.toHaveLength(0));
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("Please check");
   });
 
   it("says when a change set does not exist", async () => {

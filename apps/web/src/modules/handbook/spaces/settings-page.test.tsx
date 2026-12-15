@@ -101,6 +101,25 @@ describe("space settings", () => {
     expect(screen.getByLabelText("Description")).toHaveValue("Everything IT.");
   });
 
+  it("keeps unsaved text when reading the space again fails", async () => {
+    let status = 200;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const path = url.split("?")[0];
+        const body = path === "/api/v1/handbook/spaces/it" ? space() : { items: [] };
+        return new Response(JSON.stringify(status === 200 ? body : null), { status });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderSettings(client);
+    await userEvent.type(await screen.findByLabelText("Description"), " And phones.");
+    status = 502;
+    await refetchSpace(client);
+    expect(client.getQueryState(["handbook", "space", "it"])?.status).toBe("error");
+    expect(screen.getByLabelText("Description")).toHaveValue("Laptops and accounts. And phones.");
+  });
+
   it("adds what a template has and the space doesn't", async () => {
     const ownPolicy = { key: "policy", label: "Rule", template: "", requiredProperties: [] };
     vi.stubGlobal(

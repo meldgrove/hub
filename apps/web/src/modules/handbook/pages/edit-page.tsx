@@ -26,6 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, api, errorMessage } from "../api";
 import { useFormatter } from "@/lib/format";
+import { loadError } from "@/lib/query";
 import { useT } from "@/i18n";
 import { ReadOnlySpace } from "../git/read-only";
 import { messages } from "./messages";
@@ -69,6 +70,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
     enabled: needLive,
     staleTime: (query) => (query.state.dataUpdatedAt >= openedAt ? Infinity : 0),
   });
+  const liveRead = live.data !== undefined && live.dataUpdatedAt >= openedAt;
   const spaceSlug = live.data?.space ?? changeSetData.data?.space.slug;
   const space = useQuery({ ...spaceQuery(spaceSlug ?? ""), enabled: Boolean(spaceSlug) });
 
@@ -88,18 +90,12 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
     }
   }, [mustSuggest, navigate, pageId]);
 
-  const error =
-    (needLive ? live.error : null) ??
-    (number !== null ? changeSetData.error : null) ??
-    (number !== null && !itemMissing ? item.error : null) ??
-    space.error;
-  if (error) {
-    return (
-      <PageLayout>
-        <ErrorState error={error} />
-      </PageLayout>
-    );
-  }
+  // Once open, the editor stays with what it started from, whatever is read later: a failed read,
+  // or a page that left the change set, never takes the typed text away.
+  const key = `${pageId}-${String(changeSet)}`;
+  const [opened, setOpened] = useState<{ key: string; init: EditorInit } | null>(null);
+  if (opened?.key === key) return <Editor key={key} init={opened.init} />;
+
   if (locked) return <ReadOnlySpace space={live.data.space} fromGitHub={live.data.abilities.readOnly} />;
 
   let init: EditorInit | null = null;
@@ -117,11 +113,7 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
         changeSetTitle: changeSetData.data.title,
         draft: null,
       };
-    } else if (
-      live.data &&
-      live.isFetchedAfterMount &&
-      (number === null || (itemMissing && changeSetData.data))
-    ) {
+    } else if (liveRead && (number === null || (itemMissing && changeSetData.data))) {
       init = {
         pageId,
         space: space.data,
@@ -137,13 +129,14 @@ export function EditPage({ pageId, changeSet }: { pageId: string; changeSet: Cha
     }
   }
   if (!init) {
-    return (
-      <PageLayout>
-        <LoadingState />
-      </PageLayout>
-    );
+    const error =
+      (needLive && !liveRead && live.errorUpdatedAt >= openedAt ? live.error : null) ??
+      (itemMissing ? null : loadError(item)) ??
+      loadError(changeSetData, space);
+    return <PageLayout>{error ? <ErrorState error={error} /> : <LoadingState />}</PageLayout>;
   }
-  return <Editor key={`${pageId}-${String(changeSet)}`} init={init} />;
+  setOpened({ key, init });
+  return null;
 }
 
 function Editor({ init }: { init: EditorInit }) {

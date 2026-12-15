@@ -545,14 +545,14 @@ export function ChangeSetPage({ number }: { number: number }) {
   const t = useT(messages);
   const changeSet = useChangeSet(number);
   if (changeSet.isLoading) return <LoadingState />;
-  if (changeSet.error instanceof ApiError && changeSet.error.status === 404) {
-    return (
-      <Page>
-        <EmptyState title={t("notFound")} />
-      </Page>
-    );
-  }
-  if (changeSet.isError || !changeSet.data) {
+  if (!changeSet.data) {
+    if (changeSet.error instanceof ApiError && changeSet.error.status === 404) {
+      return (
+        <Page>
+          <EmptyState title={t("notFound")} />
+        </Page>
+      );
+    }
     return (
       <Page>
         <ErrorState error={changeSet.error} onRetry={() => void changeSet.refetch()} />

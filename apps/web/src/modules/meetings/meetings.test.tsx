@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MeetingLog, MeetingsOverview, Suggestions } from "@hub/shared/api/meetings";
 import type { Me } from "@hub/shared/api/users";
 import { meQuery } from "@/hooks/use-me";
+import { later, openApp, returnToTab, startServer } from "@/test-app";
 import { LogPage } from "./log-page";
 import { MeetingsCard } from "./meetings-card";
 import { MeetingsPage } from "./meetings-page";
@@ -317,5 +318,20 @@ describe("a meeting log", () => {
       within(screen.getByRole("list", { name: "History" })).getByText(/changed the transcript/),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/The smaller venue is enough/)).toHaveLength(1);
+  });
+
+  it("keeps unsaved notes, a transcript and a decision when reading the log again fails", async () => {
+    const server = startServer({ [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true }) }) });
+    const { client } = openApp(`/meetings/${LOG}`);
+    const fields = ["Notes", "Transcript", "Decision"].map((name) => ({ name, value: `My ${name}` }));
+    await screen.findByRole("textbox", { name: "Notes" });
+    for (const { name, value } of fields)
+      fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+
+    later(16_000);
+    server.failing = 502;
+    await returnToTab(client);
+    expect(client.getQueryState(["meetings", "log", LOG])?.status).toBe("error");
+    for (const { name, value } of fields) expect(screen.getByRole("textbox", { name })).toHaveValue(value);
   });
 });

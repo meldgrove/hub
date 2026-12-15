@@ -19,6 +19,7 @@ import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useFormatter } from "@/lib/format";
+import { loadError } from "@/lib/query";
 import { useSchemaResolver } from "@/lib/validation";
 import { useAct, useDraftValues, useEntry, useProposalDefaults } from "./api";
 import {
@@ -346,7 +347,7 @@ export function NewProposalPage() {
   return (
     <Page className="max-w-3xl">
       <PageHeader title={t("proposeTitle")} description={t("proposeDescription")} />
-      {defaults.isError ? (
+      {loadError(defaults) ? (
         <ErrorState error={defaults.error} onRetry={() => void defaults.refetch()} />
       ) : initial && defaults.data ? (
         <ProposalForm initial={initial} defaults={defaults.data} related={[]} supersedes={[]} />
@@ -388,7 +389,7 @@ export function EditProposalPage({ entryRef }: { entryRef: string }) {
   const draft = useDraftValues(entryRef, entry.data?.status === "draft");
   const defaults = useProposalDefaults();
   const choices = useChoices();
-  const failed = entry.error ?? draft.error ?? defaults.error;
+  const failed = loadError(entry, draft, defaults);
   if (failed) return <ErrorState error={failed} />;
   if (entry.data && entry.data.status !== "draft")
     return <Navigate to="/logbook/$ref" params={{ ref: entryRef }} />;

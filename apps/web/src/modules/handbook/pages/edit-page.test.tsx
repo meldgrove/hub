@@ -1,0 +1,127 @@
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { later, openApp, returnToTab, startServer } from "@/test-app";
+import { changeSet, item, page, PAGE_ID, space } from "../test-data";
+
+// Plain text areas instead of the real editors, which need a browser's layout.
+const Plain = vi.hoisted(
+  () =>
+    function Plain(props: {
+      label: string;
+      value: string;
+      onChange: (value: string) => void;
+      readOnly?: boolean;
+    }) {
+      return (
+        <textarea
+          aria-label={props.label}
+          value={props.value}
+          readOnly={props.readOnly}
+          onChange={(event) => props.onChange(event.target.value)}
+        />
+      );
+    },
+);
+vi.mock("../editor/rich-text/rich-text-editor", () => ({ RichTextEditor: Plain }));
+vi.mock("../editor/markdown-editor", () => ({ MarkdownEditor: Plain }));
+
+const text = () => screen.findByLabelText<HTMLTextAreaElement>("Page text");
+const type = async (value: string) => fireEvent.change(await text(), { target: { value } });
+
+/** The editor of a live page: the server keeps its draft. */
+function liveServer() {
+  const server = startServer({
+    "GET /handbook/spaces/it": () => ({ body: space }),
+    [`GET /handbook/pages/${PAGE_ID}`]: () => ({
+      body: {
+        ...page,
+        draft: draft.markdown && { updatedAt: new Date().toISOString(), baseRevision: page.revision },
+      },
+    }),
+    [`POST /handbook/pages/${PAGE_ID}/lock`]: () => ({ body: { token: "token", renewSeconds: 30 } }),
+    [`DELETE /handbook/pages/${PAGE_ID}/lock`]: () => ({ status: 204 }),
+    [`PUT /handbook/pages/${PAGE_ID}/draft`]: (body) => {
+      draft.markdown = (body as { markdown: string }).markdown;
+      return { body: {} };
+    },
+  });
+  const draft = { markdown: null as string | null };
+  return { server, draft };
+}
+
+const file = (body: string) => `---\ntitle: VPN\n---\n\n${body}\n`;
+
+/** The editor of a page in change set 12; `proposed` is the page there, null when it is not in it. */
+function changeSetServer(proposed: string | null) {
+  const suggestion = { proposed };
+  const server = startServer({
+    "GET /handbook/spaces/it": () => ({ body: space }),
+    "GET /handbook/change-sets/12": () => ({ body: changeSet }),
+    [`GET /handbook/pages/${PAGE_ID}`]: () => ({ body: page }),
+    [`GET /handbook/change-sets/12/pages/${PAGE_ID}`]: () =>
+      suggestion.proposed === null
+        ? { status: 404, body: { error: { code: "not_found", message: "Not in this change set" } } }
+        : { body: { item, base: page.markdown, live: page.markdown, proposed: suggestion.proposed } },
+  });
+  return { server, suggestion };
+}
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("the page editor", () => {
+  it("keeps the text when reading the page's data again fails", async () => {
+    const { server } = liveServer();
+    const { client } = openApp(`/handbook/pages/${PAGE_ID}/edit`);
+    await type("An hour of work.\n");
+
+    later(31_000);
+    server.failing = 502;
+    await returnToTab(client);
+    expect(client.getQueryState(["handbook", "space", "it"])?.status).toBe("error");
+    expect(await text()).toHaveValue("An hour of work.\n");
+
+    server.failing = null;
+    await returnToTab(client);
+    expect(await text()).toHaveValue("An hour of work.\n");
+  });
+
+  it("opens only with the page as it is now, also after a failed read, so a draft is offered", async () => {
+    const { server, draft } = liveServer();
+    const { client, router } = openApp(`/handbook/pages/${PAGE_ID}/edit`);
+    await text();
+    await act(() => router.navigate({ to: "/handbook" }));
+    expect(screen.queryByLabelText("Page text")).not.toBeInTheDocument();
+    // Written in another tab; the copy of the page kept here does not know it.
+    draft.markdown = "---\ntitle: VPN\n---\n\nAn hour of work.\n";
+
+    later(1_000);
+    server.failing = 502;
+    await act(() => router.navigate({ to: "/handbook/pages/$id/edit", params: { id: PAGE_ID } }));
+    expect(await screen.findByText(/unavailable/)).toBeInTheDocument();
+    // Typing here would replace the draft with the old text.
+    expect(screen.queryByLabelText("Page text")).not.toBeInTheDocument();
+
+    server.failing = null;
+    await returnToTab(client);
+    expect(await screen.findByRole("button", { name: "Restore them" })).toBeInTheDocument();
+    expect(await text()).toHaveAttribute("readonly");
+  });
+});
+
+describe("the page editor in a change set", () => {
+  it("keeps a first edit of a page when the data is read again, also when that fails", async () => {
+    const { server } = changeSetServer(null);
+    const { client } = openApp(`/handbook/pages/${PAGE_ID}/edit?changeSet=12`);
+    await type("An hour of work.\n");
+    for (const status of [null, 502, null]) {
+      later(31_000);
+      server.failing = status;
+      await returnToTab(client);
+      expect(await text()).toHaveValue("An hour of work.\n");
+    }
+  });
+});

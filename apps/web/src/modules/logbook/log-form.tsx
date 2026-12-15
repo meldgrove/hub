@@ -23,6 +23,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { loadError } from "@/lib/query";
 import { useSchemaResolver } from "@/lib/validation";
 import { useAct, useEntry, useNoteValues } from "./api";
 import {
@@ -405,8 +406,8 @@ export function EditEntryPage({ entryRef }: { entryRef: string }) {
   if (entry.data?.isProposal) return <EditProposalPage entryRef={entryRef} />;
   // Logged decisions are never edited; corrections are addenda.
   if (entry.data && !isNote) return <Navigate to="/logbook/$ref" params={{ ref: entryRef }} />;
-  if (entry.isError) return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
-  if (note.isError) return <ErrorState error={note.error} onRetry={() => void note.refetch()} />;
+  if (loadError(entry)) return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
+  if (loadError(note)) return <ErrorState error={note.error} onRetry={() => void note.refetch()} />;
   if (!entry.data || !note.data || !choices.loaded) return <LoadingState />;
   const ref = formatEntryRef(entry.data.number);
   return (

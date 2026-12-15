@@ -169,6 +169,6 @@ function DecideView({ entry }: { entry: EntryDetail }) {
 export function DecidePage({ entryRef }: { entryRef: string }) {
   const query = useEntry(entryRef);
   if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   return <DecideView entry={query.data} />;
 }

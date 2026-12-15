@@ -564,6 +564,11 @@ searchable option picker. Texts come in English and
 German (`defineMessages`); `<UIProvider>` in the root route sets the
 person's language.
 
+The browser reads a page's data again in the background. When such a read
+fails, the page keeps what it has: it shows its error only while there is
+nothing to show (`loadError` in `lib/query.ts`), so an open form never
+disappears with the text typed in it.
+
 ## Database restarts
 
 When PostgreSQL restarts, the worker logs a warning and tries again after 5,

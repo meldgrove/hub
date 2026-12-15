@@ -13,6 +13,15 @@ export const queryClient = new QueryClient({
 });
 
 /**
+ * The first error of reads that have nothing to show. A page shows its error
+ * screen for this one only: when reading again fails (the Hub restarts, the
+ * network is gone), the data stays, and with it the form someone types in.
+ */
+export function loadError(...queries: { data: unknown; error: Error | null }[]): Error | null {
+  return queries.find((query) => query.data === undefined && query.error)?.error ?? null;
+}
+
+/**
  * When /me answers with someone else (they signed in in another tab), the
  * data cached for the previous person goes: every other query starts over.
  */

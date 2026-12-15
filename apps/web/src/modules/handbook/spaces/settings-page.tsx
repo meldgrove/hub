@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { api, errorMessage } from "../api";
+import { loadError } from "@/lib/query";
 import { useT } from "@/i18n";
 import { AccessCard, MembersCard } from "./members-card";
 import { messages } from "./messages";
@@ -40,7 +41,7 @@ export function SettingsPage({ space: slug }: { space: string }) {
     [],
   );
 
-  if (space.error) {
+  if (loadError(space)) {
     return (
       <PageLayout>
         <ErrorState error={space.error} onRetry={() => void space.refetch()} />
