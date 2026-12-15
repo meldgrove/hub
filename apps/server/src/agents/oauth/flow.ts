@@ -4,7 +4,7 @@ import type { OauthRequest } from "@hub/shared/api/agents";
 import { config } from "../../config";
 import type { Db, DbOrTx } from "../../db/client";
 import { credentials, oauthClients, oauthGrants, oauthRequests, sessions, users } from "../../db/schema";
-import { currentStaff, currentStaffSession } from "../../directory/access";
+import { assignedStaff, currentStaffSession, freshRole, renewsChecks } from "../../directory/access";
 import { checkCredentialOwner, hashToken, issueCredential } from "../credentials";
 import { refreshNative } from "../../directory/native";
 import type { UserPrincipal } from "../../auth/principal";
@@ -301,22 +301,34 @@ export async function revokeGrantTokens(tx: DbOrTx, grantId: string, options: { 
   }
 }
 
+/**
+ * The grant, or null when it ended or the person lost access. When only the
+ * check of the person's access is too old (Keycloak or IAM did not answer for a
+ * while), it throws 503: after `invalid_grant`, apps drop the connection. The
+ * caller's transaction rolls back, so the code or token still works later.
+ */
 async function activeGrant(tx: DbOrTx, grantId: string | null, clientId: string) {
   if (!grantId) return null;
   const [row] = await tx
-    .select({ grant: oauthGrants })
+    .select({ grant: oauthGrants, fresh: sql<boolean | null>`${freshRole(new Date())}` })
     .from(oauthGrants)
     .innerJoin(users, eq(users.id, oauthGrants.userId))
     .where(
       and(
-        currentStaff(),
+        assignedStaff(),
         eq(oauthGrants.id, grantId),
         eq(oauthGrants.clientId, clientId),
         isNull(oauthGrants.revokedAt),
       ),
     );
   if (!row) return null;
-  return row.grant;
+  if (row.fresh) return row.grant;
+  if (!renewsChecks()) return null;
+  throw new OAuthError(
+    503,
+    "temporarily_unavailable",
+    "The Hub cannot confirm this person's access right now. Try again in a few minutes.",
+  );
 }
 
 /** grant_type=authorization_code: one use, PKCE checked, the same redirect URI. */

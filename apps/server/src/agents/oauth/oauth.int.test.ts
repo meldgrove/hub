@@ -144,24 +144,60 @@ describe("OAuth for connected apps", () => {
         client_id: clientId,
         refresh_token: issued.refresh_token,
       });
-    await getDb()
-      .update(users)
-      .set({ roleCheckedAt: new Date(Date.now() - 31 * 60000) })
-      .where(eq(users.id, person.id));
+    const exchange = () =>
+      form("/oauth/token", {
+        grant_type: "authorization_code",
+        code: code.code,
+        code_verifier: code.verifier,
+        client_id: clientId,
+      });
+    const checked = (minutesAgo: number) =>
+      getDb()
+        .update(users)
+        .set({ roleCheckedAt: new Date(Date.now() - minutesAgo * 60_000) })
+        .where(eq(users.id, person.id));
+
+    // One sync of 15 minutes failed and the next one is still running.
+    await checked(34);
+    expect((await mcpCall(issued.access_token)).status).toBe(200);
+
+    // No sync for longer: nothing works, but the app keeps its connection.
+    await checked(36);
     expect((await mcpCall(issued.access_token)).status).toBe(401);
-    expect((await refresh()).body.error).toBe("invalid_grant");
-    expect(
-      (
-        await form("/oauth/token", {
-          grant_type: "authorization_code",
-          code: code.code,
-          code_verifier: code.verifier,
-          client_id: clientId,
-        })
-      ).body.error,
-    ).toBe("invalid_grant");
-    await getDb().update(users).set({ roleCheckedAt: new Date() }).where(eq(users.id, person.id));
+    for (const answer of [await refresh(), await exchange()]) {
+      expect(answer.status).toBe(503);
+      expect(answer.body.error).toBe("temporarily_unavailable");
+    }
+
+    // The same token and code work after the next successful sync.
+    await checked(0);
     expect((await refresh()).status).toBe(200);
+    expect((await exchange()).status).toBe(200);
+  });
+
+  it("ends an app's refresh with invalid_grant when the person lost access or must sign in again", async () => {
+    const person = await createUser("member");
+    const clientId = await registerPublic();
+    const issued = await connectAndExchange(person.id, clientId);
+    const refresh = async () => {
+      const answer = await form("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientId,
+        refresh_token: issued.refresh_token,
+      });
+      return [answer.status, answer.body.error];
+    };
+    const set = (values: Partial<typeof users.$inferInsert>) =>
+      getDb().update(users).set(values).where(eq(users.id, person.id));
+
+    // Without Keycloak sync, only signing in again renews the check.
+    await set({ roleCheckedAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) });
+    expect(await refresh()).toEqual([400, "invalid_grant"]);
+
+    process.env.DIRECTORY = "keycloak";
+    resetConfigForTests();
+    await set({ staffDisabled: true });
+    expect(await refresh()).toEqual([400, "invalid_grant"]);
   });
 
   it("publishes metadata with CORS", async () => {

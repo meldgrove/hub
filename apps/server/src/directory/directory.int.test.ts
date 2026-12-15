@@ -454,7 +454,8 @@ describe("Keycloak (DIRECTORY=keycloak)", () => {
     const directory = createDirectory({
       keycloak: fakeKeycloak({ "/hub": [{ id: "kc-oscar", email: "oscar@example.org" }] }),
     });
-    expect(directory.roleMaxAgeSeconds).toBe(1800);
+    // Two intervals of 15 minutes, plus 5 minutes for the syncs themselves.
+    expect(directory.roleMaxAgeSeconds).toBe(2100);
     expect(await directory.status()).toMatchObject({ mode: "keycloak", syncMinutes: 15, lastSync: null });
     await directory.sync!.run();
     expect((await directory.status()).lastSync).toMatchObject({ ok: true, people: 1, skipped: 0 });

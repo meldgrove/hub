@@ -193,9 +193,13 @@ The encrypted ID token of each session travels to IAM only in a logout form.
 `modules/connections/` connects each person's own Google and Notion accounts
 (OAuth; Google with PKCE and offline access) and reads them for the
 overview: `google.ts` and `notion.ts` call the providers, `store.ts` keeps
-the tokens and refreshes them (under a row lock, once more when a provider
-rejects a token; a provider that ends the access marks the connection for
-reconnecting), `sources.ts` turns a connection into a part of the overview
+the tokens and refreshes them (once more when a provider rejects a token; a
+provider that ends the access marks the connection for reconnecting).
+`refresh.ts` makes sure that only one process at a time exchanges a
+refresh token: it reserves the connection for 15 seconds
+(`connections.refreshing_until`), asks the provider with a 10 second limit,
+and saves the answer unless the person connected again meanwhile. No
+database connection waits for a provider. `sources.ts` turns a connection into a part of the overview
 with its state (`@hub/shared/api/overview`). `google.ts` reads every
 calendar event into one shape (`CalendarEvent`): the people invited without
 rooms, the person's answer, and whether it is with others (`withOthers`);

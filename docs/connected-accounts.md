@@ -129,7 +129,8 @@ a two-second deadline on CRM lookups. A rate limit asks the person to wait.
 A denied or expired grant may require connecting again.
 
 Lookup requires a current Hub role. With groups from sign-in, the maximum
-age is seven days. With Keycloak sync, it is two sync intervals.
+age is seven days. With Keycloak sync, it is two sync intervals plus five
+minutes.
 Turning off lookup, changing either origin or replacing the connection
 invalidates earlier permissions. **Disconnect** deletes the local tokens
 first and asks CRM to revoke the grant. If CRM is offline, access can also

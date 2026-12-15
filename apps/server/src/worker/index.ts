@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { config } from "../config";
-import { isDatabaseUnavailable, retryWhileUnavailable } from "../db/outage";
+import { isDatabaseUnavailable, pause, retryWhileUnavailable } from "../db/outage";
 import { logger } from "../logger";
 import { monitored } from "../error-reporting";
 import { directory } from "../directory";
@@ -41,6 +41,26 @@ export function knowledgeSources(modules: ServerModule[]): Map<string, Knowledge
 }
 
 type Schedule = Omit<Job, "run">;
+
+/** How long a failed directory sync waits before its second attempt. */
+const SYNC_RETRY_MS = 60_000;
+
+/**
+ * Runs the directory sync, and once more after a minute when it fails: the
+ * next scheduled one may come too late for `roleMaxAgeSeconds`. A lost
+ * database is left to `retryWhileUnavailable`.
+ */
+export async function syncWithRetry(sync: () => Promise<unknown>, signal: AbortSignal) {
+  try {
+    return await sync();
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) throw error;
+    logger.warn({ err: error }, "directory sync failed; trying again in a minute");
+    await pause(SYNC_RETRY_MS, signal);
+    if (signal.aborted) throw error;
+    return sync();
+  }
+}
 
 /**
  * Repeats a job every `minutes`, first after `firstDelayMs`, with Sentry
@@ -117,7 +137,7 @@ export function startWorker(): Stop {
           minutes: sync.everyMinutes,
           firstDelayMs: 2_000,
         },
-        () => sync.run(),
+        (signal) => syncWithRetry(() => sync.run(), signal),
       ),
     );
   }

@@ -65,12 +65,18 @@ export async function requireAuthority(tx: Tx) {
     throw conflict("Review and apply the staff identity mapping with people map before starting Hub");
 }
 
+/** The time that the syncs themselves and the second attempt after a failed one may take. */
+const SYNC_MARGIN_SECONDS = 5 * 60;
+
 /** Maximum age of a successful directory check. Keycloak may miss one scheduled sync. */
 export function roleMaxAgeSeconds() {
   if (config().IAM_NATIVE) return 15 * 60;
   const { DIRECTORY, DIRECTORY_SYNC_MINUTES } = config();
-  return DIRECTORY === "keycloak" ? DIRECTORY_SYNC_MINUTES * 120 : 7 * 24 * 60 * 60;
+  return DIRECTORY === "keycloak" ? 2 * DIRECTORY_SYNC_MINUTES * 60 + SYNC_MARGIN_SECONDS : 7 * 24 * 60 * 60;
 }
+
+/** Whether the Hub renews an old check by itself. Otherwise the person must sign in again. */
+export const renewsChecks = () => config().IAM_NATIVE || config().DIRECTORY === "keycloak";
 
 export const PILOT_ROSTER = "iam_pilot_roster";
 

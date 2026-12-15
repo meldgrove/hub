@@ -3,15 +3,15 @@ import { crmQuery } from "@hub/shared/api/crm";
 import { withActivity } from "../../agents/activity";
 import { failure, ok, type ModuleTools } from "../../agents/mcp/tools";
 import type { AgentPrincipal } from "../../agents/principal";
-import { decryptSecret, encryptSecret } from "../../core/crypto";
+import { decryptSecret } from "../../core/crypto";
 import { moduleActive } from "../../core/modules";
 import { getDb } from "../../db/client";
 import { credentials, oauthGrants } from "../../db/schema";
 import { AppError, forbidden } from "../../http/errors";
 import { binding } from "./crm-account";
 import { crmPolicy, currentMember, sameInstallation } from "./crm-policy";
-import { COMBINED, issue, lookup, reconnect } from "./crm-provider";
-import { connections } from "./schema";
+import { COMBINED, issue, lookup, reconnect, revoke, unavailable } from "./crm-provider";
+import { EXCHANGE_TIMEOUT_MS, markReconnect, renewToken, type Rotation } from "./refresh";
 import { getConnection, type StoredConnection } from "./store";
 
 async function activeAccount(userId: string) {
@@ -61,25 +61,39 @@ async function stillApproved(agent: AgentPrincipal, key: string) {
 const expired = (row: StoredConnection) =>
   !row.accessTokenExpiresAt || row.accessTokenExpiresAt.getTime() < Date.now() + 30_000;
 
-/** Serialize rotation. Concurrent requests use the new token without replaying the old one. */
-async function refresh(row: StoredConnection, origin: string, signal: AbortSignal, rejected?: string) {
-  return getDb().transaction(async (tx) => {
-    const [current] = await tx.select().from(connections).where(eq(connections.id, row.id)).for("update");
-    if (!current || current.status !== "active" || !current.refreshToken) throw reconnect();
-    const token = decryptSecret(current.accessToken);
-    if (!expired(current) && token !== rejected) return token;
-    const tokens = await issue(origin, { refresh: decryptSecret(current.refreshToken) }, signal);
-    if (tokens.account.id !== row.accountId || tokens.scope !== current.scopes) throw reconnect();
-    await tx
-      .update(connections)
-      .set({
-        accessToken: encryptSecret(tokens.access_token),
-        refreshToken: encryptSecret(tokens.refresh_token),
-        accessTokenExpiresAt: new Date(tokens.expiresAt),
-        updatedAt: new Date(),
-      })
-      .where(eq(connections.id, row.id));
-    return tokens.access_token;
+function rotationOf(origin: string): Rotation {
+  return {
+    expired,
+    exchange: async (row, refreshToken) => {
+      const limit = AbortSignal.timeout(EXCHANGE_TIMEOUT_MS);
+      const tokens = await issue(origin, { refresh: refreshToken }, limit);
+      if (tokens.account.id !== row.accountId || tokens.scope !== row.scopes) throw reconnect();
+      return {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        expiresAt: new Date(tokens.expiresAt),
+        scopes: tokens.scope.split(" "),
+      };
+    },
+    discard: async (tokens) => (tokens.refreshToken ? revoke(origin, tokens.refreshToken) : undefined),
+    ended: reconnect,
+    unavailable,
+  };
+}
+
+/**
+ * Waits for a new token only as long as the request lasts. The exchange goes
+ * on without it: the CRM has replaced the old token by then, and using that
+ * one again would end the connection.
+ */
+function renewed(row: StoredConnection, origin: string, signal: AbortSignal, rejected: string | null) {
+  return new Promise<string>((resolve, reject) => {
+    const leave = () => reject(unavailable());
+    if (signal.aborted) return leave();
+    signal.addEventListener("abort", leave, { once: true });
+    renewToken(row.id, rejected, rotationOf(origin))
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", leave));
   });
 }
 
@@ -118,23 +132,20 @@ async function requestCrm<T>(
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(2000)]);
   const { row, origin } = await authorized(caller);
   if (followUps && (caller.agent || row.scopes !== COMBINED)) throw forbidden();
+  let token = decryptSecret(row.accessToken);
   try {
-    const token = expired(row) ? await refresh(row, origin, signal) : decryptSecret(row.accessToken);
+    if (expired(row)) token = await renewed(row, origin, signal, null);
     const result = await perform(origin, token, signal).catch(async (error: unknown) => {
       if (!(error instanceof AppError && error.code === "crm_reconnect")) throw error;
-      const renewed = await refresh(row, origin, signal, token);
-      return perform(origin, renewed, signal);
+      token = await renewed(row, origin, signal, token);
+      return perform(origin, token, signal);
     });
     await authorized(caller);
     if (signal.aborted) throw new AppError(503, "crm_unavailable", "CRM request timed out");
     return result;
   } catch (error) {
-    if (error instanceof AppError && (error.code === "crm_reconnect" || error.code === "crm_denied")) {
-      await getDb()
-        .update(connections)
-        .set({ status: "reconnect", updatedAt: new Date() })
-        .where(eq(connections.id, row.id));
-    }
+    if (error instanceof AppError && (error.code === "crm_reconnect" || error.code === "crm_denied"))
+      await markReconnect(row.id, token);
     throw error;
   }
 }
