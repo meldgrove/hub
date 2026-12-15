@@ -25,6 +25,7 @@ See [Identity and access](identity-and-access.md).
 | Variable                 | Default                | Description                                                                                                       |
 | ------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `DIRECTORY`              | `oidc`                 | Set `keycloak` for the Admin API, `oidc` for groups at sign-in or `local` for explicit Hub assignments.           |
+| `IAM_PILOT_TOKEN`        | unset                  | 32-byte hex secret for the [isolated pilot](identity-and-access.md#local-iam-revocation-pilot) only.              |
 | `IAM_NATIVE`             | `0`                    | Set `1` for [IAM passkeys](identity-and-access.md#iam-passkeys) on a fresh Hub. Requires `DIRECTORY=oidc`.        |
 | `GROUP_MEMBERS`          | `/hub`                 | Members (and members of its subgroups) may use the Hub.                                                           |
 | `GROUP_ADMINS`           | `/hub-admins`          | Admins manage access, modules and content settings.                                                               |

@@ -185,7 +185,7 @@ export async function decideRequest(
 ): Promise<string> {
   return db.transaction(async (tx) => {
     // Serialize a new grant with concurrent removal of the person's access.
-    if (approve && config().IAM_NATIVE) {
+    if (approve && (config().IAM_NATIVE || config().IAM_PILOT_TOKEN)) {
       if (!principal.sessionId) throw unauthorized();
       const [current] = await tx
         .select({ id: users.id })

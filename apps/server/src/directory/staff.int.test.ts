@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   accounts,
@@ -19,7 +19,8 @@ import { resetConfigForTests } from "../config";
 import { roleSchema } from "@hub/shared/roles";
 import { createUser, resetDatabase, request } from "../test/helpers";
 import { switchAccess, switchIdentity } from "../switch-access";
-import { configuredAuthority, currentMember, prepareDirectory } from "./access";
+import { refreshPilot } from "./pilot";
+import { configuredAuthority, currentMember, prepareDirectory, PILOT_ROSTER } from "./access";
 import { mappingTemplate, staffOperation } from "./commands";
 import { teamsOf } from "./teams";
 import { createDirectory } from "./index";
@@ -33,6 +34,7 @@ beforeEach(async () => {
   await resetDatabase();
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   process.env = { ...original };
   resetConfigForTests();
 });
@@ -341,4 +343,50 @@ it("clears grants and teams when Keycloak removes group membership, even after r
   await directory.sync!.run();
   expect(await currentMember(db, person.id)).toMatchObject({ id: person.id, role: "member" });
   await ended();
+});
+
+it("limits pilot access independently of sign-in and catches a whole disable cycle between polls", async () => {
+  const issuer = "https://login.localhost";
+  Object.assign(process.env, {
+    OIDC_ISSUER: issuer,
+    IAM_ORIGIN: "https://iam.localhost",
+    APP_URL: "https://hub.localhost",
+    IAM_PILOT_TOKEN: "a".repeat(64),
+  });
+  resetConfigForTests();
+  const db = getDb();
+  await expect(prepareDirectory(db)).rejects.toThrow();
+  await resetDatabase();
+  const user = await createUser(null);
+  const sub = "123";
+  const read = vi.fn();
+  vi.stubGlobal("fetch", read);
+  expect(await login(user.id, sub)).toBeNull();
+  const roster = { issuer, subjects: { [sub]: "7:0" } };
+  read.mockResolvedValueOnce(Response.json(roster));
+  await refreshPilot(db);
+  expect(await login(user.id, sub)).toBeNull();
+  const review = { target: configuredAuthority(), id: user.id, subject: sub, reviewed: true };
+  const { checksum } = await staffOperation("admin", review);
+  await staffOperation("admin", review, checksum);
+  expect(await login(user.id, sub)).toBe("admin");
+  await grantFixture(user.id);
+  read.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(refreshPilot(db)).rejects.toThrow();
+  expect(await currentMember(db, user.id)).not.toBeNull();
+  await db
+    .update(settings)
+    .set({ updatedAt: sql`statement_timestamp() - interval '15 minutes'` })
+    .where(eq(settings.key, PILOT_ROSTER));
+  read.mockResolvedValueOnce(Response.json({ ...roster, issuer: "https://other.localhost" }));
+  await expect(refreshPilot(db)).rejects.toThrow();
+  expect(await currentMember(db, user.id)).toBeNull();
+  expect(await login(user.id, sub)).toBeNull();
+  read.mockResolvedValueOnce(Response.json({ issuer, subjects: { [sub]: "7:1" } }));
+  await refreshPilot(db);
+  await ended();
+  expect(await login(user.id, sub)).toBeNull();
+  delete process.env.IAM_PILOT_TOKEN;
+  resetConfigForTests();
+  await expect(prepareDirectory(db)).rejects.toThrow();
 });

@@ -97,6 +97,7 @@ const schema = z
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),
     OIDC_CLIENT_SECRET: z.string().min(1),
+    IAM_PILOT_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
     /** A fresh installation using only the IAM passkey issuer. Fail closed on typos. */
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
     OIDC_PROVIDER_NAME: withDefault(z.string().max(40), "single sign-on"),
@@ -218,6 +219,23 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
     const issuer = URL.parse(value.OIDC_ISSUER);
+    if (value.IAM_PILOT_TOKEN) {
+      const port = issuer?.port ? ":" + issuer.port : "";
+      if (
+        value.DIRECTORY !== "local" ||
+        value.IAM_NATIVE ||
+        !value.OIDC_PKCE ||
+        value.IAM_PILOT_TOKEN === value.OIDC_CLIENT_SECRET ||
+        value.OIDC_ISSUER !== "https://login.localhost" + port ||
+        value.APP_URL !== "https://hub.localhost" + port ||
+        value.IAM_ORIGIN !== "https://iam.localhost" + port
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_PILOT_TOKEN"],
+          message: "Only for the isolated local IAM and Hub pilot",
+        });
+    }
     if (value.IAM_NATIVE) {
       if (value.OIDC_ISSUER !== issuer?.origin)
         ctx.addIssue({ code: "custom", path: ["OIDC_ISSUER"], message: "Use the bare IAM login origin" });

@@ -17,6 +17,7 @@ const authority = z.strictObject({
   issuer: z.url(),
   client: z.string().min(1),
   mode: z.enum(["oidc", "keycloak", "local", "native"]),
+  pilot: z.url().optional(),
 });
 const subject = z
   .string()
@@ -96,6 +97,7 @@ function checkLinks(
 
 type State = Awaited<ReturnType<typeof inventory>>;
 async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, apply: boolean) {
+  if (plan.source?.pilot || plan.target.pilot) throw conflict("The IAM pilot requires a fresh installation");
   if (plan.source?.mode === "native" || plan.target.mode === "native")
     throw conflict("IAM native sign-in requires a fresh installation");
   if (!isDeepStrictEqual(state.source, plan.source))

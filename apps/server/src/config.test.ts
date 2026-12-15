@@ -25,6 +25,22 @@ describe("staff sign-in", () => {
     expect(withEnv("OIDC_ISSUER", "http://id.example.org")).toThrow(/OIDC_ISSUER/);
   });
 
+  it("requires a separate pilot credential, PKCE and matched local origins", () => {
+    Object.assign(process.env, {
+      DIRECTORY: "local",
+      APP_URL: "https://hub.localhost",
+      OIDC_ISSUER: "https://login.localhost",
+      IAM_ORIGIN: "https://iam.localhost",
+    });
+    const token = "b".repeat(64);
+    expect(withEnv("IAM_PILOT_TOKEN", token)().IAM_NATIVE).toBe(false);
+    expect(withEnv("OIDC_CLIENT_SECRET", token)).toThrow(/IAM_PILOT_TOKEN/);
+    withEnv("OIDC_CLIENT_SECRET", "distinct");
+    expect(withEnv("OIDC_PKCE", "false")).toThrow(/IAM_PILOT_TOKEN/);
+    withEnv("OIDC_PKCE", "true");
+    expect(withEnv("IAM_ORIGIN", "https://other.localhost")).toThrow(/IAM_PILOT_TOKEN/);
+  });
+
   it("uses the external provider by default and rejects ambiguous native IAM settings", () => {
     expect(config().IAM_NATIVE).toBe(false);
     expect(withEnv("IAM_NATIVE", "enabled")).toThrow(/IAM_NATIVE/);

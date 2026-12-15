@@ -294,3 +294,20 @@ saved copy. Apply it in the same way. Sessions and grants stay revoked.
 For a failed schema upgrade, use the matching pre-upgrade backup and
 configuration in isolation. End restored sessions and grants before
 allowing traffic.
+
+## Local IAM revocation pilot
+
+Only the isolated six-app test uses `IAM_PILOT_TOKEN`. It pins the IAM origin
+alongside the issuer and client on an empty Hub. The pilot requires local
+assignments and HTTPS on the same port at `hub.localhost`, `iam.localhost`
+and `login.localhost`. Removing the token does not restore ordinary local
+access.
+
+Every five seconds the worker requests the active subjects for that issuer
+from IAM. IAM can withdraw access. Granting it still requires a separate
+Hub assignment. A disappearance or a new access revision clears the role,
+teams, sessions and personal grants together. Bot credentials are independent.
+
+When the check fails, the last successful result expires 15 minutes after
+the check started. Browser sign-in and AI token refresh cannot extend it.
+The next successful check reconciles changes even after a worker restart.

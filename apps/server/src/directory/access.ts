@@ -18,7 +18,12 @@ export const AUTHORITY = "staff_authority";
 /** An OIDC subject is unique only within its issuer. A source change also needs review. */
 export function configuredAuthority() {
   const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: client, DIRECTORY: mode } = config();
-  return { issuer, client, mode: config().IAM_NATIVE ? "native" : mode };
+  return {
+    issuer,
+    client,
+    mode: config().IAM_NATIVE ? "native" : mode,
+    ...(config().IAM_PILOT_TOKEN && { pilot: config().IAM_ORIGIN }),
+  };
 }
 
 export function configuredSource() {
@@ -67,10 +72,22 @@ export function roleMaxAgeSeconds() {
   return DIRECTORY === "keycloak" ? DIRECTORY_SYNC_MINUTES * 120 : 7 * 24 * 60 * 60;
 }
 
+export const PILOT_ROSTER = "iam_pilot_roster";
+
+// Independent of the last OIDC sign-in. A new session cannot refresh IAM's decision.
+export function pilotAccess(subject: string | typeof users.directoryId) {
+  if (!config().IAM_PILOT_TOKEN) return undefined;
+  return sql`exists (select 1 from ${settings} where ${settings.key} = ${PILOT_ROSTER}
+    and ${settings.updatedAt} <= statement_timestamp()
+    and ${settings.updatedAt} > statement_timestamp() - interval '15 minutes'
+    and (${settings.value} -> 'subjects') ? ${subject}::text)`;
+}
+
 /** All staff access paths use the same authority, role source and freshness checks. */
 export function assignedStaff() {
   return and(
     sql`exists (select 1 from ${settings} where ${pinned()})`,
+    pilotAccess(users.directoryId),
     eq(users.staffDisabled, false),
     isNotNull(users.directoryId),
     eq(users.roleSource, configuredSource()),

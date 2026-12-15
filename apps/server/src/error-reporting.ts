@@ -34,7 +34,8 @@ export function tracingMiddleware(app: Hono<AppEnv>): MiddlewareHandler | undefi
  * running or keeps failing raises an alert. Without Sentry it just runs.
  */
 export function monitored<T>(slug: string, schedule: { minutes: number }, job: () => Promise<T>): Promise<T> {
-  if (!Sentry.isInitialized()) return job();
+  // Sentry interval monitors take whole minutes. The pilot polls every five seconds.
+  if (!Number.isInteger(schedule.minutes) || !Sentry.isInitialized()) return job();
   return Sentry.withMonitor(slug, job, {
     schedule: { type: "interval", value: schedule.minutes, unit: "minute" },
     checkinMargin: Math.max(5, Math.round(schedule.minutes / 4)),
