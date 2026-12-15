@@ -97,8 +97,8 @@ const schema = z
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),
     OIDC_CLIENT_SECRET: z.string().min(1),
-    /** A fresh installation using only the IAM passkey issuer. Fail closed on typos. */
     IAM_PILOT_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
+    /** A fresh installation using only the IAM passkey issuer. Fail closed on typos. */
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
     OIDC_PROVIDER_NAME: withDefault(z.string().max(40), "single sign-on"),
     OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
@@ -224,6 +224,8 @@ const schema = z
       if (
         value.DIRECTORY !== "local" ||
         value.IAM_NATIVE ||
+        !value.OIDC_PKCE ||
+        value.IAM_PILOT_TOKEN === value.OIDC_CLIENT_SECRET ||
         value.OIDC_ISSUER !== "https://login.localhost" + port ||
         value.APP_URL !== "https://hub.localhost" + port ||
         value.IAM_ORIGIN !== "https://iam.localhost" + port
