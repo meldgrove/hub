@@ -228,6 +228,21 @@ describe("when the session ends", () => {
     expect(cover()).toBeInTheDocument();
   });
 
+  it("drops the text when somebody else signed in before the page noticed the end", async () => {
+    const { server, saved, client } = await writeNotes();
+    server.routes["GET /me"] = () => ({ body: { ...me, id: "8d9f3c56-63c4-4a3e-9d1b-4f7f6e2f9a11" } });
+    later(61_000);
+    await returnToTab(client);
+    await waitFor(() => expect(notes()).toHaveValue(""));
+
+    // Their session is the one that ends now: there is no text to cover.
+    server.failing = 401;
+    later(122_000);
+    await returnToTab(client);
+    expect(cover()).not.toBeInTheDocument();
+    expect(saved).not.toHaveBeenCalled();
+  });
+
   it("starts over when the person gives the text up", async () => {
     const { server, client } = await writeNotes();
     server.failing = 401;
