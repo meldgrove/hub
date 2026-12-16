@@ -25,7 +25,7 @@ See [Identity and access](identity-and-access.md).
 | Variable                 | Default                | Description                                                                                                       |
 | ------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `DIRECTORY`              | `oidc`                 | Set `keycloak` for the Admin API, `oidc` for groups at sign-in or `local` for explicit Hub assignments.           |
-| `IAM_BUNDLED`            | `0`                    | Set `1` for [bundled ZITADEL](identity-and-access.md#bundled-zitadel) on a fresh Hub. Requires `DIRECTORY=local`. |
+| `IAM_BUNDLED`            | `0`                    | Set `1` for [bundled ZITADEL](identity-and-access.md#bundled-zitadel) with `DIRECTORY=local`.                     |
 | `IAM_ZITADEL_TOKEN`      | unset                  | Dedicated 64-character lowercase hex secret shared with IAM for Hub status and roster checks.                     |
 | `IAM_PILOT_TOKEN`        | unset                  | 32-byte hex secret for the [isolated pilot](identity-and-access.md#local-iam-revocation-pilot) only.              |
 | `IAM_NATIVE`             | `0`                    | Set `1` for [IAM passkeys](identity-and-access.md#iam-passkeys) on a fresh Hub. Requires `DIRECTORY=oidc`.        |

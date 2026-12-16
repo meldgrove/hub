@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { getDb } from "../db/client";
+import { closeDb, getDb } from "../db/client";
 import {
   accounts,
   auditLog,
@@ -21,7 +21,7 @@ import { createUser, resetDatabase, request } from "../test/helpers";
 import { switchAccess, switchIdentity } from "../switch-access";
 import { refreshPilot } from "./pilot";
 import { configuredAuthority, currentMember, prepareDirectory, PILOT_ROSTER } from "./access";
-import { mappingTemplate, staffOperation } from "./commands";
+import { bundleTemplate, mappingTemplate, staffOperation } from "./commands";
 import { teamsOf } from "./teams";
 import { createDirectory } from "./index";
 
@@ -389,4 +389,229 @@ it("limits pilot access independently of sign-in and catches a whole disable cyc
   delete process.env.IAM_PILOT_TOKEN;
   resetConfigForTests();
   await expect(prepareDirectory(db)).rejects.toThrow();
+});
+
+async function bundleFixture() {
+  await closeDb();
+  process.env.DIRECTORY = "keycloak";
+  resetConfigForTests();
+  await resetDatabase();
+  const db = getDb();
+  const owner = await createUser("superadmin");
+  const admin = await createUser("admin");
+  const member = await createUser("member");
+  const denied = await createUser(null);
+  await db
+    .update(users)
+    .set({ directoryId: "denied", roleCheckedAt: new Date() })
+    .where(eq(users.id, denied.id));
+  const [team] = await db.insert(teams).values({ directoryId: "ops-id", name: "Ops" }).returning();
+  await db.insert(userTeams).values({ teamId: team!.id, userId: member.id });
+  await db
+    .insert(accounts)
+    .values({ providerId: "oidc", accountId: owner.directoryId!, userId: owner.id, idToken: "old" });
+  const issuer = "https://login.example.org";
+  Object.assign(process.env, {
+    OIDC_ISSUER: issuer,
+    IAM_ORIGIN: "https://iam.example.org",
+    APP_URL: "https://hub.example.org",
+    IAM_BUNDLED: "1",
+    IAM_ZITADEL_TOKEN: "b".repeat(64),
+    DIRECTORY: "local",
+  });
+  resetConfigForTests();
+  const subjects: Record<string, string> = { "711": "1:4", "723": "2:1", "743": "3:2", "753": "4:1" };
+  const iam = { issuer, subjects, protected: true };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect(init.method).toBe("POST");
+    expect(init.redirect).toBe("error");
+    if (url === "https://iam.example.org/api/v1/bundled/roster")
+      return Response.json({ issuer: iam.issuer, subjects });
+    expect(url).toBe("https://iam.example.org/api/v1/bundled/status");
+    const { sub } = JSON.parse(String(init.body)) as { sub: string };
+    return Response.json({
+      issuer,
+      sub,
+      active: true,
+      protected: iam.protected,
+      client_id: "hub",
+      revision: subjects[sub],
+      groups: [],
+    });
+  });
+  const draft = await bundleTemplate();
+  const replacements = new Map([
+    [owner.id, "711"],
+    [admin.id, "723"],
+    [member.id, "743"],
+  ]);
+  const plan = {
+    ...draft,
+    people: draft.people.map((item) => ({ ...item, to: replacements.get(item.id) ?? null, reviewed: true })),
+    teams: draft.teams.map((item) => ({ ...item, reviewed: true })),
+  };
+  return { owner, admin, member, denied, team: team!, draft, plan, iam };
+}
+
+it("transfers only reviewed Keycloak assignments, keeps ownership and seeds the bundled roster before polling", async () => {
+  const { owner, admin, member, denied, team, draft, plan, iam } = await bundleFixture();
+  const db = getDb();
+  expect(JSON.stringify(draft)).not.toContain("@");
+  expect(draft.people.find((person) => person.id === member.id)).toMatchObject({
+    from: member.directoryId,
+    to: null,
+    reviewed: false,
+    role: "member",
+    teams: [team.id],
+  });
+  expect(draft.teams).toMatchObject([
+    { from: "ops-id", name: "Ops", active: true, to: "local:ops", reviewed: false },
+  ]);
+  await grantFixture(owner.id);
+  const [space] = await db
+    .insert(spaces)
+    .values({ slug: "private", name: "Private", access: "teams" })
+    .returning();
+  await db.insert(spaceMembers).values({ spaceId: space!.id, userId: owner.id, role: "owner" });
+  await db.insert(spaceTeams).values({ spaceId: space!.id, teamId: team.id });
+  const dry = await staffOperation("bundle", plan);
+  expect(await db.select().from(sessions)).toHaveLength(1);
+  await staffOperation("bundle", plan, dry.checksum);
+  await ended();
+  await prepareDirectory(db);
+  await refreshPilot(db);
+  const people = await db.select().from(users);
+  expect(people).toHaveLength(4);
+  for (const [who, to] of [
+    [owner, "711"],
+    [admin, "723"],
+    [member, "743"],
+  ] as const) {
+    expect(people.find((p) => p.id === who.id)).toMatchObject({
+      directoryId: to,
+      role: who.role,
+      roleSource: "local",
+      staffDisabled: false,
+      roleCheckedAt: null,
+      nativeRights: null,
+    });
+    expect(await currentMember(db, who.id)).toBeNull();
+  }
+  expect(people.find((p) => p.id === denied.id)).toMatchObject({
+    staffDisabled: true,
+    directoryId: null,
+    role: null,
+  });
+  const bindings = await db.select().from(accounts);
+  expect(bindings).toHaveLength(3);
+  expect(bindings).toContainEqual(
+    expect.objectContaining({ accountId: "711", userId: owner.id, idToken: null }),
+  );
+  expect((await teamsOf(db, [member.id])).get(member.id)).toEqual([{ id: team.id, name: "Ops" }]);
+  expect(await db.select().from(spaceMembers)).toMatchObject([{ userId: owner.id, role: "owner" }]);
+  expect(await db.select().from(spaceTeams)).toMatchObject([{ teamId: team.id }]);
+  await expect(staffOperation("bundle", plan, dry.checksum)).rejects.toThrow();
+  iam.subjects["743"] = "3:3";
+  await refreshPilot(db);
+  expect(await db.select().from(users).where(eq(users.id, member.id))).toMatchObject([{ role: null }]);
+  expect((await teamsOf(db, [member.id])).size).toBe(0);
+});
+
+it("refuses partial, ambiguous or stale transfers and rechecks IAM approval on apply", async () => {
+  const { plan, draft, member, owner, iam } = await bundleFixture();
+  const db = getDb();
+  const ordinary = await mappingTemplate();
+  await expect(
+    staffOperation("map", {
+      ...ordinary,
+      people: ordinary.people.map((p) => ({ ...p, reviewed: true })),
+      teams: ordinary.teams.map((t) => ({ ...t, reviewed: true })),
+    }),
+  ).rejects.toThrow(/fresh installation/);
+  const rejected = (input: unknown) => expect(staffOperation("bundle", input)).rejects.toThrow();
+  await rejected(draft);
+  await rejected({ ...plan, teams: draft.teams });
+  await rejected({ ...plan, people: plan.people.slice(1) });
+  await rejected({ ...plan, teams: [] });
+  for (const change of [
+    { role: "admin" },
+    { from: "another" },
+    { to: "711" },
+    { to: "member@example.org" },
+    { to: null },
+    { teams: [] },
+    { reviewed: false },
+  ])
+    await rejected({
+      ...plan,
+      people: plan.people.map((p) => (p.id === member.id ? { ...p, ...change } : p)),
+    });
+  await rejected({ ...plan, people: plan.people.map((p) => (p.role ? p : { ...p, to: "753" })) });
+  iam.issuer = "https://other.example.org";
+  await rejected(plan);
+  iam.issuer = plan.target.issuer;
+  iam.protected = false;
+  await rejected(plan);
+  iam.protected = true;
+  const { checksum } = await staffOperation("bundle", plan);
+  delete iam.subjects["743"];
+  await expect(staffOperation("bundle", plan, checksum)).rejects.toThrow();
+  iam.subjects["743"] = "3:3";
+  await expect(staffOperation("bundle", plan, checksum)).rejects.toThrow(/dry run/);
+  iam.subjects["743"] = "3:2";
+  await db.delete(userTeams);
+  await expect(staffOperation("bundle", plan, checksum)).rejects.toThrow();
+  expect(await db.select().from(accounts)).toMatchObject([
+    { userId: owner.id, accountId: owner.directoryId, idToken: "old" },
+  ]);
+  expect(await db.select().from(settings).where(eq(settings.key, PILOT_ROSTER))).toEqual([]);
+});
+
+it("serializes the transfer with polling and detects a withdrawal during the roster read", async () => {
+  const { plan, member, iam } = await bundleFixture();
+  const db = getDb();
+  const { checksum } = await staffOperation("bundle", plan);
+  const read = fetch;
+  let polls = 0;
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+    const response = await read(...args);
+    if (String(args[0]).endsWith("/roster") && ++polls === 1) {
+      // A worker racing with apply must skip this cycle. IAM changes before commit.
+      await refreshPilot(db);
+      iam.subjects["743"] = "3:4";
+    }
+    return response;
+  });
+  await staffOperation("bundle", plan, checksum);
+  expect(polls).toBe(1);
+  expect(await currentMember(db, member.id)).toBeNull();
+  await refreshPilot(db);
+  expect(polls).toBe(2);
+  expect(await db.select().from(users).where(eq(users.id, member.id))).toMatchObject([{ role: null }]);
+  expect((await teamsOf(db, [member.id])).size).toBe(0);
+});
+
+it("requires a pinned Keycloak superadmin and consistent source subjects", async () => {
+  const { owner } = await bundleFixture();
+  const db = getDb();
+  await db.update(accounts).set({ accountId: "unreviewed" });
+  await expect(bundleTemplate()).rejects.toThrow(/disagrees/);
+  await db.delete(accounts);
+  await db.update(users).set({ staffDisabled: true }).where(eq(users.id, owner.id));
+  await expect(bundleTemplate()).rejects.toThrow(/superadmin/);
+  await db.delete(settings);
+  await expect(bundleTemplate()).rejects.toThrow(/Keycloak copy/);
+});
+
+it("refuses to apply while another database client is connected", async () => {
+  const { plan, owner } = await bundleFixture();
+  const db = getDb();
+  const { checksum } = await staffOperation("bundle", plan);
+  await db.transaction(async (other) => {
+    await other.execute(sql`select 1`);
+    await expect(staffOperation("bundle", plan, checksum)).rejects.toThrow(/offline copy/);
+  });
+  expect(await db.select().from(accounts)).toMatchObject([
+    { userId: owner.id, accountId: owner.directoryId },
+  ]);
 });

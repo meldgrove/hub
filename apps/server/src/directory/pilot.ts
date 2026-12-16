@@ -1,7 +1,7 @@
 import { eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
-import { getSetting } from "../core/settings";
+import { getSetting, putSetting } from "../core/settings";
 import type { Db } from "../db/client";
 import { settings, users } from "../db/schema";
 import { AUTHORITY, PILOT_ROSTER, requireAuthority } from "./access";
@@ -12,12 +12,28 @@ const roster = z.strictObject({
   subjects: z.record(z.string().regex(/^\d{1,32}$/), z.string().regex(/^\d+:\d+$/)),
 });
 
-/** IAM can withdraw a local assignment, never grant one. */
-export async function refreshPilot(db: Db) {
+/** Both the worker and the offline transfer require a fresh, issuer-bound response. */
+export async function readRoster() {
   const { IAM_PILOT_TOKEN, IAM_ZITADEL_TOKEN, IAM_BUNDLED, IAM_ORIGIN, OIDC_ISSUER } = config();
   const token = IAM_BUNDLED ? IAM_ZITADEL_TOKEN : IAM_PILOT_TOKEN;
-  if (!token) return;
+  if (!token) throw new Error("IAM access check unavailable");
   const path = IAM_BUNDLED ? "/api/v1/bundled/roster" : "/pilot/access";
+  const response = await fetch(IAM_ORIGIN + path, {
+    method: "POST",
+    headers: { authorization: "Bearer " + token },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new Error("IAM access check unavailable");
+  const result = roster.safeParse(await response.json().catch(() => null));
+  if (!result.success || result.data.issuer !== OIDC_ISSUER) throw new Error("Invalid IAM access response");
+  return result.data;
+}
+
+/** IAM can withdraw a local assignment, never grant one. */
+export async function refreshPilot(db: Db) {
+  if (!config().IAM_BUNDLED && !config().IAM_PILOT_TOKEN) return;
   await db.transaction(async (tx) => {
     // At most one poll in flight. Date the result from BEFORE the read, never from delivery.
     const [lock] = await tx
@@ -25,16 +41,7 @@ export async function refreshPilot(db: Db) {
       .from(settings)
       .where(eq(settings.key, AUTHORITY));
     if (!lock?.held) return;
-    const response = await fetch(IAM_ORIGIN + path, {
-      method: "POST",
-      headers: { authorization: "Bearer " + token },
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!response.ok) throw new Error("IAM access check unavailable");
-    const result = roster.safeParse(await response.json().catch(() => null));
-    if (!result.success || result.data.issuer !== OIDC_ISSUER) throw new Error("Invalid IAM access response");
+    const rosterNow = await readRoster();
     // Serialize the new roster with sign-in and local assignments.
     await tx.select().from(settings).where(eq(settings.key, AUTHORITY)).for("update");
     await requireAuthority(tx);
@@ -48,15 +55,11 @@ export async function refreshPilot(db: Db) {
       if (
         sub &&
         (!previous.success ||
-          !result.data.subjects[sub] ||
-          previous.data.subjects[sub] !== result.data.subjects[sub])
+          !rosterNow.subjects[sub] ||
+          previous.data.subjects[sub] !== rosterNow.subjects[sub])
       )
         await assignLocal(tx, null, id, { subject: sub, role: null, teams: [] });
     }
-    const values = { value: result.data, updatedAt: sql`transaction_timestamp()` };
-    await tx
-      .insert(settings)
-      .values({ key: PILOT_ROSTER, ...values })
-      .onConflictDoUpdate({ target: settings.key, set: values });
+    await putSetting(tx, PILOT_ROSTER, rosterNow);
   });
 }
