@@ -193,8 +193,11 @@ other systems blocked. The commands contact the target IAM over HTTPS.
    the verified ZITADEL subject. Never infer ownership from an email.
    For every enabled person with a role, enter that unique numeric
    subject as a JSON **string** in `to`. Keep `to` null for disabled
-   people and those without a role. Confirm each existing role and list
-   of team IDs. Check team names, shares and proposed keys. Active teams
+   people and those without a role. These records stay disabled and
+   block future sign-in with the same email. Before freezing the source,
+   verify each person who needs access and assign the intended role
+   there. Then take a new copy and review it. Confirm each existing role
+   and list of team IDs. Check team names, shares and proposed keys. Active teams
    become local and inactive teams stay retired. Set `reviewed` to
    `true` for every approved person and team. Keep all other values
    and the order unchanged. Store the file privately outside Git.
