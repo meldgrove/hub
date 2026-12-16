@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
 import type { Actor } from "@hub/shared/api/handbook/common";
 import type {
   LockHolder,
@@ -242,7 +242,7 @@ function revisionQuery(tx: DbOrTx, visibility: Visibility) {
     .leftJoin(changeSets, visibleChangeSetOf(visibility));
 }
 
-/** A page's revisions, newest first, one page of the list at a time. */
+/** The revisions of a page the viewer may see, newest first, one page of the list at a time. */
 export async function listRevisions(
   tx: DbOrTx,
   principal: Principal,
@@ -250,13 +250,14 @@ export async function listRevisions(
   options: { limit: number; offset: number },
 ): Promise<{ items: RevisionSummary[]; total: number }> {
   const visibility = await visibilityOf(tx, principal);
+  const seen = and(eq(pageRevisions.pageId, pageId), visibility.revisions());
   const [rows, [total]] = await Promise.all([
     revisionQuery(tx, visibility)
-      .where(eq(pageRevisions.pageId, pageId))
+      .where(seen)
       .orderBy(desc(pageRevisions.number))
       .limit(options.limit)
       .offset(options.offset),
-    tx.select({ value: count() }).from(pageRevisions).where(eq(pageRevisions.pageId, pageId)),
+    tx.select({ value: count() }).from(pageRevisions).where(seen),
   ]);
   return { items: rows.map(revisionSummary), total: total?.value ?? 0 };
 }
@@ -268,20 +269,20 @@ export async function getRevision(
   number: number,
 ): Promise<Revision> {
   const visibility = await visibilityOf(tx, principal);
-  const [row] = await revisionQuery(tx, visibility).where(
-    and(eq(pageRevisions.pageId, pageId), eq(pageRevisions.number, number)),
-  );
+  const seen = and(eq(pageRevisions.pageId, pageId), visibility.revisions());
+  const [row] = await revisionQuery(tx, visibility).where(and(seen, eq(pageRevisions.number, number)));
   if (!row) throw notFound("No such revision");
-  // The file of this revision and of the one before it, for a diff.
-  const files = await tx
-    .select({ number: pageRevisions.number, markdown: pageRevisions.markdown })
+  // The file of this revision and, for a diff, of the one the viewer saw before it.
+  const [file, previous] = await tx
+    .select({ markdown: pageRevisions.markdown })
     .from(pageRevisions)
-    .where(and(eq(pageRevisions.pageId, pageId), inArray(pageRevisions.number, [number, number - 1])));
-  const fileOf = (wanted: number) => files.find((file) => file.number === wanted)?.markdown ?? null;
+    .where(and(seen, lte(pageRevisions.number, number)))
+    .orderBy(desc(pageRevisions.number))
+    .limit(2);
   return {
     ...revisionSummary(row),
-    markdown: fileOf(number) ?? "",
-    previousMarkdown: fileOf(number - 1),
+    markdown: file?.markdown ?? "",
+    previousMarkdown: previous?.markdown ?? null,
   };
 }
 
@@ -303,7 +304,13 @@ export async function recentRevisions(
     .innerJoin(spaces, eq(spaces.id, pages.spaceId))
     .leftJoin(users, eq(users.id, pageRevisions.authorId))
     .leftJoin(changeSets, visibleChangeSetOf(visibility))
-    .where(and(visibility.livePages(), options.spaceId ? eq(pages.spaceId, options.spaceId) : undefined))
+    .where(
+      and(
+        visibility.livePages(),
+        visibility.revisions(),
+        options.spaceId ? eq(pages.spaceId, options.spaceId) : undefined,
+      ),
+    )
     .orderBy(desc(pageRevisions.createdAt), desc(pageRevisions.number))
     .limit(options.limit);
   return rows.map((row) => ({

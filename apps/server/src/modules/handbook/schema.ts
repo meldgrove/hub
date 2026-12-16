@@ -221,6 +221,12 @@ export const pageRevisions = pgTable(
     /** The AI app, e.g. "Claude". */
     clientName: text("client_name"),
     changeSetId: uuid("change_set_id"),
+    /**
+     * Only for those who see drafts: the page was a draft, or below one, when
+     * this version was saved. The newest version of a page that is published by
+     * now is for its readers all the same (`Visibility.revisions`).
+     */
+    hidden: boolean("hidden").notNull().default(false),
     message: text("message"),
     added: integer("added").notNull().default(0),
     removed: integer("removed").notNull().default(0),

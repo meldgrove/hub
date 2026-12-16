@@ -466,6 +466,9 @@ admins choose owners and access but read and edit like everyone else; AI
 apps only propose). `spaces/visibility.ts` turns that into the SQL
 conditions every list, count and read uses: drafts, the pages below them,
 the trash and change sets that touch them only for the space's editors.
+`handbook_page_revisions.hidden` records at each save whether readers could
+see the page; `Visibility.revisions` keeps these revisions from them after the
+page is published, except its newest one.
 
 The routes (`routes/`) act as a `Principal` (`principal.ts`): the signed-in
 person in the web app, or, for the MCP tools, the person an AI app acts for.

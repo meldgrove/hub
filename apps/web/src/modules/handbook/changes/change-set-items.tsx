@@ -49,7 +49,10 @@ function ItemDetails(props: { changeSet: ChangeSet; item: ChangeSetItem; page: C
   const [view, setView] = useState<"diff" | "preview">("diff");
   const liveChanged = page.base !== null && page.live !== null && page.base !== page.live;
   const [compare, setCompare] = useState<"base" | "live">("base");
-  const before = compare === "live" ? (page.live ?? "") : (page.base ?? page.live ?? "");
+  const before =
+    compare === "live"
+      ? (page.live ?? "")
+      : (page.base ?? (item.action === "delete" ? page.live : null) ?? "");
   const after = page.proposed ?? "";
   const preview = page.proposed ? previewOf(page.proposed) : null;
 

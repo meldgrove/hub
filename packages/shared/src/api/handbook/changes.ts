@@ -141,7 +141,7 @@ export const changeSetUpdateSchema = z.object({
 /** One page as a change set sees it: the live version and the proposed one. */
 export const changeSetPageSchema = z.object({
   item: changeSetItemSchema,
-  /** The file the change started from (base revision); null for new pages. */
+  /** The file the change started from (base revision); null for new pages, and for a reader when it was a draft. */
   base: z.string().nullable(),
   /** The live file now; null for new pages. */
   live: z.string().nullable(),

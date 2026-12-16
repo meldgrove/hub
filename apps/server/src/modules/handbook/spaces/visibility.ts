@@ -27,10 +27,17 @@ export type Visibility = {
   /**
    * SQL condition on `change_sets`: it changes no draft and no page below a
    * live draft (live or in the trash), puts no page below a live draft and,
-   * until it is merged, proposes no draft, unless the viewer sees the drafts
-   * of the space.
+   * until it is merged, proposes no draft; merged, it left no page at an old
+   * version that is hidden from readers. Unless the viewer sees the drafts of
+   * the space.
    */
   changeSets(): SQL;
+  /**
+   * SQL condition on `page_revisions` of a page the viewer may see: readers
+   * could see this version when it was the page's newest, or it is the newest
+   * now, unless the viewer sees the drafts of the space.
+   */
+  revisions(): SQL;
   /** The viewer may see this page (live or in the trash): its status and its ancestors decide. */
   canSeePage(db: DbOrTx, page: PageRef): Promise<boolean>;
   /** 404 for a page the viewer may not see. */
@@ -85,6 +92,27 @@ function draftAbove(spaceId: Column | SQL, path: Column | SQL, except: string[] 
   return sql`exists (select 1 from handbook_pages draft_above where draft_above.space_id = ${spaceId}
     and draft_above.status = 'draft' and draft_above.deleted_at is null
     and starts_with(${path}, draft_above.path || '/')${seen})`;
+}
+
+/**
+ * SQL, for a new revision of a page that has its new status and path already:
+ * readers cannot see the page now. A page in the trash counts as if it were live.
+ */
+export function pageHidden(pageId: string): SQL<boolean> {
+  return sql<boolean>`(select p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)}
+    from handbook_pages p where p.id = ${pageId})`;
+}
+
+/**
+ * Call before live pages change: the newest version of those that readers can
+ * see now stays visible to them once it is an old one. It was hidden when it
+ * was saved below a draft that is published by now.
+ */
+export async function keepShownRevisions(tx: DbOrTx, pageIds: string[]): Promise<void> {
+  if (pageIds.length === 0) return;
+  await tx.execute(sql`update handbook_page_revisions r set hidden = false from handbook_pages p
+    where p.id in (${idList(pageIds)}) and r.page_id = p.id and r.number = p.revision and r.hidden
+      and p.deleted_at is null and p.status <> 'draft' and not ${draftAbove(sql`p.space_id`, sql`p.path`)}`);
 }
 
 /**
@@ -147,11 +175,16 @@ function visibility(readable: ReadonlySet<string>, draftSpaces: ReadonlySet<stri
     const space = sql`"handbook_change_sets"."space_id"`;
     // The page an item changes (none for new pages), and the path it puts a page at.
     // A file that would make its page a draft (i.draft) is as private as a draft, for
-    // as long as it is a proposal: after the merge the page itself decides.
+    // as long as it is a proposal: after the merge the last version it saved of each
+    // page decides (a merge can save a page and then move it out from below a draft).
     const hidesNothing = sql`not exists (select 1 from handbook_change_set_items i left join handbook_pages p on p.id = i.page_id
       where i.change_set_id = "handbook_change_sets"."id"
         and (p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)} or ${draftAbove(space, sql`i.path`)}
-          or (i.draft and "handbook_change_sets"."status" <> 'merged')))`;
+          or (i.draft and "handbook_change_sets"."status" <> 'merged')))
+      and not exists (select 1 from handbook_page_revisions r join handbook_pages p on p.id = r.page_id
+        where r.change_set_id = "handbook_change_sets"."id" and r.hidden and r.number <> p.revision
+          and not exists (select 1 from handbook_page_revisions later where later.page_id = r.page_id
+            and later.change_set_id = r.change_set_id and later.number > r.number))`;
     const seen = ids.length === 0 ? hidesNothing : sql`(${hidesNothing} or ${space} in (${idList(ids)}))`;
     return and(inReadable(space), seen)!;
   };
@@ -173,6 +206,13 @@ function visibility(readable: ReadonlySet<string>, draftSpaces: ReadonlySet<stri
         : sql`false`;
     },
     changeSets: changeSetCondition,
+    revisions() {
+      // Written with the table name, see PAGES.
+      const seen = ids.length > 0 ? sql` or p.space_id in (${idList(ids)})` : sql``;
+      return sql`(not "handbook_page_revisions"."hidden" or exists (select 1 from handbook_pages p
+        where p.id = "handbook_page_revisions"."page_id"
+          and (p.revision = "handbook_page_revisions"."number"${seen})))`;
+    },
     canSeePage,
     async assertPage(db, page) {
       if (!(await canSeePage(db, page))) throw notFound("No such page");

@@ -23,6 +23,7 @@ import type { Principal } from "../principal";
 import { AppError, conflict, notFound, validationError } from "../../../http/errors";
 import { markFilesUsed } from "../files";
 import { schemaOf, type SpaceRow } from "../spaces/access";
+import { keepShownRevisions, pageHidden, type Visibility } from "../spaces/visibility";
 import { pageLinksOf } from "./analyze";
 
 /**
@@ -138,11 +139,17 @@ export async function findPageByPathOrRedirect(
   return redirect?.page ?? null;
 }
 
-export async function revisionMarkdown(tx: DbOrTx, pageId: string, number: number): Promise<string | null> {
+/** The file of a revision; null when there is none, or `viewer` may not see it. */
+export async function revisionMarkdown(
+  tx: DbOrTx,
+  pageId: string,
+  number: number,
+  viewer?: Visibility,
+): Promise<string | null> {
   const [row] = await tx
     .select({ markdown: pageRevisions.markdown })
     .from(pageRevisions)
-    .where(and(eq(pageRevisions.pageId, pageId), eq(pageRevisions.number, number)));
+    .where(and(eq(pageRevisions.pageId, pageId), eq(pageRevisions.number, number), viewer?.revisions()));
   return row?.markdown ?? null;
 }
 
@@ -203,6 +210,7 @@ async function resolveIncomingLinks(tx: DbOrTx, space: SpaceRow, pageId: string,
     .where(and(eq(pageLinks.toSpaceSlug, space.slug), inArray(pageLinks.toPath, paths)));
 }
 
+/** Call after the page has its new status and path: they decide whether readers see this version. */
 async function insertRevision(
   tx: DbOrTx,
   input: {
@@ -227,6 +235,7 @@ async function insertRevision(
     via: input.author.via,
     clientName: input.author.clientName,
     changeSetId: input.author.changeSetId ?? null,
+    hidden: pageHidden(input.page.id),
     message: input.author.message ?? null,
     added: stats.added,
     removed: stats.removed,
@@ -268,6 +277,7 @@ export async function saveLivePage(
   }
   if (file.markdown === page.markdown) return { page, changed: false, merged };
 
+  await keepShownRevisions(tx, [page.id]);
   const number = page.revision + 1;
   const columns = derivedColumns(file.page, space);
   const [updated] = await tx
@@ -457,6 +467,11 @@ export async function moveLivePage(
     .orderBy(asc(pages.path))
     .for("update");
   const oldPath = page.path;
+  // All of them first: the drafts above a page may be among the moved ones.
+  await keepShownRevisions(
+    tx,
+    moved.map((item) => item.id),
+  );
   for (const item of moved) {
     const path = item.id === page.id ? newPath : `${newPath}${item.path.slice(oldPath.length)}`;
     checkPath(path);
@@ -509,6 +524,7 @@ export async function deleteLivePage(tx: DbOrTx, input: { space: SpaceRow; page:
     .where(and(eq(pages.parentId, page.id), isNull(pages.deletedAt)))
     .limit(1);
   if (child) throw conflict("Move or delete its sub-pages first", "has_children");
+  await keepShownRevisions(tx, [page.id]);
   const number = page.revision + 1;
   await tx
     .update(pages)

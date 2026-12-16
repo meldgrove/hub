@@ -157,7 +157,7 @@ export type RevisionList = z.infer<typeof revisionListSchema>;
 
 export const revisionSchema = revisionSummarySchema.extend({
   markdown: z.string(),
-  /** The previous revision's file, for a diff; null for the first. */
+  /** The file of the revision the viewer sees before this one, for a diff; null for the first. */
   previousMarkdown: z.string().nullable(),
 });
 export type Revision = z.infer<typeof revisionSchema>;
