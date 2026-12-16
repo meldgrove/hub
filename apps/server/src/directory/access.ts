@@ -22,6 +22,7 @@ export function configuredAuthority() {
     issuer,
     client,
     mode: config().IAM_NATIVE ? "native" : mode,
+    ...(config().IAM_BUNDLED && { bundled: config().IAM_ORIGIN, app: config().APP_URL }),
     ...(config().IAM_PILOT_TOKEN && { pilot: config().IAM_ORIGIN }),
   };
 }
@@ -59,6 +60,8 @@ function pinned() {
 /** The caller holds this shared lock through sign-in, sync or assignment. */
 export async function requireAuthority(tx: Tx) {
   const [authority] = await tx.select({ key: settings.key }).from(settings).where(pinned()).for("share");
+  if (!authority && config().IAM_BUNDLED)
+    throw conflict("Bundled IAM requires a fresh installation with its original hosts and client");
   if (!authority && config().IAM_NATIVE)
     throw conflict("IAM native sign-in requires a fresh installation with its original issuer and client");
   if (!authority)
@@ -70,30 +73,38 @@ const SYNC_MARGIN_SECONDS = 5 * 60;
 
 /** Maximum age of a successful directory check. Keycloak may miss one scheduled sync. */
 export function roleMaxAgeSeconds() {
-  if (config().IAM_NATIVE) return 15 * 60;
+  if (config().iamSessions) return 15 * 60;
   const { DIRECTORY, DIRECTORY_SYNC_MINUTES } = config();
   return DIRECTORY === "keycloak" ? 2 * DIRECTORY_SYNC_MINUTES * 60 + SYNC_MARGIN_SECONDS : 7 * 24 * 60 * 60;
 }
 
 /** Whether the Hub renews an old check by itself. Otherwise the person must sign in again. */
-export const renewsChecks = () => config().IAM_NATIVE || config().DIRECTORY === "keycloak";
+export const renewsChecks = () => config().iamSessions || config().DIRECTORY === "keycloak";
 
 export const PILOT_ROSTER = "iam_pilot_roster";
 
 // Independent of the last OIDC sign-in. A new session cannot refresh IAM's decision.
-export function pilotAccess(subject: string | typeof users.directoryId) {
-  if (!config().IAM_PILOT_TOKEN) return undefined;
+export function rosterAccess(
+  subject: string | typeof users.directoryId,
+  revision?: string | typeof users.nativeRights,
+) {
+  if (!config().IAM_PILOT_TOKEN && !config().IAM_BUNDLED) return undefined;
+  const listed =
+    revision === undefined
+      ? sql`(${settings.value} -> 'subjects') ? ${subject}::text`
+      : sql`(${settings.value} -> 'subjects' ->> ${subject}::text) = ${revision}`;
   return sql`exists (select 1 from ${settings} where ${settings.key} = ${PILOT_ROSTER}
     and ${settings.updatedAt} <= statement_timestamp()
     and ${settings.updatedAt} > statement_timestamp() - interval '15 minutes'
-    and (${settings.value} -> 'subjects') ? ${subject}::text)`;
+    and ${settings.value} ->> 'issuer' = ${config().OIDC_ISSUER}
+    and ${listed})`;
 }
 
 /** All staff access paths use the same authority, role source and freshness checks. */
 export function assignedStaff() {
   return and(
     sql`exists (select 1 from ${settings} where ${pinned()})`,
-    pilotAccess(users.directoryId),
+    rosterAccess(users.directoryId, config().IAM_BUNDLED ? users.nativeRights : undefined),
     eq(users.staffDisabled, false),
     isNotNull(users.directoryId),
     eq(users.roleSource, configuredSource()),
@@ -135,7 +146,7 @@ export function currentStaffSession(now = new Date()) {
   return and(
     currentStaff(now),
     gt(sessions.expiresAt, now),
-    config().IAM_NATIVE
+    config().iamSessions
       ? and(
           eq(sessions.nativeRights, users.nativeRights),
           isNotNull(sessions.oidcSid),

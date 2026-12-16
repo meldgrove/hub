@@ -97,6 +97,8 @@ const schema = z
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),
     OIDC_CLIENT_SECRET: z.string().min(1),
+    IAM_BUNDLED: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
+    IAM_ZITADEL_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
     IAM_PILOT_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
     /** A fresh installation using only the IAM passkey issuer. Fail closed on typos. */
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
@@ -219,6 +221,42 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
     const issuer = URL.parse(value.OIDC_ISSUER);
+    if (
+      value.IAM_BUNDLED !== Boolean(value.IAM_ZITADEL_TOKEN) ||
+      value.IAM_ZITADEL_TOKEN === value.OIDC_CLIENT_SECRET
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["IAM_ZITADEL_TOKEN"],
+        message: "Use a dedicated token only with IAM_BUNDLED=1",
+      });
+    if (value.IAM_BUNDLED) {
+      if (value.DIRECTORY !== "local" || value.IAM_NATIVE || value.IAM_PILOT_TOKEN || !value.OIDC_PKCE)
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_BUNDLED"],
+          message: "Bundled IAM needs DIRECTORY=local, PKCE and no native or pilot settings",
+        });
+      const origins = new Set<string>();
+      for (const name of ["APP_URL", "OIDC_ISSUER", "IAM_ORIGIN"] as const) {
+        const url = value[name] && URL.parse(value[name]);
+        // Check the original spelling too. Navigation accepts a trailing slash and normalizes it.
+        if (
+          !url ||
+          url.origin !== process.env[name] ||
+          url.protocol !== "https:" ||
+          url.port ||
+          !z.hostname().safeParse(url.hostname).success ||
+          !url.hostname.includes(".") ||
+          url.hostname.endsWith(".") ||
+          url.hostname.endsWith(".localhost") ||
+          z.ipv4().safeParse(url.hostname).success ||
+          origins.has(url.origin)
+        )
+          ctx.addIssue({ code: "custom", path: [name], message: "Use a distinct bare HTTPS host name" });
+        if (url) origins.add(url.origin);
+      }
+    }
     if (value.IAM_PILOT_TOKEN) {
       const port = issuer?.port ? ":" + issuer.port : "";
       if (
@@ -360,6 +398,8 @@ export type GitHubConfig = {
 };
 
 export type Config = z.infer<typeof schema> & {
+  /** Native IAM and bundled ZITADEL both check browser and personal access through IAM. */
+  iamSessions: boolean;
   /** Null when the GitHub App is not set up. */
   github: GitHubConfig | null;
   /** Null when search by meaning is off. */
@@ -388,6 +428,8 @@ export function config(): Config {
   const value = parsed.data;
   cached = {
     ...value,
+    iamSessions: value.IAM_NATIVE || value.IAM_BUNDLED,
+    ...(value.IAM_BUNDLED && { OIDC_SCOPES: "openid email profile" }),
     ...(value.IAM_NATIVE && {
       OIDC_SCOPES: "openid profile email groups",
       GROUP_ADMINS: null,

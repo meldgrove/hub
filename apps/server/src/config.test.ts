@@ -41,6 +41,71 @@ describe("staff sign-in", () => {
     expect(withEnv("IAM_ORIGIN", "https://other.localhost")).toThrow(/IAM_PILOT_TOKEN/);
   });
 
+  it("accepts bundled sign-in only with the explicit mode, PKCE, a separate token and three public hosts", () => {
+    const token = "b".repeat(64);
+    const valid = {
+      ...initial,
+      IAM_BUNDLED: "1",
+      IAM_ZITADEL_TOKEN: token,
+      APP_URL: "https://hub.example.org",
+      IAM_ORIGIN: "https://iam.example.org",
+      OIDC_ISSUER: "https://login.example.org",
+      DIRECTORY: "local",
+      OIDC_SCOPES: "groups offline_access",
+    };
+    process.env = { ...valid };
+    resetConfigForTests();
+    expect(config()).toMatchObject({
+      IAM_BUNDLED: true,
+      IAM_NATIVE: false,
+      iamSessions: true,
+      OIDC_SCOPES: "openid email profile",
+    });
+    for (const change of [
+      { IAM_BUNDLED: "" },
+      { IAM_BUNDLED: "yes" },
+      { IAM_NATIVE: "1" },
+      { IAM_PILOT_TOKEN: token },
+      { OIDC_PKCE: "false" },
+      { DIRECTORY: "oidc" },
+      { IAM_ZITADEL_TOKEN: "" },
+      { IAM_ZITADEL_TOKEN: "A".repeat(64) },
+      { OIDC_CLIENT_SECRET: token },
+      { IAM_ORIGIN: "" },
+      { APP_URL: valid.IAM_ORIGIN },
+      { OIDC_ISSUER: valid.APP_URL },
+      { IAM_ORIGIN: valid.OIDC_ISSUER },
+    ]) {
+      process.env = { ...valid, ...change };
+      resetConfigForTests();
+      expect(config).toThrow();
+    }
+    for (const invalid of [
+      "https://localhost",
+      "https://hub.localhost",
+      "https://hub.localhost.",
+      "https://127.0.0.2",
+      "https://[::1]",
+      "https://[::ffff:7f00:1]",
+      "http://host.example.org",
+      "https://host.example.org:8443",
+      "https://host.example.org:443",
+      "https://host.example.org/",
+      "https://host.example.org/path",
+      "https://host.example.org?query",
+      "https://host.example.org#hash",
+      "https://user@host.example.org",
+      "https://host.example.org.",
+      "https://Host.example.org",
+      " https://host.example.org",
+    ]) {
+      for (const field of ["APP_URL", "IAM_ORIGIN", "OIDC_ISSUER"]) {
+        process.env = { ...valid };
+        expect(withEnv(field, invalid)).toThrow(new RegExp(field));
+      }
+    }
+  });
+
   it("uses the external provider by default and rejects ambiguous native IAM settings", () => {
     expect(config().IAM_NATIVE).toBe(false);
     expect(withEnv("IAM_NATIVE", "enabled")).toThrow(/IAM_NATIVE/);

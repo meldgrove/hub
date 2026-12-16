@@ -6,7 +6,7 @@ import { audit } from "../core/audit";
 import type { Tx } from "../db/client";
 import { users } from "../db/schema";
 import { conflict, forbidden } from "../http/errors";
-import { currentStaff, pilotAccess, requireAuthority, revokeStaff } from "./access";
+import { currentStaff, rosterAccess, requireAuthority, revokeStaff } from "./access";
 import { setUserTeams, upsertTeam } from "./teams";
 
 export function localTeamKey(name: string) {
@@ -31,7 +31,7 @@ export async function assignLocal(tx: Tx, actor: UserPrincipal | null, id: strin
   const [person] = await tx
     .select()
     .from(users)
-    .where(and(eq(users.id, id), input.role ? pilotAccess(input.subject) : undefined))
+    .where(and(eq(users.id, id), input.role ? rosterAccess(input.subject) : undefined))
     .for("update");
   if (!person || person.staffDisabled || person.directoryId !== input.subject)
     throw conflict("The OIDC identity has changed or is disabled");
@@ -45,6 +45,7 @@ export async function assignLocal(tx: Tx, actor: UserPrincipal | null, id: strin
     .update(users)
     .set({
       role: input.role,
+      ...(config().IAM_BUNDLED && { nativeRights: null }),
       roleSource: input.role ? "local" : null,
       // Record an explicit denial. A new role must be confirmed by a fresh OIDC sign-in.
       roleCheckedAt: input.role ? null : new Date(),

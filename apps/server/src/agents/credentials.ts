@@ -168,7 +168,7 @@ export async function checkCredentialOwner(
   token: string,
   kind: "oauth_access" | "oauth_refresh",
 ) {
-  if (!config().IAM_NATIVE) return;
+  if (!config().iamSessions) return;
   const owner = db
     .select({ id: credentials.userId })
     .from(credentials)
@@ -180,7 +180,7 @@ export async function checkCredentialOwner(
         gt(credentials.expiresAt, new Date()),
       ),
     );
-  await refreshNative(db, inArray(users.id, owner));
+  return refreshNative(db, inArray(users.id, owner), { grant: kind === "oauth_refresh" });
 }
 
 /** Removes tokens of connected apps that expired more than a week ago. */

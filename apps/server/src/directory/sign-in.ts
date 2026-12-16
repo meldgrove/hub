@@ -6,11 +6,15 @@ import { users } from "../db/schema";
 import { logger } from "../logger";
 import { jwtClaims } from "./claims";
 import { roleFromGroups, teamsFromGroups } from "./groups";
-import { browserStillOpen, pilotAccess, requireAuthority, revokeStaff } from "./access";
+import { browserStillOpen, rosterAccess, requireAuthority, revokeStaff } from "./access";
 import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
-import { nativeSession, nativeStatus } from "./native";
+import { type bundledSession, nativeSession, nativeStatus } from "./native";
 
-export type SignInTokens = { idToken?: string | null; accessToken?: string | null };
+export type SignInTokens = {
+  idToken?: string | null;
+  accessToken?: string | null;
+  bundled?: Awaited<ReturnType<typeof bundledSession>>;
+};
 
 export type SignInGroups = {
   source: "directory" | "sign_in";
@@ -62,8 +66,11 @@ export async function admit(
   const identity = identityClaims(tokens.idToken);
   if (!identity) return null;
   const { claims, subject } = identity;
-  const checkedAt = new Date();
+  const bundled = config().IAM_BUNDLED ? tokens.bundled : null;
+  if (config().IAM_BUNDLED && bundled?.sub !== subject) return null;
+  const checkedAt = bundled?.checkedAt ?? new Date();
   const native = config().IAM_NATIVE ? nativeSession(tokens.idToken, claims) : null;
+  const browser = native ?? bundled;
   let memberOf: string[] = [];
   let keycloakTeams: { id: string; name: string }[] | undefined;
   if (config().IAM_NATIVE) {
@@ -90,12 +97,13 @@ export async function admit(
       .where(
         and(
           eq(users.id, userId),
-          pilotAccess(subject),
-          native ? browserStillOpen(subject, native.sid) : undefined,
+          rosterAccess(subject, bundled?.rights),
+          browser ? browserStillOpen(subject, browser.sid) : undefined,
         ),
       )
       .for("update");
     if (!user || user.staffDisabled || (user.directoryId && user.directoryId !== subject)) return null;
+    if (bundled && user.role && user.role !== "member" && !bundled.protected) return null;
     if (native && user.nativePrivilege && !native.protected) return null;
     if (user.roleCheckedAt && user.roleCheckedAt > checkedAt) return null;
     if (!user.directoryId) {
@@ -112,7 +120,7 @@ export async function admit(
         : user.roleSource === "local" && user.directoryId === subject
           ? (roleSchema.safeParse(user.role).data ?? null)
           : null;
-    if (user.role && (user.role !== role || (native && native.rights !== user.nativeRights)))
+    if (user.role && (user.role !== role || (browser && browser.rights !== user.nativeRights)))
       await revokeStaff(tx, [userId]);
     await tx
       .update(users)
@@ -121,7 +129,7 @@ export async function admit(
         role,
         roleSource: role ? (groups?.source ?? "local") : null,
         roleCheckedAt: checkedAt,
-        nativeRights: native?.rights ?? null,
+        nativeRights: browser?.rights ?? null,
         updatedAt: sql`now()`,
       })
       .where(eq(users.id, userId));
