@@ -1,20 +1,23 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb, type Tx } from "../../../db/client";
-import { pages, spaces } from "../schema";
+import { pageRevisions, pages, spaces } from "../schema";
 import type { Principal } from "../principal";
 import { spaceContext } from "../spaces/access";
 import { updateSpace } from "../spaces/service";
-import { createPage, createSpace, createUser, resetDatabase } from "../../../test/handbook";
+import { createPage, createSpace, createUser, request, resetDatabase } from "../../../test/handbook";
 import { blockedOrDone, heldTransaction, settle } from "../../../test/concurrency";
 import {
   createLivePage,
   deleteLivePage,
   lockPage,
+  lockSpaceForWrite,
   moveLivePage,
   restoreDeletedPage,
   saveLivePage,
 } from "./core";
+
+vi.mock("../../../auth/resolve", () => import("../../../test/resolve-mock"));
 
 /**
  * Writes that race each other, in a fixed order: the first transaction
@@ -136,6 +139,64 @@ describe("page core races", () => {
     );
     expect(result).toMatchObject({ ok: false, error: { status: 422 } });
     expect((await pageAt(child.id)).deletedAt).not.toBeNull();
+  });
+
+  describe("with a version readers have read", () => {
+    const text = async (tx: Tx, space: Space, pageId: string, body: string) => {
+      await lockSpaceForWrite(tx, space.id);
+      const page = await lockPage(tx, pageId);
+      const markdown = `${file(page.title)}\n${body}\n`;
+      return saveLivePage(tx, { space, page, markdown, baseRevision: page.revision, author });
+    };
+    const published = async (pageId: string) =>
+      (
+        await getDb()
+          .select({ number: pageRevisions.number, published: pageRevisions.published })
+          .from(pageRevisions)
+          .where(eq(pageRevisions.pageId, pageId))
+          .orderBy(pageRevisions.number)
+      ).map((row) => row.published);
+
+    it("keeps it on record when another write in the space is rolled back meanwhile", async () => {
+      const space = await createSpace();
+      const x = await createPage(space, { title: "X", slug: "x" });
+      const y = await createPage(space, { title: "Y", slug: "y" });
+      const held = heldTransaction((tx) => text(tx, space, x.id, "Two."));
+      await held.ready;
+      const saving = settle(getDb().transaction((tx) => text(tx, space, y.id, "Two.")));
+      expect(await blockedOrDone(saving)).toBe("blocked");
+      await held.rollBack();
+      expect((await saving).ok).toBe(true);
+      // The newest version is on record with the next write.
+      expect(await published(y.id)).toEqual([true, false]);
+    });
+
+    it("lets nobody save a page in the middle of a write to several", async () => {
+      const editor = await createUser();
+      const space = await createSpace({ members: { [editor.id]: "editor" } });
+      const x = await createPage(space, { title: "X", slug: "x" });
+      const y = await createPage(space, { title: "Y", slug: "y", body: "One.\n" });
+      const halfway = Promise.withResolvers<void>();
+      const goOn = Promise.withResolvers<void>();
+      const held = heldTransaction(async (tx) => {
+        await text(tx, space, x.id, "Two.");
+        halfway.resolve();
+        await goOn.promise;
+        await text(tx, space, y.id, "One.\n\nBy the first.");
+      });
+      await halfway.promise;
+      const saving = request("PUT", `/api/v1/handbook/pages/${y.id}`, {
+        userId: editor.id,
+        body: { markdown: y.markdown.replace("One.", "One more."), baseRevision: 1 },
+      });
+      expect(await blockedOrDone(saving)).toBe("blocked");
+      // The editor waits for the space, not with a lock on the page: the first writer gets it.
+      goOn.resolve();
+      await held.ready;
+      await held.commit();
+      expect((await saving).body).toMatchObject({ revision: 3 });
+      expect(await published(y.id)).toEqual([true, true, false]);
+    });
   });
 
   describe("with a property that goes away", () => {

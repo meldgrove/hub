@@ -679,12 +679,15 @@ describe("change sets", () => {
     expect((await ed.put(own, { pageId: mineId, markdown: plan })).status).toBe(200);
     expect((await rea.get(own)).status).toBe(404);
 
-    // Once merged, the page decides: hidden while it is a draft, readable when it is published.
+    // Merged, it shows a version saved as a draft: like that version, it stays with the editors
+    // when the page is published.
     await request("POST", `/api/v1/handbook/change-sets/${own}/submit`, { userId: editor.id, body: {} });
     expect((await mergeChangeSet(own, { userId: editor.id })).status).toBe(200);
     expect((await rea.get(own)).status).toBe(404);
     await liveSave(mineId, plan.replace("status: draft\n", ""), 1);
-    expect((await rea.get(own)).status).toBe(200);
+    expect((await rea.get(own)).status).toBe(404);
+    expect(await rea.list()).not.toContainEqual(expect.objectContaining({ number: own }));
+    expect((await ed.get(own)).status).toBe(200);
   });
 
   it("merges a suggestion from the revision it was written from, keeping live changes and moves", async () => {

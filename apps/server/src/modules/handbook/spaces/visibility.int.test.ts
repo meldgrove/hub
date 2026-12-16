@@ -18,6 +18,7 @@ import {
   createTeam,
   createToken,
   createUser,
+  mergeChangeSet,
   request,
   resetDatabase,
   testApp,
@@ -639,6 +640,232 @@ describe("read paths hide drafts from those who may not see them", () => {
       expect(await history(userId)).not.toMatch(/Laptop|Reorg|Plan|Printer/);
     }
     expect(await history(editor.id)).toContain("Printer swap");
+  });
+
+  /** What the viewer reads of a page's old versions: history, one version, recent changes. */
+  async function versionsOf(pageId: string, viewer: Viewer) {
+    const url = `/api/v1/handbook/pages/${pageId}/revisions`;
+    const list = await request("GET", url, viewer);
+    expect(list.status).toBe(200);
+    const numbers = list.body.items.map((item: { number: number }) => item.number) as number[];
+    expect(list.body.total).toBe(numbers.length);
+    const recent = await request("GET", "/api/v1/handbook/recent?limit=50", viewer);
+    expect(
+      recent.body.items
+        .filter((item: { page: { id: string } }) => item.page.id === pageId)
+        .map((item: { revision: { number: number } }) => item.revision.number)
+        .sort((a: number, b: number) => b - a),
+    ).toEqual(numbers);
+    const read = async (number: number) => await request("GET", `${url}/${number}`, viewer);
+    return { numbers, read };
+  }
+
+  it("keeps versions saved as a draft from readers after the page is published", async () => {
+    const { editor, reader, admin, editorAgent, plan } = await setup();
+    const url = `/api/v1/handbook/pages/${plan.id}`;
+    const save = async (baseRevision: number, body: string, status = "") => {
+      const markdown = file("Plan", body, status && `status: ${status}\n`);
+      const saved = await request("PUT", url, { userId: editor.id, body: { markdown, baseRevision } });
+      expect(saved.status).toBe(200);
+      expect(saved.body.revision).toBe(baseRevision + 1);
+    };
+    await save(1, "Salaries go up by 5%.\n", "draft");
+    // An editor publishes the draft with a change set that takes the numbers out.
+    const created = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: editor.id,
+      body: { space: "it", title: "Publish the plan" },
+    });
+    const changeSet = `/api/v1/handbook/change-sets/${created.body.number}`;
+    const proposed = await request("PUT", `${changeSet}/pages`, {
+      userId: editor.id,
+      body: { pageId: plan.id, markdown: file("Plan", "Salaries go up.\n"), baseRevision: 2 },
+    });
+    expect(proposed.status).toBe(200);
+    expect((await request("GET", changeSet, { userId: reader.id })).status).toBe(404);
+    expect((await mergeChangeSet(created.body.number, { userId: editor.id })).status).toBe(200);
+    await save(3, "Salaries go up in May.\n");
+    // Back to a draft for a while.
+    await save(4, "Salaries go up by 7%.\n", "draft");
+    await save(5, "Salaries go up in June.\n");
+
+    const check = async () => {
+      for (const viewer of [{ userId: reader.id }, { userId: admin.id }]) {
+        const { numbers, read } = await versionsOf(plan.id, viewer);
+        expect(numbers).toEqual([6, 4, 3]);
+        for (const number of [1, 2, 5]) expect((await read(number)).status).toBe(404);
+        // The diff leaves hidden versions out as well.
+        expect((await read(3)).body).toMatchObject({ previousMarkdown: null });
+        expect((await read(4)).body.previousMarkdown).toContain("Salaries go up.");
+        expect((await read(6)).body.previousMarkdown).toContain("in May");
+        // The change set that published the page shows no draft as the text before it.
+        const view = await request("GET", `${changeSet}/pages/${plan.id}`, viewer);
+        expect(view.body).toMatchObject({ base: null, item: { removed: 0 } });
+        expect(view.body.proposed).toContain("Salaries go up.");
+        expect((await request("GET", changeSet, viewer)).body.items[0].removed).toBe(0);
+      }
+      for (const viewer of [{ userId: editor.id }, { token: editorAgent }]) {
+        const { numbers, read } = await versionsOf(plan.id, viewer);
+        expect(numbers).toEqual([6, 5, 4, 3, 2, 1]);
+        expect((await read(3)).body.previousMarkdown).toContain("5%");
+        const view = await request("GET", `${changeSet}/pages/${plan.id}`, viewer);
+        expect(view.body.base).toContain("5%");
+      }
+    };
+    await check();
+
+    // A reader cannot get at a hidden version by suggesting a change to it.
+    const own = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: reader.id,
+      body: { space: "it", title: "Mine" },
+    });
+    const suggest = (baseRevision: number) =>
+      request("PUT", `/api/v1/handbook/change-sets/${own.body.number}/pages`, {
+        userId: reader.id,
+        body: { pageId: plan.id, markdown: file("Plan", "Salaries go up in July.\n"), baseRevision },
+      });
+    const refused = await suggest(2);
+    expect([refused.status, refused.body.error.code]).toEqual([409, "invalid_revision"]);
+    expect((await suggest(4)).status).toBe(200);
+
+    // The migration finds the drafts among versions saved before the column.
+    await getDb().execute(sql`update handbook_page_revisions set published = false`);
+    const migration = await readFile(
+      path.join(migrationsFolder(), "0035_handbook_published_revisions.sql"),
+      "utf8",
+    );
+    await getDb().execute(sql.raw(migration.split("--> statement-breakpoint").at(-1)!));
+    await check();
+  });
+
+  it("keeps versions saved below a draft from readers, but not those they could read", async () => {
+    const { editor, reader, itSpace, plan, belowPlan } = await setup();
+    const save = async (
+      page: { id: string },
+      title: string,
+      baseRevision: number,
+      body: string,
+      extra = "",
+    ) => {
+      const saved = await request("PUT", `/api/v1/handbook/pages/${page.id}`, {
+        userId: editor.id,
+        body: { markdown: file(title, body, extra), baseRevision },
+      });
+      expect(saved.body.revision).toBe(baseRevision + 1);
+    };
+    const seen = async () => (await versionsOf(belowPlan.id, { userId: reader.id })).numbers;
+    await save(belowPlan, "Below plan", 1, "Two.\n");
+    // In the trash and back, still below the draft.
+    const url = `/api/v1/handbook/pages/${belowPlan.id}`;
+    expect((await request("DELETE", url, { userId: editor.id })).status).toBe(204);
+    expect((await request("POST", `${url}/restore`, { userId: editor.id })).status).toBe(200);
+    // The draft moves with the pages below it: still a draft above them.
+    const moved = await request("POST", `/api/v1/handbook/pages/${plan.id}/move`, {
+      userId: editor.id,
+      body: { parentPath: "laptop", slug: "plan" },
+    });
+    expect(moved.status).toBe(200);
+    await save(plan, "Plan", 2, "Published.\n");
+    // The newest version is what readers read now, whenever it was saved.
+    expect(await seen()).toEqual([5]);
+    // It stays visible as an old one.
+    await save(belowPlan, "Below plan", 5, "Six.\n");
+    expect(await seen()).toEqual([6, 5]);
+    // A page that moves below a draft keeps what readers saw before.
+    await createPage(itSpace, { title: "Later", markdown: file("Later", "", "status: draft\n") });
+    const away = await request("POST", `${url}/move`, {
+      userId: editor.id,
+      body: { parentPath: "later", slug: "below-plan" },
+    });
+    expect(away.status).toBe(200);
+    await save(belowPlan, "Below plan", 7, "Eight.\n");
+    const back = await request("POST", `${url}/move`, {
+      userId: editor.id,
+      body: { parentPath: null, slug: "below-plan" },
+    });
+    expect(back.status).toBe(200);
+    expect(await seen()).toEqual([9, 6, 5]);
+    expect((await versionsOf(belowPlan.id, { userId: editor.id })).numbers).toHaveLength(9);
+  });
+
+  it("keeps texts from readers that a merge takes out, or hides, in the same step", async () => {
+    const { editor, reader, itSpace, laptop, plan, belowPlan } = await setup();
+    const merge = async (title: string, changes: object[]) => {
+      const body = { space: "it", title };
+      const created = await request("POST", "/api/v1/handbook/change-sets", { userId: editor.id, body });
+      const url = `/api/v1/handbook/change-sets/${created.body.number}/pages`;
+      for (const change of changes)
+        expect((await request("PUT", url, { userId: editor.id, body: change })).status).toBe(200);
+      expect((await mergeChangeSet(created.body.number, { userId: editor.id })).status).toBe(200);
+    };
+    const readerAgent = await createToken(reader.id);
+    const seen = async (pageId: string) => {
+      const byApp = await versionsOf(pageId, { token: readerAgent });
+      const { numbers, read } = await versionsOf(pageId, { userId: reader.id });
+      expect(byApp.numbers).toEqual(numbers);
+      return { numbers, newest: (await read(numbers[0]!)).body };
+    };
+
+    // Publishes the draft, then takes a text out of the page below it, which was hidden until then.
+    await merge("Publish", [
+      { pageId: plan.id, markdown: file("Plan", "Open.\n") },
+      { pageId: belowPlan.id, markdown: file("Below plan", "Open as well.\n") },
+    ]);
+    const below = await seen(belowPlan.id);
+    expect(below.numbers).toEqual([2]);
+    expect(below.newest.previousMarkdown).toBeNull();
+
+    // Changes a page everyone reads and moves it below a draft: nobody could read the change.
+    await createPage(itSpace, { title: "Later", markdown: file("Later", "", "status: draft\n") });
+    await merge("Hide", [
+      { pageId: laptop.id, path: "later/laptop", markdown: file("Laptop", "We sell them all.\n") },
+    ]);
+    await merge("Show again", [
+      { pageId: laptop.id, path: "laptop", markdown: file("Laptop", "We keep them.\n") },
+    ]);
+    const { numbers, newest } = await seen(laptop.id);
+    // 1: before. 2 and 3: changed, then moved below the draft. 4 and 5: changed there, then moved back.
+    expect(numbers).toEqual([5, 1]);
+    expect(newest.markdown).toContain("We keep them.");
+    expect(newest.previousMarkdown).toContain("Hello.");
+  });
+
+  it("keeps a deletion and its revert visible to readers of the page", async () => {
+    const { editor, reader, laptop } = await setup();
+    const created = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: reader.id,
+      body: { space: "it", title: "No laptops any more" },
+    });
+    const changeSet = `/api/v1/handbook/change-sets/${created.body.number}`;
+    const removed = await request("POST", `${changeSet}/pages/${laptop.id}/delete`, { userId: reader.id });
+    expect(removed.status).toBe(200);
+    expect((await mergeChangeSet(created.body.number, { userId: editor.id })).status).toBe(200);
+    expect((await request("GET", changeSet, { userId: reader.id })).status).toBe(200);
+    const reverted = await request("POST", `${changeSet}/revert`, { userId: editor.id });
+    expect(reverted.status).toBe(200);
+    expect((await request("GET", changeSet, { userId: reader.id })).status).toBe(200);
+    expect((await versionsOf(laptop.id, { userId: reader.id })).numbers).toEqual([3, 2, 1]);
+  });
+
+  it("shows a change set that took a page out from below a draft, without the text before", async () => {
+    const { editor, reader, belowPlan } = await setup();
+    const created = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: editor.id,
+      body: { space: "it", title: "Publish one page" },
+    });
+    const changeSet = `/api/v1/handbook/change-sets/${created.body.number}`;
+    const put = await request("PUT", `${changeSet}/pages`, {
+      userId: editor.id,
+      body: { pageId: belowPlan.id, path: "open-plan", markdown: file("Open plan", "For everyone.\n") },
+    });
+    expect(put.status).toBe(200);
+    expect((await request("GET", changeSet, { userId: reader.id })).status).toBe(404);
+    // The merge saves the file first, still below the draft, then moves the page.
+    expect((await mergeChangeSet(created.body.number, { userId: editor.id })).status).toBe(200);
+    expect((await versionsOf(belowPlan.id, { userId: reader.id })).numbers).toEqual([3]);
+    const view = await request("GET", `${changeSet}/pages/${belowPlan.id}`, { userId: reader.id });
+    expect(view.status).toBe(200);
+    expect(view.body.base).toBeNull();
+    expect(view.body.proposed).toContain("For everyone.");
   });
 
   it("hides the pages below a draft with it until it is published", async () => {

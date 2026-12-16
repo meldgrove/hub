@@ -36,6 +36,7 @@ import {
   updateChangeSet,
 } from "../changes/service";
 import { mergeChangeSet, revertChangeSet } from "../changes/merge";
+import { spaceVisibility } from "../spaces/visibility";
 import { and, eq, isNull } from "drizzle-orm";
 import { changeSetItems, pages } from "../schema";
 
@@ -114,7 +115,7 @@ router.get("/change-sets/:number/pages/by-path", async (c) => {
     }
     throw notFound("This change set does not change a page at that path");
   }
-  return c.json(await changeSetPageView(getDb(), item));
+  return c.json(await changeSetPageView(getDb(), item, spaceVisibility(access.context)));
 });
 
 router.get("/change-sets/:number/pages/:pageId", async (c) => {
@@ -126,7 +127,7 @@ router.get("/change-sets/:number/pages/:pageId", async (c) => {
     .from(changeSetItems)
     .where(and(eq(changeSetItems.changeSetId, access.changeSet.id), eq(changeSetItems.pageId, pageId)));
   if (!item) throw notFound("This change set does not change that page");
-  return c.json(await changeSetPageView(getDb(), item));
+  return c.json(await changeSetPageView(getDb(), item, spaceVisibility(access.context)));
 });
 
 router.put(

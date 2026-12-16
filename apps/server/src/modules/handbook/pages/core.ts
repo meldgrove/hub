@@ -23,6 +23,7 @@ import type { Principal } from "../principal";
 import { AppError, conflict, notFound, validationError } from "../../../http/errors";
 import { markFilesUsed } from "../files";
 import { schemaOf, type SpaceRow } from "../spaces/access";
+import { notePublished, type Visibility } from "../spaces/visibility";
 import { pageLinksOf } from "./analyze";
 
 /**
@@ -80,13 +81,18 @@ export function canonicalize(markdown: string, space: SpaceRow): { markdown: str
 }
 
 /**
- * The space a file is written to, read again and locked (shared) until the
- * transaction ends: files are checked against its properties and page types
- * as they are now, and owners cannot change those until the write is done
- * (`updateSpace` locks the space and checks the live pages).
+ * The space a page is written to, read again and locked until the
+ * transaction ends: the page writes of a space run one after another, so
+ * `notePublished` records what others saved before this one, and nothing
+ * comes in between. Files are checked against the space's properties and page
+ * types as they are now, and owners cannot change those until the write is
+ * done (`updateSpace` locks the space and checks the live pages).
+ *
+ * Every write in here takes this lock. A caller that locks pages itself takes
+ * it first: two writers who lock in a different order would stop each other.
  */
-async function spaceForWrite(tx: DbOrTx, spaceId: string): Promise<SpaceRow> {
-  const [space] = await tx.select().from(spaces).where(eq(spaces.id, spaceId)).for("share");
+export async function lockSpaceForWrite(tx: DbOrTx, spaceId: string): Promise<SpaceRow> {
+  const [space] = await tx.select().from(spaces).where(eq(spaces.id, spaceId)).for("no key update");
   if (!space) throw notFound("No such space");
   return space;
 }
@@ -138,11 +144,17 @@ export async function findPageByPathOrRedirect(
   return redirect?.page ?? null;
 }
 
-export async function revisionMarkdown(tx: DbOrTx, pageId: string, number: number): Promise<string | null> {
+/** The file of a revision; null when there is none, or `viewer` may not see it. */
+export async function revisionMarkdown(
+  tx: DbOrTx,
+  pageId: string,
+  number: number,
+  viewer?: Visibility,
+): Promise<string | null> {
   const [row] = await tx
     .select({ markdown: pageRevisions.markdown })
     .from(pageRevisions)
-    .where(and(eq(pageRevisions.pageId, pageId), eq(pageRevisions.number, number)));
+    .where(and(eq(pageRevisions.pageId, pageId), eq(pageRevisions.number, number), viewer?.revisions()));
   return row?.markdown ?? null;
 }
 
@@ -227,6 +239,12 @@ async function insertRevision(
     via: input.author.via,
     clientName: input.author.clientName,
     changeSetId: input.author.changeSetId ?? null,
+    // Nobody has read a new text or address yet. The trash changes neither.
+    published:
+      input.kind === "delete" || input.kind === "restore"
+        ? sql`(select r.published from handbook_page_revisions r
+            where r.page_id = ${input.page.id} and r.number = ${input.number - 1})`
+        : false,
     message: input.author.message ?? null,
     added: stats.added,
     removed: stats.removed,
@@ -247,7 +265,7 @@ export async function saveLivePage(
   input: { space: SpaceRow; page: PageRow; markdown: string; baseRevision: number; author: Author },
 ): Promise<SaveResult> {
   const { page, author } = input;
-  const space = await spaceForWrite(tx, input.space.id);
+  const space = await lockSpaceForWrite(tx, input.space.id);
   if (input.baseRevision > page.revision)
     throw conflict("This revision does not exist yet", "invalid_revision");
   let file = canonicalize(input.markdown, space);
@@ -268,6 +286,7 @@ export async function saveLivePage(
   }
   if (file.markdown === page.markdown) return { page, changed: false, merged };
 
+  await notePublished(tx, space.id);
   const number = page.revision + 1;
   const columns = derivedColumns(file.page, space);
   const [updated] = await tx
@@ -361,7 +380,7 @@ export async function createLivePage(
   },
 ): Promise<PageRow> {
   const { author } = input;
-  const space = await spaceForWrite(tx, input.space.id);
+  const space = await lockSpaceForWrite(tx, input.space.id);
   const file = canonicalize(input.markdown, space);
   const slug = input.slug?.trim() ? input.slug.trim() : slugify(file.page.frontmatter.title);
   if (!isValidSlug(slug)) {
@@ -376,6 +395,7 @@ export async function createLivePage(
   if (await findLivePage(tx, space.id, path))
     throw conflict(`A page with the path “${path}” exists already`, "path_taken");
 
+  await notePublished(tx, space.id);
   const columns = derivedColumns(file.page, space);
   const [created] = await tx
     .insert(pages)
@@ -412,6 +432,7 @@ export async function moveLivePage(
   const { space, page, author } = input;
   const newPath = input.newPath;
   checkPath(newPath);
+  await lockSpaceForWrite(tx, space.id);
   if (isWithin(newPath, page.path) && newPath !== page.path) {
     throw validationError({ path: "A page cannot move below itself" }, "A page cannot move below itself");
   }
@@ -457,6 +478,7 @@ export async function moveLivePage(
     .orderBy(asc(pages.path))
     .for("update");
   const oldPath = page.path;
+  await notePublished(tx, space.id);
   for (const item of moved) {
     const path = item.id === page.id ? newPath : `${newPath}${item.path.slice(oldPath.length)}`;
     checkPath(path);
@@ -503,12 +525,14 @@ export async function moveLivePage(
  */
 export async function deleteLivePage(tx: DbOrTx, input: { space: SpaceRow; page: PageRow; author: Author }) {
   const { page, author } = input;
+  await lockSpaceForWrite(tx, input.space.id);
   const [child] = await tx
     .select({ id: pages.id })
     .from(pages)
     .where(and(eq(pages.parentId, page.id), isNull(pages.deletedAt)))
     .limit(1);
   if (child) throw conflict("Move or delete its sub-pages first", "has_children");
+  await notePublished(tx, input.space.id);
   const number = page.revision + 1;
   await tx
     .update(pages)
@@ -540,7 +564,7 @@ export async function restoreDeletedPage(
 ): Promise<PageRow> {
   const { space, page, author } = input;
   // Its file must fit the space as it is now: properties may have changed while it was in the trash.
-  const current = await spaceForWrite(tx, space.id);
+  const current = await lockSpaceForWrite(tx, space.id);
   if (input.checkFile !== false && !canonicalPageFile(page.markdown, schemaOf(current)).ok) {
     throw validationError({}, "The page no longer fits the space's properties and page types.");
   }
@@ -548,6 +572,7 @@ export async function restoreDeletedPage(
     throw conflict(`Another page has the path “${page.path}” now. Move it first.`, "path_taken");
   }
   const parent = await parentOf(tx, space, page.path);
+  await notePublished(tx, space.id);
   const number = page.revision + 1;
   const [restored] = await tx
     .update(pages)
