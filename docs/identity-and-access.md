@@ -83,7 +83,7 @@ without use) or when the person signs out of the Hub.
 
 ## Bundled ZITADEL
 
-Start with an empty Hub database or [transfer an existing Keycloak Hub](#transfer-a-keycloak-hub).
+Start with an empty Hub database or [transfer an existing Hub](#transfer-a-keycloak-hub).
 ZITADEL verifies the identity. IAM checks the passkey and approves Hub
 access. Hub admins assign each person's role and teams locally.
 
@@ -134,6 +134,21 @@ roster revision. The browser session expires 12 hours after the original
 authentication. Sensitive actions require verification within five minutes.
 A signed logout ends just the named browser session.
 
+For a new installation, use the [guided installer](https://github.com/meldgrove/iam/blob/main/docs/bundled.md#connect-hub-and-crm)
+with `sudo ./meldgrove install hub --bundled /private/hub.env`.
+After setting up HTTPS, approve Hub for the verified first superadmin
+in IAM. Attempt Hub sign-in once to register the subject without access.
+Run `sudo ./meldgrove first-admin hub` and confirm the exact numeric
+subject, issuer and destination. Sign in again and check the role.
+Use local assignments for subsequent users.
+
+For a manual installation, pipe a private JSON object containing only
+the verified `subject` as a string to
+`node apps/server/dist/cli.mjs people bundle-first` inside the web
+container. Check the returned assignment, then repeat with the same input
+and `--apply CHECKSUM`. Both steps require protected recovery and a live
+IAM approval. Any existing role blocks this command.
+
 The worker polls the IAM roster every five seconds. A missing person or a
 changed revision clears roles, teams, sessions and personal grants.
 Renewing a personal AI token requires a live IAM check. Browser requests,
@@ -143,16 +158,19 @@ tokens remain valid.
 
 ### Transfer a Keycloak Hub
 
-This is a one-way change on an **offline copy**. A Keycloak directory
-must already be pinned in Hub. Run a rehearsal first. Keep delivery to
+This is a one-way change on an **offline copy**. Hub needs a pinned
+Keycloak, external OIDC or local directory. The same procedure covers all
+three. A native, pilot or previously bundled source is ineligible. Run a rehearsal first. Keep delivery to
 other systems blocked. The commands contact the target IAM over HTTPS.
 
 1. Verify the owner of each account independently at both providers.
    Enroll passkeys and approve Hub access in bundled IAM for every
    active person. Confirm protected recovery for all administrators.
    Resolve unknown owners in the source before proceeding. Freeze
-   changes to access and check a final successful Keycloak sync, including
-   skipped accounts, teams and at least one enabled superadmin.
+   changes to access. For Keycloak, check a final sync and any skipped
+   accounts. For OIDC, verify the last sign-in roles independently.
+   For local roles, check each assignment. Review teams and at least
+   one enabled superadmin.
 2. Stop Hub web and worker. Back up the database, uploads and configuration.
    Restore the database and uploads separately. Point `DATABASE_URL`
    and `FILES_DIR` at the copies. Preserve `ENCRYPTION_KEY` and supply
@@ -171,12 +189,15 @@ other systems blocked. The commands contact the target IAM over HTTPS.
    node apps/server/dist/cli.mjs people bundle-inventory > review.json
    ```
 
-3. Check both authorities. Match each Hub `id` and Keycloak `from` to
+3. Check both authorities. Match each Hub `id` and source `from` to
    the verified ZITADEL subject. Never infer ownership from an email.
    For every enabled person with a role, enter that unique numeric
    subject as a JSON **string** in `to`. Keep `to` null for disabled
-   people and those without a role. Confirm each existing role and list
-   of team IDs. Check team names, shares and proposed keys. Active teams
+   people and those without a role. These records stay disabled and
+   block future sign-in with the same email. Before freezing the source,
+   verify each person who needs access and assign the intended role
+   there. Then take a new copy and review it. Confirm each existing role
+   and list of team IDs. Check team names, shares and proposed keys. Active teams
    become local and inactive teams stay retired. Set `reviewed` to
    `true` for every approved person and team. Keep all other values
    and the order unchanged. Store the file privately outside Git.

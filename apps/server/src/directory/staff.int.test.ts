@@ -391,9 +391,9 @@ it("limits pilot access independently of sign-in and catches a whole disable cyc
   await expect(prepareDirectory(db)).rejects.toThrow();
 });
 
-async function bundleFixture() {
+async function bundleFixture(mode = "keycloak") {
   await closeDb();
-  process.env.DIRECTORY = "keycloak";
+  process.env.DIRECTORY = mode;
   resetConfigForTests();
   await resetDatabase();
   const db = getDb();
@@ -600,7 +600,7 @@ it("requires a pinned Keycloak superadmin and consistent source subjects", async
   await db.update(users).set({ staffDisabled: true }).where(eq(users.id, owner.id));
   await expect(bundleTemplate()).rejects.toThrow(/superadmin/);
   await db.delete(settings);
-  await expect(bundleTemplate()).rejects.toThrow(/Keycloak copy/);
+  await expect(bundleTemplate()).rejects.toThrow(/external copy/);
 });
 
 it("refuses to apply while another database client is connected", async () => {
@@ -615,3 +615,22 @@ it("refuses to apply while another database client is connected", async () => {
     { userId: owner.id, accountId: owner.directoryId },
   ]);
 });
+
+it.each(["local", "oidc"])(
+  "preserves reviewed %s roles and teams while retiring old issuer pairings",
+  async (mode) => {
+    const { plan, owner, member, team } = await bundleFixture(mode);
+    const db = getDb();
+    await db.execute(
+      sql`INSERT INTO switcher_pairs(id,origin,peer,issuer,proof) VALUES ('old','hub','crm','issuer','retire')`,
+    );
+    if (mode === "local") await db.update(users).set({ roleCheckedAt: null });
+    const dry = await staffOperation("bundle", plan);
+    await staffOperation("bundle", plan, dry.checksum);
+    expect(await db.select().from(users).where(eq(users.id, owner.id))).toMatchObject([
+      { role: "superadmin", directoryId: "711", roleSource: "local" },
+    ]);
+    expect((await teamsOf(db, [member.id])).get(member.id)).toEqual([{ id: team.id, name: "Ops" }]);
+    expect((await db.execute(sql`select id from switcher_pairs`)).rows).toHaveLength(0);
+  },
+);
