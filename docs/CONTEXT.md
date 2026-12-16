@@ -234,7 +234,9 @@ tree (`it/onboarding/laptop`). A **draft** page, and every page below it,
 is only for the space's editors until it is published. _Avoid_: document,
 article, note.
 
-**Revision**: one saved version of a page. _Avoid_: version (in code).
+**Revision**: one saved version of a page. Readers see the **published** ones,
+which they could read as the page at some time; those of a draft, or of a page
+below one, stay with the space's editors. _Avoid_: version (in code).
 
 **Change set**: suggested changes to pages of one space, which an editor
 reviews and merges at once. AI apps only ever write into change sets.

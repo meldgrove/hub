@@ -34,8 +34,13 @@ space's owners and editors until the draft is published (`active`). The
 same goes for a change set that suggests a draft: only they see it, and
 only they (and their AI apps) can suggest one. Once such a change is taken
 out, others see the change set again, but not its history about the draft.
-`deprecated` pages show a
-notice, with `replaced_by` pointing to the newer page.
+Publishing a page shows readers the page as it is now, not how it came
+about: versions saved while it was a draft, or below one, stay with the
+owners and editors, in the history and in merged change sets. Only versions
+of an active page below a draft that are older than this rule are visible:
+the Hub did not record the draft above them.
+`deprecated` pages show a notice, with `replaced_by` pointing to the newer
+page.
 
 Markdown with GitHub's additions: headings, lists, task lists, tables,
 links, code, and callouts (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`,
@@ -54,10 +59,10 @@ the line.
   other properties, the pages below it, and the pages that link to it
   ("Linked from").
 - The bar above the text has **Edit** or **Suggest an edit**, **History**
-  (every version, who changed it and how; **Restore this version** brings
-  an old text back as a new version), **Copy link**, **Download the
-  Markdown file** and a menu with more (new page below, move or rename,
-  delete).
+  (every version, for readers without those saved as a draft, who changed it
+  and how; **Restore this version** brings an old text back as a new
+  version), **Copy link**, **Download the Markdown file** and a menu with
+  more (new page below, move or rename, delete).
 - **Tags** group pages across spaces; each tag lists its pages.
 - The Hub's search (⌘K or Ctrl+K, or `/`) finds pages with everything
   else.

@@ -292,8 +292,8 @@ export async function updateSpace(db: Db, actor: Principal, context: SpaceContex
     throw validationError({ properties: message }, message);
   }
   return db.transaction(async (tx) => {
-    // Locked: page writes check files against the space under a shared lock
-    // (pages/core.ts), so none is half done while the live pages are checked.
+    // Page writes lock the space too (pages/core.ts), so none is half done
+    // while the live pages are checked.
     const [space] = await tx.select().from(spaces).where(eq(spaces.id, context.space.id)).for("update");
     if (!space) throw notFound("No such space");
     const schema: SpaceSchema = {

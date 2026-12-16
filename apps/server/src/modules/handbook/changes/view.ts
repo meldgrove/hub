@@ -41,6 +41,8 @@ export type ItemState = {
   page: PageRow | null;
   /** The file at base_revision; null for new pages. */
   base: string | null;
+  /** `base` as the viewer may see it: null when only those who see drafts may. */
+  seenBase: string | null;
   /** The live file now; null when the page does not exist or is in the trash. */
   live: string | null;
   liveRevision: number | null;
@@ -52,7 +54,7 @@ export type ItemState = {
   moveConflict: boolean;
 };
 
-export async function itemStates(db: DbOrTx, items: ItemRow[]): Promise<ItemState[]> {
+export async function itemStates(db: DbOrTx, items: ItemRow[], viewer?: Visibility): Promise<ItemState[]> {
   const byId = await pagesOf(
     db,
     items.map((item) => item.pageId),
@@ -63,6 +65,10 @@ export async function itemStates(db: DbOrTx, items: ItemRow[]): Promise<ItemStat
     const livePage = page && page.deletedAt === null ? page : null;
     const base =
       item.baseRevision !== null && page ? await revisionMarkdown(db, page.id, item.baseRevision) : null;
+    const seenBase =
+      base === null || !viewer || viewer.seesDrafts(page!.spaceId)
+        ? base
+        : await revisionMarkdown(db, page!.id, item.baseRevision!, viewer);
     const live = livePage?.markdown ?? null;
     const basePath =
       item.baseRevision !== null && page ? await revisionPath(db, page.id, item.baseRevision) : null;
@@ -83,6 +89,7 @@ export async function itemStates(db: DbOrTx, items: ItemRow[]): Promise<ItemStat
       item,
       page,
       base,
+      seenBase,
       live,
       liveRevision: livePage?.revision ?? null,
       title: titleOf(item.markdown) ?? page?.title ?? item.path,
@@ -224,7 +231,7 @@ async function liveInOtherSpace(db: DbOrTx, spaceSlug: string, path: string) {
 
 export function itemView(state: ItemState, actors: Awaited<ReturnType<typeof actorsOf>>): ChangeSetItem {
   const { item, page } = state;
-  const before = item.action === "create" ? "" : (state.base ?? state.live ?? "");
+  const before = state.seenBase ?? (item.action === "delete" ? state.live : null) ?? "";
   const after = item.action === "delete" ? "" : (item.markdown ?? "");
   const stats = lineStats(before, after);
   const livePath = page && page.deletedAt === null ? page.path : null;
@@ -299,8 +306,8 @@ export async function listChangeSets(
 export async function changeSetDetail(db: DbOrTx, access: ChangeSetAccess): Promise<ChangeSet> {
   const { changeSet, context } = access;
   const items = await itemsOf(db, changeSet.id);
-  const states = await itemStates(db, items);
   const viewer = await visibilityOf(db, access.user);
+  const states = await itemStates(db, items, viewer);
   const checks = ACTIVE.has(changeSet.status) ? await computeChecks(db, context.space, states, viewer) : [];
   const events = await db
     .select()
@@ -363,12 +370,16 @@ export async function changeSetDetail(db: DbOrTx, access: ChangeSetAccess): Prom
 const ACTIVE = new Set(["open", "in_review"]);
 
 /** One page as the change set sees it. */
-export async function changeSetPageView(db: DbOrTx, item: ItemRow): Promise<ChangeSetPage> {
-  const [state] = await itemStates(db, [item]);
+export async function changeSetPageView(
+  db: DbOrTx,
+  item: ItemRow,
+  viewer: Visibility,
+): Promise<ChangeSetPage> {
+  const [state] = await itemStates(db, [item], viewer);
   const actors = await actorsOf(db, [item.updatedById]);
   return {
     item: itemView(state!, actors),
-    base: state!.base,
+    base: state!.seenBase,
     live: state!.live,
     proposed: item.action === "delete" ? null : item.markdown,
   };

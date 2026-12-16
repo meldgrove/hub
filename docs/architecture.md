@@ -457,7 +457,8 @@ limit and skips and dismissals older than 60 days.
 `modules/handbook/` ([Handbook](handbook.md)), moved from the Handbook app.
 `pages/core.ts` is the only writer of live pages: create, save, move,
 delete and restore, each under row locks, with a revision, the links read
-from the text and the pages queued for search. `changes/` holds change sets
+from the text and the pages queued for search. The writes of one space run
+one after another: each locks the space first, then its pages. `changes/` holds change sets
 (`model.ts`: who may do what; merge, revert and the three-way merge from
 `@hub/shared/handbook/merge`). `spaces/access.ts` decides who reads a space
 (`readableSpace`: for everyone, or a member, or in an active team of it)
@@ -466,6 +467,10 @@ admins choose owners and access but read and edit like everyone else; AI
 apps only propose). `spaces/visibility.ts` turns that into the SQL
 conditions every list, count and read uses: drafts, the pages below them,
 the trash and change sets that touch them only for the space's editors.
+`handbook_page_revisions.published` records which revisions readers could
+read: the first write of a transaction (`notePublished`) marks the newest one
+of every page they see at that point. `Visibility.revisions` keeps the others
+from them, also after the page is published.
 
 The routes (`routes/`) act as a `Principal` (`principal.ts`): the signed-in
 person in the web app, or, for the MCP tools, the person an AI app acts for.

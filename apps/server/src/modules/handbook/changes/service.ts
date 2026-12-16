@@ -318,7 +318,7 @@ export async function putPage(
     if (!item && input.baseRevision !== undefined && input.baseRevision !== live.revision) {
       if (
         input.baseRevision > live.revision ||
-        (await revisionMarkdown(tx, live.id, input.baseRevision)) === null
+        (await revisionMarkdown(tx, live.id, input.baseRevision, spaceVisibility(access.context))) === null
       ) {
         throw conflict("This revision of the page does not exist", "invalid_revision");
       }
