@@ -114,14 +114,14 @@ export function startWorker(): Stop {
 
   const stops: Stop[] = [];
   const { mode, sync } = directory();
-  if (config().IAM_PILOT_TOKEN) {
+  if (config().IAM_PILOT_TOKEN || config().IAM_BUNDLED) {
     stops.push(
-      every({ task: "iam-pilot", monitor: "hub-iam-pilot", minutes: 5 / 60, firstDelayMs: 0 }, () =>
+      every({ task: "iam-roster", monitor: "hub-iam-roster", minutes: 5 / 60, firstDelayMs: 0 }, () =>
         refreshPilot(getDb()),
       ),
     );
   }
-  if (config().IAM_NATIVE) {
+  if (config().iamSessions) {
     stops.push(
       every({ task: "iam-status", monitor: "hub-iam-status", minutes: 2, firstDelayMs: 2_000 }, (signal) =>
         refreshNativeStaff(getDb(), signal),

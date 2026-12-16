@@ -1,7 +1,7 @@
 # Identity and access
 
 Staff sign in through one OpenID Connect provider. A fresh Hub can use
-[IAM passkeys](#iam-passkeys). Existing installations stay on their
+[IAM passkeys](#iam-passkeys) or [bundled ZITADEL](#bundled-zitadel). Existing installations stay on their
 external provider by default. For external sign-in, choose one `DIRECTORY`
 mode. The default `oidc` reads groups, `keycloak` syncs them, and `local`
 uses explicit Hub assignments. A failed group check never switches modes.
@@ -80,6 +80,63 @@ In Keycloak: the client's **Settings → Logout settings**, turn on
 
 Without it, an external session at the Hub ends when it expires (after at most a week
 without use) or when the person signs out of the Hub.
+
+## Bundled ZITADEL
+
+Use this mode only on a new installation with an empty Hub database.
+ZITADEL verifies the identity. IAM checks the passkey and approves Hub
+access. Hub admins assign each person's role and teams locally.
+
+Register one confidential web client in ZITADEL. Use authorization code,
+S256 PKCE, client secret Basic, RS256 and the scopes `openid email profile`.
+Include user information in the ID token. Register these exact URLs for
+the Hub host.
+
+| Purpose             | Example                                               |
+| ------------------- | ----------------------------------------------------- |
+| Redirect            | `https://hub.example.org/api/auth/callback/oidc`      |
+| Back-channel logout | `https://hub.example.org/api/auth/backchannel-logout` |
+| After logout        | `https://hub.example.org/sign-in`                     |
+
+Use these settings for web, worker and operator commands.
+
+```dotenv
+APP_URL=https://hub.example.org
+OIDC_ISSUER=https://login.example.org
+OIDC_PROVIDER_NAME=ZITADEL
+OIDC_PKCE=true
+IAM_ORIGIN=https://iam.example.org
+IAM_BUNDLED=1
+IAM_NATIVE=0
+DIRECTORY=local
+```
+
+Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` from the web client. Set
+`IAM_ZITADEL_TOKEN` to the dedicated Hub token registered in IAM. Generate
+it with `openssl rand -hex 32`. Keep it separate from the client secret.
+Leave `IAM_PILOT_TOKEN` unset. Use three distinct HTTPS host names, without
+a path, trailing slash or port. Hub pins these hosts, the client ID and
+the mode on first startup. Changing them or using `people map` to enter
+or leave this mode stops the operation.
+
+Start the worker before signing in. Approve the person for Hub in IAM,
+then follow [Local assignments](#local-assignments-directorylocal).
+Use the inventory's entire `target`, including `bundled` and `app`, in the
+review file. First sign-in records the subject and grants no role.
+Admins and superadmins need protected recovery in IAM. Token groups
+never assign a role or team.
+
+Each sign-in needs both a current IAM passkey session and a matching
+roster revision. The browser session expires 12 hours after the original
+authentication. Sensitive actions require verification within five minutes.
+A signed logout ends just the named browser session.
+
+The worker polls the IAM roster every five seconds. A missing person or a
+changed revision clears roles, teams, sessions and personal grants.
+Renewing a personal AI token requires a live IAM check. Browser requests,
+AI access and scheduled work stop after 15 minutes without a successful
+check. A new sign-in cannot extend a stale roster. Independent service
+tokens remain valid.
 
 ## IAM passkeys
 

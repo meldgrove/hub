@@ -72,7 +72,7 @@ export function requireRole(c: Context<AppEnv>, role: Role): UserPrincipal {
 /** Silent checks and a new Hub session cannot substitute for a fresh passkey assertion. */
 export function requireFreshVerification(principal: UserPrincipal) {
   if (
-    config().IAM_NATIVE &&
+    config().iamSessions &&
     (!principal.authenticatedAt || principal.authenticatedAt <= Date.now() - 5 * 60_000)
   )
     throw new AppError(403, "verification_required", "Verify your passkey and try again.");

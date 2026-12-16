@@ -183,9 +183,17 @@ export async function decideRequest(
   approve: boolean,
   crmBinding: string | null = null,
 ): Promise<string> {
+  if (approve && config().IAM_BUNDLED) {
+    if (!principal.sessionId) throw unauthorized();
+    const status = await refreshNative(db, eq(users.id, principal.id), {
+      sessionId: principal.sessionId,
+      grant: true,
+    });
+    if (status !== "active") throw unauthorized();
+  }
   return db.transaction(async (tx) => {
     // Serialize a new grant with concurrent removal of the person's access.
-    if (approve && (config().IAM_NATIVE || config().IAM_PILOT_TOKEN)) {
+    if (approve && (config().iamSessions || config().IAM_PILOT_TOKEN)) {
       if (!principal.sessionId) throw unauthorized();
       const [current] = await tx
         .select({ id: users.id })
@@ -324,11 +332,23 @@ async function activeGrant(tx: DbOrTx, grantId: string | null, clientId: string)
   if (!row) return null;
   if (row.fresh) return row.grant;
   if (!renewsChecks()) return null;
-  throw new OAuthError(
+  throw unavailable();
+}
+
+function unavailable() {
+  return new OAuthError(
     503,
     "temporarily_unavailable",
     "The Hub cannot confirm this person's access right now. Try again in a few minutes.",
   );
+}
+
+type Approval = Awaited<ReturnType<typeof refreshNative>>;
+
+function requireApproval(status: Approval, invalid: OAuthError) {
+  if (!config().IAM_BUNDLED) return;
+  if (status === "unavailable") throw unavailable();
+  if (status !== "active") throw invalid;
 }
 
 /** grant_type=authorization_code: one use, PKCE checked, the same redirect URI. */
@@ -342,7 +362,8 @@ export async function exchangeCode(
   if (!VERIFIER.test(verifier)) throw new OAuthError(400, "invalid_grant", "Invalid code_verifier");
   if (resource && !isOurResource(resource)) throw new OAuthError(400, "invalid_target", "Unknown resource");
   const invalid = new OAuthError(400, "invalid_grant", "The code is invalid, expired or used");
-  if (config().IAM_NATIVE) {
+  let approval: Approval;
+  if (config().iamSessions) {
     const owner = db
       .select({ id: oauthRequests.userId })
       .from(oauthRequests)
@@ -354,7 +375,7 @@ export async function exchangeCode(
           gt(oauthRequests.expiresAt, new Date()),
         ),
       );
-    await refreshNative(db, inArray(users.id, owner));
+    approval = await refreshNative(db, inArray(users.id, owner), { grant: true });
   }
   const result = await db.transaction(async (tx) => {
     const [request] = await tx
@@ -371,6 +392,7 @@ export async function exchangeCode(
     const challenge = createHash("sha256").update(verifier).digest("base64url");
     if (challenge !== request.codeChallenge)
       throw new OAuthError(400, "invalid_grant", "code_verifier does not match");
+    requireApproval(approval, invalid);
     await tx.update(oauthRequests).set({ codeUsedAt: new Date() }).where(eq(oauthRequests.id, request.id));
     const grant = await activeGrant(tx, request.grantId, client.id);
     if (!grant) throw invalid;
@@ -398,7 +420,7 @@ export async function refreshTokens(
   const token = body.refresh_token;
   if (!token) throw new OAuthError(400, "invalid_request", "Send refresh_token");
   const invalid = new OAuthError(400, "invalid_grant", "The refresh token is invalid, expired or used");
-  await checkCredentialOwner(db, token, "oauth_refresh");
+  const approval = await checkCredentialOwner(db, token, "oauth_refresh");
   const result = await db.transaction(async (tx) => {
     const [row] = await tx
       .select({
@@ -417,6 +439,7 @@ export async function refreshTokens(
       return { reusedGrantId: row.credential.grantId };
     }
     if (!row.credential.expiresAt || row.credential.expiresAt <= new Date()) throw invalid;
+    requireApproval(approval, invalid);
     const grant = await activeGrant(tx, row.credential.grantId, client.id);
     if (!grant) throw invalid;
     await tx.update(credentials).set({ revokedAt: new Date() }).where(eq(credentials.id, row.credential.id));

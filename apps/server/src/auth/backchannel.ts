@@ -38,7 +38,7 @@ let providerKeys: { issuer: string; keys: JWTVerifyGetKey } | undefined;
 async function signingKeys(issuer: string): Promise<JWTVerifyGetKey> {
   if (providerKeys?.issuer === issuer) return providerKeys.keys;
   const response = await fetch(`${issuer}/.well-known/openid-configuration`, {
-    ...(config().IAM_NATIVE && { redirect: "error" as const }),
+    ...(config().iamSessions && { redirect: "error" as const }),
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   if (!response?.ok) throw new LogoutTokenError("Could not read the provider's discovery document");
@@ -46,7 +46,7 @@ async function signingKeys(issuer: string): Promise<JWTVerifyGetKey> {
   if (!discovery.success) throw new LogoutTokenError("The provider's discovery document has no signing keys");
   if (discovery.data.issuer !== config().OIDC_ISSUER)
     throw new LogoutTokenError("The provider's discovery issuer does not match");
-  if (config().IAM_NATIVE && new URL(discovery.data.jwks_uri).origin !== issuer)
+  if (config().iamSessions && new URL(discovery.data.jwks_uri).origin !== issuer)
     throw new LogoutTokenError("The issuer must host its own signing keys");
   providerKeys = { issuer, keys: createRemoteJWKSet(new URL(discovery.data.jwks_uri)) };
   return providerKeys.keys;
@@ -58,14 +58,19 @@ export async function verifyLogoutToken(token: string, keys?: JWTVerifyGetKey): 
   const issuer = settings.OIDC_ISSUER.replace(/\/+$/, "");
   let payload: unknown;
   try {
-    ({ payload } = await jwtVerify(token, keys ?? (await signingKeys(issuer)), {
+    const verified = await jwtVerify(token, keys ?? (await signingKeys(issuer)), {
       issuer: settings.OIDC_ISSUER,
       audience: settings.OIDC_CLIENT_ID,
-      requiredClaims: settings.IAM_NATIVE ? ["iat", "exp", "jti", "sub"] : ["iat", "jti"],
-      ...(settings.IAM_NATIVE && { algorithms: ["RS256"], typ: "logout+jwt" }),
-      maxTokenAge: settings.IAM_NATIVE ? "2m" : "10m",
-      clockTolerance: settings.IAM_NATIVE ? 5 : 60,
-    }));
+      requiredClaims: settings.iamSessions ? ["iat", "exp", "jti", "sub"] : ["iat", "jti"],
+      ...(settings.iamSessions && { algorithms: ["RS256"] }),
+      ...(settings.IAM_NATIVE && { typ: "logout+jwt" }),
+      maxTokenAge: settings.IAM_BUNDLED ? "5m" : settings.IAM_NATIVE ? "2m" : "10m",
+      clockTolerance: settings.IAM_BUNDLED ? 0 : settings.IAM_NATIVE ? 5 : 60,
+    });
+    const { typ } = verified.protectedHeader;
+    if (settings.IAM_BUNDLED && typ !== undefined && typ !== "JWT" && typ !== "logout+jwt")
+      throw new LogoutTokenError("Unexpected ZITADEL logout token type");
+    payload = verified.payload;
   } catch (error) {
     if (error instanceof LogoutTokenError) throw error;
     throw new LogoutTokenError("The logout token is not valid");
@@ -76,13 +81,22 @@ export async function verifyLogoutToken(token: string, keys?: JWTVerifyGetKey): 
   const { sub, sid, jti } = claims.data;
   if (!sub && !sid) throw new LogoutTokenError("The logout token names no session and no person");
   if (
-    settings.IAM_NATIVE &&
+    settings.iamSessions &&
     (jti.length > 255 ||
       [sub, sid, jti].some((value) => value?.includes("\0")) ||
       !z.object({}).safeParse(claims.data.events[LOGOUT_EVENT]).success)
   )
     throw new LogoutTokenError("The logout token has invalid claims");
-  return { sub: sub ?? null, sid: sid ?? null, ...(settings.IAM_NATIVE && { jti }) };
+  if (
+    settings.IAM_BUNDLED &&
+    (!sub ||
+      !sid ||
+      !/^\d{1,32}$/.test(sub) ||
+      !/^\d{1,32}$/.test(sid) ||
+      !z.strictObject({}).safeParse(claims.data.events[LOGOUT_EVENT]).success)
+  )
+    throw new LogoutTokenError("The ZITADEL event must identify one browser and person");
+  return { sub: sub ?? null, sid: sid ?? null, ...(settings.iamSessions && { jti }) };
 }
 
 type LogoutTarget = { sub: string | null; sid: string | null; jti?: string };
@@ -92,7 +106,7 @@ type LogoutTarget = { sub: string | null; sid: string | null; jti?: string };
  * every session of the person (`sub`) when it names no session.
  */
 export async function endSessions(db: DbOrTx, target: LogoutTarget) {
-  if (config().IAM_NATIVE)
+  if (config().iamSessions)
     return db.transaction(async (tx) => {
       if (!target.jti || !target.sub) throw new LogoutTokenError("Missing logout identifier or subject");
       await requireAuthority(tx);

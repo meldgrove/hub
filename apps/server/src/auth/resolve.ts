@@ -13,7 +13,8 @@ import type { UserPrincipal } from "./principal";
 export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPrincipal | null> {
   const session = await auth().api.getSession({ headers });
   if (!session) return null;
-  if (config().IAM_NATIVE) await refreshNative(db, eq(users.id, session.session.userId), session.session.id);
+  if (config().iamSessions)
+    await refreshNative(db, eq(users.id, session.session.userId), { sessionId: session.session.id });
   // The cookie cache can outlive a revoked session by a minute; check the row.
   const [row] = await db
     .select({
@@ -36,7 +37,7 @@ export async function resolvePrincipal(db: Db, headers: Headers): Promise<UserPr
     kind: "user",
     id: row.id,
     sessionId: session.session.id,
-    ...(config().IAM_NATIVE && { authenticatedAt: row.expiresAt.getTime() - NATIVE_SESSION_MS }),
+    ...(config().iamSessions && { authenticatedAt: row.expiresAt.getTime() - NATIVE_SESSION_MS }),
     email: row.email,
     name: row.name,
     role: role.data,

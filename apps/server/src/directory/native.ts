@@ -11,6 +11,14 @@ import { setUserTeams } from "./teams";
 
 export const NATIVE_SESSION_MS = 12 * 60 * 60_000;
 const RECHECK_MS = 5 * 60_000;
+const providerId = z.string().regex(/^\d{1,32}$/);
+const bundledClaims = z.object({
+  sid: providerId,
+  sub: providerId,
+  auth_time: z.int().positive(),
+  iat: z.int().positive(),
+  exp: z.int().positive(),
+});
 const text = z
   .string()
   .min(1)
@@ -30,6 +38,63 @@ const activeStatus = z.object({
   protected: z.boolean(),
   groups,
 });
+
+const bundledApproval = activeStatus.extend({
+  issuer: z.string(),
+  client_id: z.string(),
+  sub: providerId,
+  revision: z.string().regex(/^\d+:\d+$/),
+});
+
+/** Only IAM can confirm a live passkey session. Personal grants have no browser. */
+async function bundledStatus(sub: string, sid?: string) {
+  const { IAM_ZITADEL_TOKEN, IAM_ORIGIN, OIDC_ISSUER: issuer, OIDC_CLIENT_ID: client_id } = config();
+  if (!IAM_ZITADEL_TOKEN || !IAM_ORIGIN) return "unavailable";
+  try {
+    const response = await fetch(IAM_ORIGIN + "/api/v1/bundled/status", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + IAM_ZITADEL_TOKEN },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(4_000),
+      body: JSON.stringify({ issuer, client_id, sub, sid }),
+    });
+    if (!response.ok) return "unavailable";
+    const data: unknown = await response.json();
+    if (z.object({ active: z.literal(false) }).safeParse(data).success) return "inactive";
+    const status = bundledApproval.safeParse(data);
+    if (
+      !status.success ||
+      status.data.issuer !== issuer ||
+      status.data.client_id !== client_id ||
+      status.data.sub !== sub
+    )
+      return "unavailable";
+    return status.data;
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** Bind the verified ZITADEL identity to the matching IAM roster revision, never to token groups. */
+export async function bundledSession(token: string | null | undefined, payload: Record<string, unknown>) {
+  try {
+    if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
+  } catch {
+    return null;
+  }
+  const parsed = bundledClaims.safeParse(payload);
+  if (!parsed.success) return null;
+  const { sub, sid, auth_time, iat, exp } = parsed.data;
+  const checkedAt = new Date();
+  const now = checkedAt.getTime();
+  const expiresAt = new Date(Math.min(auth_time * 1000, now) + NATIVE_SESSION_MS);
+  if (auth_time > iat || iat * 1000 > now + 30_000 || exp * 1000 <= now || expiresAt <= checkedAt)
+    return null;
+  const status = await bundledStatus(sub, sid);
+  if (typeof status === "string" || expiresAt.getTime() <= Date.now()) return null;
+  return { sub, sid, expiresAt, checkedAt, protected: status.protected, rights: status.revision };
+}
 
 /** Bind verified access to this client revision and the exact group mapping Hub used. */
 function fingerprint(revision: string, paths: string[], protectedRecovery: boolean) {
@@ -62,7 +127,12 @@ export function nativeSession(token: string | null | undefined, payload: Record<
 }
 
 /** A transport failure never resets a freshness clock or makes a new sign-in possible. */
-export async function nativeStatus(sub: string, rights: string, sid?: string) {
+export async function nativeStatus(sub: string, rights: string, sid?: string, privileged = false) {
+  if (config().IAM_BUNDLED) {
+    const status = await bundledStatus(sub, sid);
+    if (typeof status === "string") return status;
+    return status.revision === rights && (!privileged || status.protected) ? "active" : "changed";
+  }
   const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = config();
   try {
     const response = await fetch(OIDC_ISSUER + "/native/status", {
@@ -110,10 +180,16 @@ export async function revokeNative(tx: Tx, userId: string) {
  * Check outside a transaction. The final access queries always enforce the 15 minute deadline,
  * including on transport errors. A check for another browser or AI app cannot extend this sid.
  */
-export async function refreshNative(db: DbOrTx, person: SQL, sessionId?: string) {
-  if (!config().IAM_NATIVE) return;
+export async function refreshNative(
+  db: DbOrTx,
+  person: SQL,
+  { sessionId, grant }: { sessionId?: string; grant?: boolean } = {},
+) {
+  if (!config().iamSessions) return;
+  // Never issue a new bundled grant, code or replacement token on a cached decision.
+  const immediate = grant && config().IAM_BUNDLED;
   const due = new Date(Date.now() - RECHECK_MS);
-  const fields = { id: users.id, sub: users.directoryId, rights: users.nativeRights };
+  const fields = { id: users.id, sub: users.directoryId, rights: users.nativeRights, role: users.role };
   const [user] = sessionId
     ? await db
         .select({ ...fields, sid: sessions.oidcSid })
@@ -126,22 +202,22 @@ export async function refreshNative(db: DbOrTx, person: SQL, sessionId?: string)
             eq(sessions.id, sessionId),
             eq(sessions.nativeRights, users.nativeRights),
             gt(sessions.expiresAt, new Date()),
-            or(lt(sessions.nativeCheckedAt, due), lt(users.roleCheckedAt, due)),
+            immediate ? undefined : or(lt(sessions.nativeCheckedAt, due), lt(users.roleCheckedAt, due)),
           ),
         )
     : await db
         .select({ ...fields, sid: sql<null>`null` })
         .from(users)
-        .where(and(person, assignedStaff(), lt(users.roleCheckedAt, due)));
+        .where(and(person, assignedStaff(), immediate ? undefined : lt(users.roleCheckedAt, due)));
   if (!user?.sub || !user.rights || (sessionId && !user.sid)) return;
   const checkedAt = new Date();
-  const status = await nativeStatus(user.sub, user.rights, user.sid ?? undefined);
-  if (status === "unavailable") return;
+  const status = await nativeStatus(user.sub, user.rights, user.sid ?? undefined, user.role !== "member");
+  if (status === "unavailable") return status;
 
   if (sessionId && status === "inactive") {
     // An inactive sid alone says nothing about other devices and personal grants.
     await db.delete(sessions).where(eq(sessions.id, sessionId));
-    return;
+    return status;
   }
   const rights = user.rights;
   await db.transaction(async (tx) => {
@@ -169,6 +245,7 @@ export async function refreshNative(db: DbOrTx, person: SQL, sessionId?: string)
           ),
         );
   });
+  return status;
 }
 
 /** Refresh idle accounts too, so scheduled work can run without an open browser. */

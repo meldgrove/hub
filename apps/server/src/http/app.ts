@@ -38,7 +38,7 @@ export function createApp() {
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...errorReportingSources()],
-        formAction: config().IAM_NATIVE ? ["'self'", config().OIDC_ISSUER] : ["'self'"],
+        formAction: config().iamSessions ? ["'self'", config().OIDC_ISSUER] : ["'self'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
@@ -119,12 +119,15 @@ export function createApp() {
   // provider-token endpoints that the Hub does not use.
   app.on(["GET", "POST"], "/api/auth/callback/oidc", jsonLimit, authHandler);
   app.post("/api/auth/sign-in/social", jsonLimit, authHandler);
-  if (config().IAM_NATIVE) app.post("/api/auth/sign-out", jsonLimit, sameOrigin, nativeLogout, authHandler);
+  if (config().iamSessions) app.post("/api/auth/sign-out", jsonLimit, sameOrigin, nativeLogout, authHandler);
   else app.post("/api/auth/sign-out", jsonLimit, authHandler);
 
   // The provider ends sessions server to server (no browser, no origin).
   app.post("/api/auth/backchannel-logout", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
-    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const bundled = config().IAM_BUNDLED;
+    if (bundled && c.req.header("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded")
+      return c.json({ error: "invalid_request" }, 400);
+    const form = await c.req.parseBody({ all: bundled }).catch(() => ({}) as Record<string, unknown>);
     const token = form.logout_token;
     if (typeof token !== "string" || !token) {
       return c.json({ error: "invalid_request", error_description: "logout_token is missing" }, 400);

@@ -10,7 +10,7 @@ import { CLIENT_IP_HEADER } from "../http/client-ip";
 import { logger } from "../logger";
 import { directory, type SignInTokens } from "../directory";
 import { identityClaims } from "../directory/sign-in";
-import { nativeSession, NATIVE_SESSION_MS } from "../directory/native";
+import { bundledSession, nativeSession, NATIVE_SESSION_MS } from "../directory/native";
 import { encryptSecret } from "../core/crypto";
 import { roleFromGroups } from "../directory/groups";
 
@@ -35,8 +35,8 @@ function createAuth() {
       return false;
     }
     callbackTokens.set(request, tokens);
-    // Neither access nor identity tokens are needed on the shared native account.
-    if (settings.IAM_NATIVE)
+    // Neither access nor identity tokens are needed on the shared IAM account.
+    if (settings.iamSessions)
       return { data: { ...tokens, idToken: null, accessToken: null, refreshToken: null } };
   };
   return betterAuth({
@@ -75,7 +75,7 @@ function createAuth() {
       before: createAuthMiddleware(async (context) => {
         if (
           context.path === "/sign-in/social" &&
-          (context.body?.idToken || (settings.IAM_NATIVE && context.body?.scopes))
+          (context.body?.idToken || (settings.iamSessions && context.body?.scopes))
         ) {
           throw new APIError("BAD_REQUEST", { message: "Sign in through the OpenID Connect provider" });
         }
@@ -103,7 +103,7 @@ function createAuth() {
       },
     },
     session: {
-      expiresIn: settings.IAM_NATIVE ? NATIVE_SESSION_MS / 1000 : SESSION_LIFETIME_SECONDS,
+      expiresIn: settings.iamSessions ? NATIVE_SESSION_MS / 1000 : SESSION_LIFETIME_SECONDS,
       // The provider's session ID, so a back-channel logout ends this session.
       additionalFields: {
         oidcSid: { type: "string", required: false, input: false },
@@ -115,7 +115,7 @@ function createAuth() {
       disableSessionRefresh: !directory().sync,
       updateAge: 60 * 60 * 24,
       // Protected routes check the current session and role in the database.
-      cookieCache: { enabled: !settings.IAM_NATIVE, maxAge: 60 },
+      cookieCache: { enabled: !settings.iamSessions, maxAge: 60 },
     },
     account: {
       // Keycloak may know the exact subject before its first sign-in. The validator above checks it.
@@ -146,8 +146,8 @@ function createAuth() {
             requireIdTokenVerification: true,
             clientId: settings.OIDC_CLIENT_ID,
             clientSecret: settings.OIDC_CLIENT_SECRET,
-            ...(settings.IAM_NATIVE && {
-              authentication: "post" as const,
+            ...(settings.iamSessions && {
+              authentication: settings.IAM_BUNDLED ? ("basic" as const) : ("post" as const),
               discoveryHeaders: { accept: "application/json" },
             }),
             scopes: settings.OIDC_SCOPES.split(/\s+/).filter(Boolean),
@@ -174,11 +174,16 @@ function createAuth() {
             const tokens = context?.request && callbackTokens.get(context.request);
             if (!tokens) return false;
             const checkedAt = new Date();
-            const role = await directory().admit(session.userId, tokens);
+            const identity = identityClaims(tokens.idToken);
+            if (!identity) return false;
+            const bundled = settings.IAM_BUNDLED
+              ? await bundledSession(tokens.idToken, identity.claims)
+              : null;
+            if (settings.IAM_BUNDLED && !bundled) return false;
+            const role = await directory().admit(session.userId, { ...tokens, bundled });
             if (!role) return false;
-            if (settings.IAM_NATIVE) {
-              const identity = identityClaims(tokens.idToken);
-              const native = identity && nativeSession(tokens.idToken, identity.claims);
+            if (settings.iamSessions) {
+              const native = bundled ?? nativeSession(tokens.idToken, identity.claims);
               if (!native || !tokens.idToken) return false;
               return {
                 data: {
@@ -191,7 +196,7 @@ function createAuth() {
                 },
               };
             }
-            const sid = identityClaims(tokens.idToken)?.claims.sid;
+            const sid = identity.claims.sid;
             return { data: { ...session, oidcSid: typeof sid === "string" && sid ? sid : null } };
           },
           after: async (session) => {

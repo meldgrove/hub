@@ -15,6 +15,7 @@ async function assignment(identity: Identity) {
     .select({ role: users.role, fresh: freshRole(new Date()) })
     .from(users)
     .where(and(eq(users.directoryId, identity.subject), assignedStaff()));
+  if (config().IAM_BUNDLED && user?.fresh !== true) return null;
   return user;
 }
 

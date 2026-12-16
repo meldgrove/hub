@@ -12,10 +12,12 @@ const roster = z.strictObject({
   subjects: z.record(z.string().regex(/^\d{1,32}$/), z.string().regex(/^\d+:\d+$/)),
 });
 
-/** IAM can withdraw a local assignment, never grant one. Only the pilot worker polls. */
+/** IAM can withdraw a local assignment, never grant one. */
 export async function refreshPilot(db: Db) {
-  const { IAM_PILOT_TOKEN, IAM_ORIGIN, OIDC_ISSUER } = config();
-  if (!IAM_PILOT_TOKEN) return;
+  const { IAM_PILOT_TOKEN, IAM_ZITADEL_TOKEN, IAM_BUNDLED, IAM_ORIGIN, OIDC_ISSUER } = config();
+  const token = IAM_BUNDLED ? IAM_ZITADEL_TOKEN : IAM_PILOT_TOKEN;
+  if (!token) return;
+  const path = IAM_BUNDLED ? "/api/v1/bundled/roster" : "/pilot/access";
   await db.transaction(async (tx) => {
     // At most one poll in flight. Date the result from BEFORE the read, never from delivery.
     const [lock] = await tx
@@ -23,9 +25,9 @@ export async function refreshPilot(db: Db) {
       .from(settings)
       .where(eq(settings.key, AUTHORITY));
     if (!lock?.held) return;
-    const response = await fetch(IAM_ORIGIN + "/pilot/access", {
+    const response = await fetch(IAM_ORIGIN + path, {
       method: "POST",
-      headers: { authorization: "Bearer " + IAM_PILOT_TOKEN },
+      headers: { authorization: "Bearer " + token },
       redirect: "error",
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
