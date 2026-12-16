@@ -10,6 +10,7 @@ import {
   deleteLivePage,
   lockAnyPage,
   lockPage,
+  lockSpaceForWrite,
   restoreDeletedPage,
   saveLivePage,
   type Author,
@@ -146,6 +147,7 @@ async function applyPlan(
       .for("update");
     // The settings changed during the sync: the next sync starts over with them.
     if (!current || !sameSettings(current, started)) return "outdated" as const;
+    await lockSpaceForWrite(tx, space.id);
     const author: Author = {
       userId: null,
       via: "git",

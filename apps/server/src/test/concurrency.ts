@@ -8,12 +8,14 @@ import { getDb, type Tx } from "../db/client";
 
 /**
  * Runs `work` in a transaction and keeps it open (with its locks) until
- * `commit()`. `ready` resolves once `work` finished, or rejects when it failed.
+ * `commit()` or `rollBack()`. `ready` resolves once `work` finished, or rejects when it failed.
  */
 export function heldTransaction<T>(work: (tx: Tx) => Promise<T>) {
   let release = () => {};
-  const gate = new Promise<void>((resolve) => {
+  let cancel = (_error: Error) => {};
+  const gate = new Promise<void>((resolve, reject) => {
     release = resolve;
+    cancel = reject;
   });
   let reached = () => {};
   const inside = new Promise<void>((resolve) => {
@@ -30,6 +32,10 @@ export function heldTransaction<T>(work: (tx: Tx) => Promise<T>) {
     commit: () => {
       release();
       return result;
+    },
+    rollBack: async () => {
+      cancel(new Error("rolled back"));
+      await result.catch(() => undefined);
     },
   };
 }

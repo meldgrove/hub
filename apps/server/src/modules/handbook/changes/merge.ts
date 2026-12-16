@@ -11,6 +11,7 @@ import {
   findLivePage,
   lockAnyPage,
   lockPage,
+  lockSpaceForWrite,
   moveLivePage,
   PageConflictError,
   restoreDeletedPage,
@@ -238,6 +239,7 @@ async function applyItem(tx: DbOrTx, access: ChangeSetAccess, state: ItemState, 
 async function mergeInTransaction(tx: DbOrTx, principal: Principal, access: ChangeSetAccess) {
   const items = await itemsOf(tx, access.changeSet.id);
   if (items.length === 0) throw new AppError(409, "empty_change_set", "This change set changes no pages");
+  await lockSpaceForWrite(tx, access.changeSet.spaceId);
   const states = await itemStates(tx, items);
   const conflicting = states.filter((state) => state.conflict || state.moveConflict);
   if (conflicting.length > 0) {

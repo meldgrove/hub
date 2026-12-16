@@ -457,7 +457,8 @@ limit and skips and dismissals older than 60 days.
 `modules/handbook/` ([Handbook](handbook.md)), moved from the Handbook app.
 `pages/core.ts` is the only writer of live pages: create, save, move,
 delete and restore, each under row locks, with a revision, the links read
-from the text and the pages queued for search. `changes/` holds change sets
+from the text and the pages queued for search. The writes of one space run
+one after another: each locks the space first, then its pages. `changes/` holds change sets
 (`model.ts`: who may do what; merge, revert and the three-way merge from
 `@hub/shared/handbook/merge`). `spaces/access.ts` decides who reads a space
 (`readableSpace`: for everyone, or a member, or in an active team of it)

@@ -29,6 +29,7 @@ import {
   deleteLivePage,
   findPageByPathOrRedirect,
   lockPage,
+  lockSpaceForWrite,
   moveLivePage,
   restoreDeletedPage,
   revisionMarkdown,
@@ -47,16 +48,24 @@ function revisionParam(c: Context<AppEnv>): number {
   return Number(value);
 }
 
-/** A page and its space context; drafts and the pages below them 404 for readers; deleted pages 404 unless asked for. */
+/**
+ * A page and its space context; drafts and the pages below them 404 for readers; deleted pages 404 unless asked for.
+ * `lock`: the page stays as it is until the transaction ends. `write`: before saving through the page core.
+ */
 async function loadPage(
   tx: DbOrTx,
   principal: Principal,
   pageId: string,
-  options: { deleted?: boolean; lock?: boolean } = {},
+  options: { deleted?: boolean; lock?: boolean; write?: boolean } = {},
 ): Promise<{ page: PageRow; context: SpaceContext }> {
-  const page = options.lock
-    ? await lockPage(tx, pageId, { deleted: options.deleted })
-    : (await tx.select().from(pages).where(eq(pages.id, pageId)))[0];
+  if (options.write) {
+    const [row] = await tx.select({ spaceId: pages.spaceId }).from(pages).where(eq(pages.id, pageId));
+    if (row) await lockSpaceForWrite(tx, row.spaceId);
+  }
+  const page =
+    options.lock || options.write
+      ? await lockPage(tx, pageId, { deleted: options.deleted })
+      : (await tx.select().from(pages).where(eq(pages.id, pageId)))[0];
   if (!page || (page.deletedAt !== null) !== (options.deleted ?? false)) throw notFound("No such page");
   const context = await spaceContext(tx, principal, await getSpaceById(tx, page.spaceId));
   await spaceVisibility(context).assertPage(tx, page);
@@ -147,7 +156,7 @@ router.put("/pages/:id", async (c) => {
   const input = await jsonBody(c, pageSaveSchema);
   const pageId = idParam(c);
   const { page, context } = await getDb().transaction(async (tx) => {
-    const loaded = await loadPage(tx, actor, pageId, { lock: true });
+    const loaded = await loadPage(tx, actor, pageId, { write: true });
     requireAbility(loaded.context, "editLive");
     const holdsLock = await checkLockForSave(tx, pageId, actor.id, input.lockToken);
     const saved = await saveLivePage(tx, {
@@ -169,7 +178,7 @@ router.post("/pages/:id/move", async (c) => {
   const input = await jsonBody(c, pageMoveSchema);
   const pageId = idParam(c);
   const { page, context } = await getDb().transaction(async (tx) => {
-    const loaded = await loadPage(tx, actor, pageId, { lock: true });
+    const loaded = await loadPage(tx, actor, pageId, { write: true });
     requireAbility(loaded.context, "editLive");
     const moved = await moveLivePage(tx, {
       space: loaded.context.space,
@@ -187,7 +196,7 @@ router.delete("/pages/:id", async (c) => {
   const actor = principalOf(c);
   const pageId = idParam(c);
   await getDb().transaction(async (tx) => {
-    const loaded = await loadPage(tx, actor, pageId, { lock: true });
+    const loaded = await loadPage(tx, actor, pageId, { write: true });
     requireAbility(loaded.context, "editLive");
     await deleteLivePage(tx, {
       space: loaded.context.space,
@@ -203,7 +212,7 @@ router.post("/pages/:id/restore", async (c) => {
   const actor = principalOf(c);
   const pageId = idParam(c);
   const { page, context } = await getDb().transaction(async (tx) => {
-    const loaded = await loadPage(tx, actor, pageId, { lock: true, deleted: true });
+    const loaded = await loadPage(tx, actor, pageId, { write: true, deleted: true });
     requireAbility(loaded.context, "editLive");
     const restored = await restoreDeletedPage(tx, {
       space: loaded.context.space,
@@ -246,7 +255,7 @@ router.post("/pages/:id/revisions/:number/restore", async (c) => {
   const pageId = idParam(c);
   const number = revisionParam(c);
   const { page, context } = await getDb().transaction(async (tx) => {
-    const loaded = await loadPage(tx, actor, pageId, { lock: true });
+    const loaded = await loadPage(tx, actor, pageId, { write: true });
     requireAbility(loaded.context, "editLive");
     const markdown = await revisionMarkdown(tx, pageId, number);
     if (markdown === null) throw notFound("No such revision");

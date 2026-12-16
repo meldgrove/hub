@@ -95,22 +95,20 @@ function draftAbove(spaceId: Column | SQL, path: Column | SQL, except: string[] 
 }
 
 /**
- * Call before every write to the space's pages: records that readers could
+ * Call before every write to the space's pages, with the space locked
+ * (`lockSpaceForWrite`): records that readers could
  * read the newest version of each page they see now, so it stays visible to
  * them as an old one. Only the first write
  * of a transaction counts. After it, the pages are in a state nobody has read:
  * a merge may publish a draft first and then take text out of a page below it.
  */
 export async function notePublished(tx: DbOrTx, spaceId: string): Promise<void> {
-  // Every write saves a revision, dated with the start of its transaction. A
-  // row another transaction holds is being recorded by that one.
-  await tx.execute(sql`update handbook_page_revisions set published = true where id in (
-    select r.id from handbook_page_revisions r join handbook_pages p on p.id = r.page_id
-    where p.space_id = ${spaceId} and not r.published and r.number = p.revision
+  // Every write saves a revision, dated with the start of its transaction.
+  await tx.execute(sql`update handbook_page_revisions r set published = true from handbook_pages p
+    where p.space_id = ${spaceId} and r.page_id = p.id and not r.published and r.number = p.revision
       and p.deleted_at is null and p.status <> 'draft' and not ${draftAbove(sql`p.space_id`, sql`p.path`)}
       and not exists (select 1 from handbook_page_revisions own join handbook_pages o on o.id = own.page_id
-        where own.created_at = now() and o.space_id = ${spaceId})
-    for update of r skip locked)`);
+        where own.created_at = now() and o.space_id = ${spaceId})`);
 }
 
 /**
