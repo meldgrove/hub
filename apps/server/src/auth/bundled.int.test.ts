@@ -397,14 +397,15 @@ it("checks ZITADEL's signed logout and closes only the verified browser, even on
     { events: { [event]: { field: 1 } } },
     { nonce: "x" },
     { iat: now() - 301 },
+    { iat: now() + 30 },
     { iss: iam },
     { aud: "other" },
   ])
     expect(await notify(bad)).toBe(400);
   expect(await notify({}, "at+jwt")).toBe(400);
   expect((await me(first)).status).toBe(200);
-  expect(await notify({})).toBe(200);
-  expect(await notify({})).toBe(200);
+  expect(await notify({ iat: now() + 3 })).toBe(200);
+  expect(await notify({ iat: now() + 3 })).toBe(200);
   expect((await me(first)).status).toBe(401);
   expect((await me(await login())).status).toBe(401);
   expect((await me(other)).status).toBe(200);

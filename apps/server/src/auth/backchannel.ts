@@ -64,8 +64,9 @@ export async function verifyLogoutToken(token: string, keys?: JWTVerifyGetKey): 
       requiredClaims: settings.iamSessions ? ["iat", "exp", "jti", "sub"] : ["iat", "jti"],
       ...(settings.iamSessions && { algorithms: ["RS256"] }),
       ...(settings.IAM_NATIVE && { typ: "logout+jwt" }),
-      maxTokenAge: settings.IAM_BUNDLED ? "5m" : settings.IAM_NATIVE ? "2m" : "10m",
-      clockTolerance: settings.IAM_BUNDLED ? 0 : settings.IAM_NATIVE ? 5 : 60,
+      // jose adds clock tolerance to the age limit. Keep the five-minute ceiling.
+      maxTokenAge: settings.IAM_BUNDLED ? 295 : settings.IAM_NATIVE ? "2m" : "10m",
+      clockTolerance: settings.iamSessions ? 5 : 60,
     });
     const { typ } = verified.protectedHeader;
     if (settings.IAM_BUNDLED && typ !== undefined && typ !== "JWT" && typ !== "logout+jwt")
