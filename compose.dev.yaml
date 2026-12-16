@@ -31,7 +31,7 @@ services:
       retries: 20
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2-4
+    image: quay.io/keycloak/keycloak:26.8.3-0
     command: ["start-dev", "--import-realm", "--http-port=8080"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -50,7 +50,7 @@ services:
   # only with --profile embeddings: it downloads about 2 GB at its first
   # start. Tests use a stand-in instead.
   embeddings:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
     profiles: [embeddings]
     command: ["--model-id", "BAAI/bge-m3", "--max-batch-tokens", "2048", "--auto-truncate"]
     environment:
