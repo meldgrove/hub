@@ -222,11 +222,13 @@ export const pageRevisions = pgTable(
     clientName: text("client_name"),
     changeSetId: uuid("change_set_id"),
     /**
-     * Only for those who see drafts: the page was a draft, or below one, when
-     * this version was saved. The newest version of a page that is published by
-     * now is for its readers all the same (`Visibility.revisions`).
+     * Readers could read this version: it was the newest one while the page was
+     * no draft and not below one. Set when the next change comes
+     * (`notePublished`); until then the page itself tells. Others are only for
+     * those who see drafts (`Visibility.revisions`). Versions from before this
+     * column count as published unless they were drafts (migration 0035).
      */
-    hidden: boolean("hidden").notNull().default(false),
+    published: boolean("published").notNull().default(false),
     message: text("message"),
     added: integer("added").notNull().default(0),
     removed: integer("removed").notNull().default(0),
@@ -236,6 +238,9 @@ export const pageRevisions = pgTable(
     uniqueIndex("uq_handbook_page_revisions_number").on(table.pageId, table.number),
     index("idx_handbook_page_revisions_change_set").on(table.changeSetId),
     index("idx_handbook_page_revisions_created").on(table.createdAt),
+    index("idx_handbook_page_revisions_unpublished")
+      .on(table.pageId)
+      .where(sql`not ${table.published}`),
   ],
 );
 

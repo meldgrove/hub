@@ -27,15 +27,15 @@ export type Visibility = {
   /**
    * SQL condition on `change_sets`: it changes no draft and no page below a
    * live draft (live or in the trash), puts no page below a live draft and,
-   * until it is merged, proposes no draft; merged, it left no page at an old
-   * version that is hidden from readers. Unless the viewer sees the drafts of
-   * the space.
+   * until it is merged, proposes no draft; merged, it left no page at a
+   * version that readers could never read. Unless the viewer sees the drafts
+   * of the space.
    */
   changeSets(): SQL;
   /**
    * SQL condition on `page_revisions` of a page the viewer may see: readers
-   * could see this version when it was the page's newest, or it is the newest
-   * now, unless the viewer sees the drafts of the space.
+   * could read this version once, or it is the newest one, unless the viewer
+   * sees the drafts of the space.
    */
   revisions(): SQL;
   /** The viewer may see this page (live or in the trash): its status and its ancestors decide. */
@@ -95,24 +95,22 @@ function draftAbove(spaceId: Column | SQL, path: Column | SQL, except: string[] 
 }
 
 /**
- * SQL, for a new revision of a page that has its new status and path already:
- * readers cannot see the page now. A page in the trash counts as if it were live.
+ * Call before every write to the space's pages: records that readers could
+ * read the newest version of each page they see now, so it stays visible to
+ * them as an old one. Only the first write
+ * of a transaction counts. After it, the pages are in a state nobody has read:
+ * a merge may publish a draft first and then take text out of a page below it.
  */
-export function pageHidden(pageId: string): SQL<boolean> {
-  return sql<boolean>`(select p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)}
-    from handbook_pages p where p.id = ${pageId})`;
-}
-
-/**
- * Call before live pages change: the newest version of those that readers can
- * see now stays visible to them once it is an old one. It was hidden when it
- * was saved below a draft that is published by now.
- */
-export async function keepShownRevisions(tx: DbOrTx, pageIds: string[]): Promise<void> {
-  if (pageIds.length === 0) return;
-  await tx.execute(sql`update handbook_page_revisions r set hidden = false from handbook_pages p
-    where p.id in (${idList(pageIds)}) and r.page_id = p.id and r.number = p.revision and r.hidden
-      and p.deleted_at is null and p.status <> 'draft' and not ${draftAbove(sql`p.space_id`, sql`p.path`)}`);
+export async function notePublished(tx: DbOrTx, spaceId: string): Promise<void> {
+  // Every write saves a revision, dated with the start of its transaction. A
+  // row another transaction holds is being recorded by that one.
+  await tx.execute(sql`update handbook_page_revisions set published = true where id in (
+    select r.id from handbook_page_revisions r join handbook_pages p on p.id = r.page_id
+    where p.space_id = ${spaceId} and not r.published and r.number = p.revision
+      and p.deleted_at is null and p.status <> 'draft' and not ${draftAbove(sql`p.space_id`, sql`p.path`)}
+      and not exists (select 1 from handbook_page_revisions own join handbook_pages o on o.id = own.page_id
+        where own.created_at = now() and o.space_id = ${spaceId})
+    for update of r skip locked)`);
 }
 
 /**
@@ -182,7 +180,7 @@ function visibility(readable: ReadonlySet<string>, draftSpaces: ReadonlySet<stri
         and (p.status = 'draft' or ${draftAbove(sql`p.space_id`, sql`p.path`)} or ${draftAbove(space, sql`i.path`)}
           or (i.draft and "handbook_change_sets"."status" <> 'merged')))
       and not exists (select 1 from handbook_page_revisions r join handbook_pages p on p.id = r.page_id
-        where r.change_set_id = "handbook_change_sets"."id" and r.hidden and r.number <> p.revision
+        where r.change_set_id = "handbook_change_sets"."id" and not r.published and r.number <> p.revision
           and not exists (select 1 from handbook_page_revisions later where later.page_id = r.page_id
             and later.change_set_id = r.change_set_id and later.number > r.number))`;
     const seen = ids.length === 0 ? hidesNothing : sql`(${hidesNothing} or ${space} in (${idList(ids)}))`;
@@ -208,10 +206,10 @@ function visibility(readable: ReadonlySet<string>, draftSpaces: ReadonlySet<stri
     changeSets: changeSetCondition,
     revisions() {
       // Written with the table name, see PAGES.
-      const seen = ids.length > 0 ? sql` or p.space_id in (${idList(ids)})` : sql``;
-      return sql`(not "handbook_page_revisions"."hidden" or exists (select 1 from handbook_pages p
+      const seen = ids.length > 0 ? sql`p.space_id in (${idList(ids)}) or ` : sql``;
+      return sql`("handbook_page_revisions"."published" or exists (select 1 from handbook_pages p
         where p.id = "handbook_page_revisions"."page_id"
-          and (p.revision = "handbook_page_revisions"."number"${seen})))`;
+          and (${seen}p.revision = "handbook_page_revisions"."number")))`;
     },
     canSeePage,
     async assertPage(db, page) {

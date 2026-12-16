@@ -623,6 +623,45 @@ describe("spaces from GitHub", () => {
     expect(await syncGitSpaces()).toEqual({});
   });
 
+  it("shows readers no text a commit takes out while it publishes the draft above", async () => {
+    const { space, owner } = await createGitSpace();
+    const reader = await createUser();
+    const plan = "docs/plan/README.md";
+    const [costs, people] = ["docs/plan/costs.md", "docs/plan/people.md"];
+    const commit = async (files: Record<string, string>) => {
+      github.push({ ...FIRST, ...files });
+      await request("POST", "/api/v1/handbook/spaces/it/git/sync", { userId: owner.id });
+      expect(await syncGitSpaces()).toEqual({ synced: 1 });
+    };
+    const page = (title: string, text: string, status = "active") =>
+      frontmatter(`title: ${title}\naudience: staff\nstatus: ${status}\n`) + `${text}\n`;
+    const draft = { [plan]: page("Plan", "Soon.", "draft") };
+    await commit({
+      ...draft,
+      [costs]: page("Costs", "Secret sum."),
+      [people]: page("People", "Secret names."),
+    });
+    await commit({ ...draft, [costs]: page("Costs", "Secret sum.") });
+    // Publishes the plan, changes one page below it and brings the other one back.
+    await commit({
+      [plan]: page("Plan", "Now."),
+      [costs]: page("Costs", "Open sum."),
+      [people]: page("People", "Open names."),
+    });
+    for (const path of ["plan/costs", "plan/people"]) {
+      const [row] = await getDb()
+        .select({ id: pages.id, revision: pages.revision })
+        .from(pages)
+        .where(and(eq(pages.spaceId, space.id), eq(pages.path, path)));
+      const url = `/api/v1/handbook/pages/${row!.id}/revisions`;
+      const list = await request("GET", url, { userId: reader.id });
+      expect(list.body.items.map((item: { number: number }) => item.number)).toEqual([row!.revision]);
+      const newest = await request("GET", `${url}/${row!.revision}`, { userId: reader.id });
+      expect(newest.body.markdown).toContain("Open");
+      expect(newest.body.previousMarkdown).toBeNull();
+    }
+  });
+
   it("reads every file again after a change of the import, also for the same commit", async () => {
     github.push({ ...FIRST, "docs/broken.md": "---\ntitle: [unclosed\n---\n\nText.\n" });
     const { space, owner } = await createGitSpace();

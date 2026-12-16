@@ -728,14 +728,12 @@ describe("read paths hide drafts from those who may not see them", () => {
     expect((await suggest(4)).status).toBe(200);
 
     // The migration finds the drafts among versions saved before the column.
-    await getDb().execute(sql`update handbook_page_revisions set hidden = false`);
+    await getDb().execute(sql`update handbook_page_revisions set published = false`);
     const migration = await readFile(
-      path.join(migrationsFolder(), "0035_handbook_hidden_revisions.sql"),
+      path.join(migrationsFolder(), "0035_handbook_published_revisions.sql"),
       "utf8",
     );
-    for (const statement of migration.split("--> statement-breakpoint").slice(1)) {
-      await getDb().execute(sql.raw(statement));
-    }
+    await getDb().execute(sql.raw(migration.split("--> statement-breakpoint").at(-1)!));
     await check();
   });
 
@@ -787,6 +785,65 @@ describe("read paths hide drafts from those who may not see them", () => {
     expect(back.status).toBe(200);
     expect(await seen()).toEqual([9, 6, 5]);
     expect((await versionsOf(belowPlan.id, { userId: editor.id })).numbers).toHaveLength(9);
+  });
+
+  it("keeps texts from readers that a merge takes out, or hides, in the same step", async () => {
+    const { editor, reader, itSpace, laptop, plan, belowPlan } = await setup();
+    const merge = async (title: string, changes: object[]) => {
+      const body = { space: "it", title };
+      const created = await request("POST", "/api/v1/handbook/change-sets", { userId: editor.id, body });
+      const url = `/api/v1/handbook/change-sets/${created.body.number}/pages`;
+      for (const change of changes)
+        expect((await request("PUT", url, { userId: editor.id, body: change })).status).toBe(200);
+      expect((await mergeChangeSet(created.body.number, { userId: editor.id })).status).toBe(200);
+    };
+    const readerAgent = await createToken(reader.id);
+    const seen = async (pageId: string) => {
+      const byApp = await versionsOf(pageId, { token: readerAgent });
+      const { numbers, read } = await versionsOf(pageId, { userId: reader.id });
+      expect(byApp.numbers).toEqual(numbers);
+      return { numbers, newest: (await read(numbers[0]!)).body };
+    };
+
+    // Publishes the draft, then takes a text out of the page below it, which was hidden until then.
+    await merge("Publish", [
+      { pageId: plan.id, markdown: file("Plan", "Open.\n") },
+      { pageId: belowPlan.id, markdown: file("Below plan", "Open as well.\n") },
+    ]);
+    const below = await seen(belowPlan.id);
+    expect(below.numbers).toEqual([2]);
+    expect(below.newest.previousMarkdown).toBeNull();
+
+    // Changes a page everyone reads and moves it below a draft: nobody could read the change.
+    await createPage(itSpace, { title: "Later", markdown: file("Later", "", "status: draft\n") });
+    await merge("Hide", [
+      { pageId: laptop.id, path: "later/laptop", markdown: file("Laptop", "We sell them all.\n") },
+    ]);
+    await merge("Show again", [
+      { pageId: laptop.id, path: "laptop", markdown: file("Laptop", "We keep them.\n") },
+    ]);
+    const { numbers, newest } = await seen(laptop.id);
+    // 1: before. 2 and 3: changed, then moved below the draft. 4 and 5: changed there, then moved back.
+    expect(numbers).toEqual([5, 1]);
+    expect(newest.markdown).toContain("We keep them.");
+    expect(newest.previousMarkdown).toContain("Hello.");
+  });
+
+  it("keeps a deletion and its revert visible to readers of the page", async () => {
+    const { editor, reader, laptop } = await setup();
+    const created = await request("POST", "/api/v1/handbook/change-sets", {
+      userId: reader.id,
+      body: { space: "it", title: "No laptops any more" },
+    });
+    const changeSet = `/api/v1/handbook/change-sets/${created.body.number}`;
+    const removed = await request("POST", `${changeSet}/pages/${laptop.id}/delete`, { userId: reader.id });
+    expect(removed.status).toBe(200);
+    expect((await mergeChangeSet(created.body.number, { userId: editor.id })).status).toBe(200);
+    expect((await request("GET", changeSet, { userId: reader.id })).status).toBe(200);
+    const reverted = await request("POST", `${changeSet}/revert`, { userId: editor.id });
+    expect(reverted.status).toBe(200);
+    expect((await request("GET", changeSet, { userId: reader.id })).status).toBe(200);
+    expect((await versionsOf(laptop.id, { userId: reader.id })).numbers).toEqual([3, 2, 1]);
   });
 
   it("shows a change set that took a page out from below a draft, without the text before", async () => {

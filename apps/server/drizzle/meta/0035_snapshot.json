@@ -1,5 +1,5 @@
 {
-  "id": "d81e50a6-1a30-4823-ae83-5f54fed37025",
+  "id": "f6107851-f750-4307-92d9-4a6bf9605c7a",
   "prevId": "174c4c78-16ef-419e-a3aa-ca3e4c749cac",
   "version": "7",
   "dialect": "postgresql",
@@ -3361,8 +3361,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "hidden": {
-          "name": "hidden",
+        "published": {
+          "name": "published",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -3444,6 +3444,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_handbook_page_revisions_unpublished": {
+          "name": "idx_handbook_page_revisions_unpublished",
+          "columns": [
+            {
+              "expression": "page_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "not \"handbook_page_revisions\".\"published\"",
           "concurrently": false,
           "method": "btree",
           "with": {}

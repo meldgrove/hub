@@ -250,8 +250,8 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1797392979734,
-      "tag": "0035_handbook_hidden_revisions",
+      "when": 1797393996660,
+      "tag": "0035_handbook_published_revisions",
       "breakpoints": true
     }
   ]
