@@ -9,11 +9,11 @@ import { config, resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
 import { accounts, oauthClients, oauthGrants, oauthRequests, sessions, settings, users } from "../db/schema";
 import { AUTHORITY, PILOT_ROSTER, prepareDirectory } from "../directory/access";
-import { mappingTemplate, staffOperation } from "../directory/commands";
+import { bundleTemplate, mappingTemplate, staffOperation } from "../directory/commands";
 import { refreshPilot } from "../directory/pilot";
 import { createApp } from "../http/app";
 import { switchAccess } from "../switch-access";
-import { resetDatabase } from "../test/helpers";
+import { createUser, resetDatabase } from "../test/helpers";
 
 const issuer = "https://login.example.org";
 const origin = "https://hub.example.org";
@@ -188,6 +188,34 @@ it("pins the original installation, blocks mapping and rejects an unpinned popul
   resetConfigForTests();
   await db.delete(settings).where(eq(settings.key, AUTHORITY));
   await expect(prepareDirectory(db)).rejects.toThrow("fresh installation");
+});
+
+it("requires a fresh protected sign-in for the transferred subject even when another person has the same email", async () => {
+  vi.stubEnv("IAM_BUNDLED", "0");
+  vi.stubEnv("IAM_ZITADEL_TOKEN", "");
+  vi.stubEnv("DIRECTORY", "keycloak");
+  vi.stubEnv("OIDC_ISSUER", "https://keycloak.example.org/realms/staff");
+  resetConfigForTests();
+  await resetDatabase();
+  const owner = await createUser("superadmin", { email: "person@example.org" });
+  vi.stubEnv("IAM_BUNDLED", "1");
+  vi.stubEnv("IAM_ZITADEL_TOKEN", token);
+  vi.stubEnv("DIRECTORY", "local");
+  vi.stubEnv("OIDC_ISSUER", issuer);
+  resetConfigForTests();
+  const draft = await bundleTemplate();
+  const plan = { ...draft, people: draft.people.map((person) => ({ ...person, to: sub, reviewed: true })) };
+  roster = { issuer, subjects: { [sub]: revision, "453": "24:2" } };
+  const { checksum } = await staffOperation("bundle", plan);
+  await staffOperation("bundle", plan, checksum);
+  expect(lastCheck).toEqual(request);
+  status = { ...active, sub: "453", revision: "24:2" };
+  expect((await me(await login({ sub: "453" }))).status).toBe(401);
+  status = { ...active, protected: false };
+  expect((await me(await login())).status).toBe(401);
+  status = active;
+  expect(await (await me(await login())).json()).toMatchObject({ id: owner.id, role: "superadmin" });
+  expect(await getDb().select().from(users)).toMatchObject([{ id: owner.id, directoryId: sub }]);
 });
 
 it("checks the verified browser and roster before applying a local role and caps it from auth_time", async () => {

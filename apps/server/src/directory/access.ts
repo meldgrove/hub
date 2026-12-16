@@ -61,7 +61,9 @@ function pinned() {
 export async function requireAuthority(tx: Tx) {
   const [authority] = await tx.select({ key: settings.key }).from(settings).where(pinned()).for("share");
   if (!authority && config().IAM_BUNDLED)
-    throw conflict("Bundled IAM requires a fresh installation with its original hosts and client");
+    throw conflict(
+      "Bundled IAM requires a fresh installation or a reviewed Keycloak copy with people bundle. Check the original hosts and client.",
+    );
   if (!authority && config().IAM_NATIVE)
     throw conflict("IAM native sign-in requires a fresh installation with its original issuer and client");
   if (!authority)

@@ -83,14 +83,16 @@ without use) or when the person signs out of the Hub.
 
 ## Bundled ZITADEL
 
-Use this mode only on a new installation with an empty Hub database.
+Start with an empty Hub database or [transfer an existing Keycloak Hub](#transfer-a-keycloak-hub).
 ZITADEL verifies the identity. IAM checks the passkey and approves Hub
 access. Hub admins assign each person's role and teams locally.
 
-Register one confidential web client in ZITADEL. Use authorization code,
-S256 PKCE, client secret Basic, RS256 and the scopes `openid email profile`.
-Include user information in the ID token. Register these exact URLs for
-the Hub host.
+The [IAM installer](https://github.com/meldgrove/iam/blob/main/docs/bundled.md)
+registers a confidential Hub web client in ZITADEL. Use the complete
+generated `state/clients/hub.env` file for the target installation. Keep
+the file private. The client uses authorization code, S256 PKCE, client
+secret Basic, RS256 and the scopes `openid email profile`. Check the
+registered URLs against the Hub host.
 
 | Purpose             | Example                                               |
 | ------------------- | ----------------------------------------------------- |
@@ -98,7 +100,8 @@ the Hub host.
 | Back-channel logout | `https://hub.example.org/api/auth/backchannel-logout` |
 | After logout        | `https://hub.example.org/sign-in`                     |
 
-Use these settings for web, worker and operator commands.
+Web, worker and operator commands must use the same generated settings.
+These examples show the expected hosts and modes.
 
 ```dotenv
 APP_URL=https://hub.example.org
@@ -111,10 +114,10 @@ IAM_NATIVE=0
 DIRECTORY=local
 ```
 
-Set `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` from the web client. Set
-`IAM_ZITADEL_TOKEN` to the dedicated Hub token registered in IAM. Generate
-it with `openssl rand -hex 32`. Keep it separate from the client secret.
-Leave `IAM_PILOT_TOKEN` unset. Use three distinct HTTPS host names, without
+Keep the generated `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and
+`IAM_ZITADEL_TOKEN` together. IAM already registered the dedicated token
+for this client. Never generate a replacement locally. Leave
+`IAM_PILOT_TOKEN` unset. Use three distinct HTTPS host names, without
 a path, trailing slash or port. Hub pins these hosts, the client ID and
 the mode on first startup. Changing them or using `people map` to enter
 or leave this mode stops the operation.
@@ -137,6 +140,77 @@ Renewing a personal AI token requires a live IAM check. Browser requests,
 AI access and scheduled work stop after 15 minutes without a successful
 check. A new sign-in cannot extend a stale roster. Independent service
 tokens remain valid.
+
+### Transfer a Keycloak Hub
+
+This is a one-way change on an **offline copy**. A Keycloak directory
+must already be pinned in Hub. Run a rehearsal first. Keep delivery to
+other systems blocked. The commands contact the target IAM over HTTPS.
+
+1. Verify the owner of each account independently at both providers.
+   Enroll passkeys and approve Hub access in bundled IAM for every
+   active person. Confirm protected recovery for all administrators.
+   Resolve unknown owners in the source before proceeding. Freeze
+   changes to access and check a final successful Keycloak sync, including
+   skipped accounts, teams and at least one enabled superadmin.
+2. Stop Hub web and worker. Back up the database, uploads and configuration.
+   Restore the database and uploads separately. Point `DATABASE_URL`
+   and `FILES_DIR` at the copies. Preserve `ENCRYPTION_KEY` and supply
+   `AUTH_SECRET`. Replace old identity settings with **all** entries
+   from the target IAM transfer's `state/clients/hub.env`. Check that
+   no older settings override them. Remove Keycloak service credentials,
+   old group scopes and pilot settings. Leave `IAM_NATIVE=0`.
+   Keep the copy private and run only migrations and the CLI.
+   In an isolated Compose project, run migrations with
+   `docker compose run --rm -T --no-deps migrate` and prefix each
+   `node` command for the CLI with `docker compose run --rm -T --no-deps web`.
+
+   ```sh
+   umask 077
+   APP_ROLE=migrate node apps/server/dist/main.mjs
+   node apps/server/dist/cli.mjs people bundle-inventory > review.json
+   ```
+
+3. Check both authorities. Match each Hub `id` and Keycloak `from` to
+   the verified ZITADEL subject. Never infer ownership from an email.
+   For every enabled person with a role, enter that unique numeric
+   subject as a JSON **string** in `to`. Keep `to` null for disabled
+   people and those without a role. Confirm each existing role and list
+   of team IDs. Check team names, shares and proposed keys. Active teams
+   become local and inactive teams stay retired. Set `reviewed` to
+   `true` for every approved person and team. Keep all other values
+   and the order unchanged. Store the file privately outside Git.
+4. Check the dry run's counts and repeat with its exact checksum.
+   Connect directly to the copy and close other database clients, including
+   idle pools. Apply refuses concurrent clients visible in `pg_stat_activity`.
+   This snapshot cannot prove the database is a copy or prevent reconnects.
+   Verify the destination and keep web and worker stopped.
+
+   ```sh
+   node apps/server/dist/cli.mjs people bundle < review.json
+   node apps/server/dist/cli.mjs people bundle --apply CHECKSUM < review.json
+   ```
+
+   Both commands read IAM's current Hub roster and check administrator
+   recovery. A changed assignment revision requires another review and
+   dry run. Apply writes the roster and local assignments together.
+   Existing IDs, ownership, history, uploads, Google and Notion links
+   and service tokens stay in place. Old sign-in credentials, sessions,
+   pending links, personal AI grants and local CRM tokens are cleared.
+   Reconnect personal apps as needed.
+
+5. Start the copy's worker and web privately. Check a fresh passkey sign-in,
+   admin access, a member's team shares and uploads, and a denied account.
+   Verify a separate recovery superadmin with an independent passkey.
+   For a new backup identity, approve Hub in IAM and follow
+   [local assignments](#local-assignments-directorylocal) after transfer.
+   Switch traffic only after these checks. Keep the original stopped.
+
+Before traffic switches, stop and isolate the copy. Reconcile any access
+withdrawals and expire stale sessions before restoring the original
+provider, routes, database and uploads together. Discard the failed copy.
+Neither `people map` nor `people bundle` reverses the
+transfer. Once writes resume, reconcile changes before restoring a backup.
 
 ## IAM passkeys
 
@@ -296,6 +370,9 @@ person starts without a role or teams.
    and approving connections still require a current sign-in.
 
 ## Review staff identities
+
+For a move from Keycloak to bundled IAM, use
+[Transfer a Keycloak Hub](#transfer-a-keycloak-hub).
 
 Use this procedure on the first upgrade with existing accounts and when
 changing the issuer, client ID or directory mode. Startup stops if the

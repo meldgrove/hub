@@ -2,15 +2,25 @@ import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { roleSchema } from "@hub/shared/roles";
+import { localAssignmentSchema } from "@hub/shared/api/users";
 import { audit } from "../core/audit";
 import type { Command } from "../core/modules";
 import { deleteSetting, getSetting, putSetting } from "../core/settings";
 import { getDb, type Tx } from "../db/client";
-import { accounts, teams, userTeams, users, verifications } from "../db/schema";
+import { accounts, settings, teams, userTeams, users, verifications } from "../db/schema";
 import { badRequest, conflict } from "../http/errors";
-import { AUTHORITY, configuredAuthority, currentStaff, requireAuthority, revokeStaff } from "./access";
+import {
+  AUTHORITY,
+  PILOT_ROSTER,
+  configuredAuthority,
+  currentStaff,
+  requireAuthority,
+  revokeStaff,
+} from "./access";
 import { assignLocal, localTeamKey } from "./local";
-import { revokeNative } from "./native";
+import { nativeStatus, revokeNative } from "./native";
+import { readRoster } from "./pilot";
 import { teamsOf } from "./teams";
 
 const authority = z.strictObject({
@@ -37,6 +47,20 @@ const mapping = z.strictObject({
   target: authority,
   people: z.array(transfer),
   teams: z.array(transfer),
+});
+const bundledMapping = mapping.extend({
+  people: z.array(
+    transfer.extend({
+      to: z
+        .string()
+        .regex(/^\d{1,32}$/)
+        .nullable(),
+      role: roleSchema.nullable(),
+      disabled: z.boolean(),
+      teams: z.array(z.uuid()),
+    }),
+  ),
+  teams: z.array(transfer.extend({ name: z.string(), active: z.boolean() })),
 });
 const individual = z.strictObject({ target: authority, id: z.uuid(), subject, reviewed: z.literal(true) });
 
@@ -98,9 +122,114 @@ function checkLinks(
 }
 
 type State = Awaited<ReturnType<typeof inventory>>;
-async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, apply: boolean) {
-  if (plan.source?.bundled || plan.target.bundled)
-    throw conflict("Bundled IAM requires a fresh installation");
+async function bundleDraft(tx: Tx, { source, target, people, teams }: State) {
+  const previous = authority.omit({ app: true, pilot: true, bundled: true }).safeParse(source);
+  if (
+    !previous.success ||
+    previous.data.mode !== "keycloak" ||
+    !target.bundled ||
+    target.mode !== "local" ||
+    previous.data.issuer === target.issuer
+  )
+    throw conflict("Use a Keycloak copy and the new bundled IAM settings");
+  if (!people.some((person) => person.role === "superadmin" && !person.disabled))
+    throw conflict("Review an enabled Keycloak superadmin before transferring access");
+  const [mismatch] = await tx
+    .select({ id: accounts.id })
+    .from(accounts)
+    .innerJoin(users, eq(users.id, accounts.userId))
+    .where(
+      and(eq(accounts.providerId, "oidc"), sql`${accounts.accountId} is distinct from ${users.directoryId}`),
+    )
+    .limit(1);
+  if (mismatch) throw conflict("An OIDC account disagrees with its Keycloak subject");
+  const memberships = Object.groupBy(
+    await tx.select().from(userTeams).orderBy(userTeams.teamId),
+    (row) => row.userId,
+  );
+  const active = new Map<string, string>();
+  for (const team of teams) {
+    if (!team.active) continue;
+    if (
+      team.name.trim() !== team.name ||
+      !localAssignmentSchema.shape.teams.element.safeParse(team.name).success
+    )
+      throw conflict("Check the active team names before switching to local assignments");
+    active.set(team.id, team.name);
+  }
+  return {
+    source,
+    target,
+    people: people.map(({ id, from, disabled, role, source, lastCheck, privilege }) => {
+      const ids = (memberships[id] ?? []).map((row) => row.teamId);
+      if (
+        role &&
+        !disabled &&
+        (!lastCheck ||
+          source !== "directory" ||
+          privilege ||
+          !subject.safeParse(from).success ||
+          !localAssignmentSchema.safeParse({
+            subject: from,
+            role,
+            teams: ids.filter((id) => active.has(id)).map((id) => active.get(id)),
+          }).success)
+      )
+        throw conflict("Check the Keycloak role, subject and teams before transfer");
+      return { id, from, role, disabled, teams: ids, to: null, reviewed: false };
+    }),
+    teams: teams.map((team) => ({
+      ...team,
+      to: team.active ? localTeamKey(team.name) : null,
+      reviewed: false,
+    })),
+  };
+}
+
+export async function bundleTemplate() {
+  return getDb().transaction(async (tx) => bundleDraft(tx, await inventory(tx)));
+}
+
+async function reviewBundle(tx: Tx, state: State, input: unknown) {
+  const plan = bundledMapping.safeParse(input);
+  if (!plan.success) throw badRequest("Review every identity, role, team and membership");
+  // Only the destination subject of an enabled person and the review flags may change.
+  const draft = await bundleDraft(tx, state);
+  const review = plan.data;
+  if (
+    !isDeepStrictEqual(draft, {
+      ...review,
+      people: review.people.map((person) => ({ ...person, to: null, reviewed: false })),
+      teams: review.teams.map((team) => ({ ...team, reviewed: false })),
+    })
+  )
+    throw conflict("Repeat the inventory. The Keycloak or bundled settings or assignments changed.");
+  const roster = await readRoster().catch(() => {
+    throw conflict("Cannot verify the current bundled IAM roster");
+  });
+  const revisions: string[] = [];
+  for (const person of review.people) {
+    if (person.disabled || !person.role) {
+      if (person.to !== null) throw conflict("Leave denied identities unassigned");
+      continue;
+    }
+    const revision = person.to && roster.subjects[person.to];
+    if (!person.to || !revision) throw conflict("Verify every active subject and approve Hub access in IAM");
+    if (person.role !== "member" && (await nativeStatus(person.to, revision, undefined, true)) !== "active")
+      throw conflict("Confirm protected IAM recovery for every administrator");
+    revisions.push(revision);
+  }
+  return { review, roster, revisions };
+}
+
+type Replacement =
+  { review: z.infer<typeof mapping>; roster?: never } | Awaited<ReturnType<typeof reviewBundle>>;
+
+async function replace(tx: Tx, state: State, { review: plan, roster }: Replacement, apply: boolean) {
+  if (!roster && (plan.source?.bundled || plan.target.bundled))
+    throw conflict(
+      "Bundled IAM requires a fresh installation or a reviewed Keycloak copy with people bundle",
+    );
   if (plan.source?.pilot || plan.target.pilot) throw conflict("The IAM pilot requires a fresh installation");
   if (plan.source?.mode === "native" || plan.target.mode === "native")
     throw conflict("IAM native sign-in requires a fresh installation");
@@ -128,7 +257,7 @@ async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, appl
   await tx
     .update(users)
     .set({ directoryId: null, role: null, roleSource: null, roleCheckedAt: null, updatedAt: sql`now()` });
-  const keepLocal = plan.source?.mode === "local" && plan.target.mode === "local";
+  const keepLocal = !!roster || (plan.source?.mode === "local" && plan.target.mode === "local");
   if (!keepLocal) await tx.delete(userTeams);
   // Free all previous directory keys before applying the reviewed target set.
   await tx
@@ -149,10 +278,16 @@ async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, appl
     const newSubject = people.get(person.id)!.to;
     // A previous denial survives even when the new provider offers a privileged group.
     const disabled = !newSubject || person.disabled || (!person.role && (!!person.lastCheck || !plan.source));
-    const role = keepLocal && !disabled && person.source === "local" ? person.role : null;
+    const role = keepLocal && !disabled && (roster || person.source === "local") ? person.role : null;
     await tx
       .update(users)
-      .set({ staffDisabled: disabled, directoryId: newSubject, role, roleSource: role ? "local" : null })
+      .set({
+        ...(roster && { nativeRights: null }),
+        staffDisabled: disabled,
+        directoryId: newSubject,
+        role,
+        roleSource: role ? "local" : null,
+      })
       .where(eq(users.id, person.id));
     if (!role && keepLocal) await tx.delete(userTeams).where(eq(userTeams.userId, person.id));
     if (newSubject)
@@ -161,26 +296,47 @@ async function replace(tx: Tx, state: State, plan: z.infer<typeof mapping>, appl
         .values({ id: randomUUID(), providerId: "oidc", accountId: newSubject, userId: person.id });
   }
   await deleteSetting(tx, "directory");
+  if (roster) await putSetting(tx, PILOT_ROSTER, roster);
   await putSetting(tx, AUTHORITY, plan.target);
 }
 
-type Operation = "map" | "admin" | "superadmin" | "member" | "enable";
+type Operation = "bundle" | "map" | "admin" | "superadmin" | "member" | "enable";
 
 /** Read and apply under the same locks. A changed input or database invalidates the dry run. */
 export async function staffOperation(operation: Operation, input: unknown, digest?: string) {
   return getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.directory_sync'))`);
+    if (operation === "bundle") {
+      if (digest !== undefined) {
+        // A quiet database is necessary, but cannot prove that the URL points to a copy.
+        const clients = await tx.execute(sql`
+          select 1 from pg_stat_activity
+          where datname = current_database() and pid <> pg_backend_pid()
+            and (backend_type = 'client backend' or backend_type is null)
+          limit 1
+        `);
+        if (clients.rows.length) throw conflict("Use an offline copy and close other database clients");
+      }
+      // Match the worker's lock order. No poll or sign-in can overtake the revision we seed.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.iam_pilot'))`);
+      await tx.select({ key: settings.key }).from(settings).where(eq(settings.key, AUTHORITY)).for("update");
+    }
     await tx.execute(sql`lock table users, accounts, teams, user_teams in share row exclusive mode`);
     const state = await inventory(tx);
-    const checksum = createHash("sha256").update(JSON.stringify({ operation, state, input })).digest("hex");
+    const bundle = operation === "bundle" ? await reviewBundle(tx, state, input) : undefined;
+    const checksum = createHash("sha256")
+      .update(JSON.stringify({ operation, state, input, revisions: bundle?.revisions }))
+      .digest("hex");
     const apply = digest !== undefined;
     if (apply && checksum !== digest) throw conflict("Repeat the dry run. The review does not match.");
     let id: string | undefined;
-    if (operation === "map") {
+    if (bundle) {
+      await replace(tx, state, bundle, apply);
+    } else if (operation === "map") {
       const plan = mapping.safeParse(input);
       if (!plan.success || !isDeepStrictEqual(plan.data.target, state.target))
         throw badRequest("Check the target and review every identity and team");
-      await replace(tx, state, plan.data, apply);
+      await replace(tx, state, { review: plan.data }, apply);
     } else {
       await requireAuthority(tx);
       const review = individual.safeParse(input);
@@ -265,6 +421,16 @@ export const staffCommands: Command[] = [
       print(JSON.stringify(await mappingTemplate(), null, 2));
     },
   },
+  {
+    name: "bundle-inventory",
+    usage: "",
+    summary: "Write a private Keycloak role and membership review for a bundled IAM transfer.",
+    async run(args, print) {
+      if (args.length) throw badRequest("Inventory takes no arguments");
+      print(JSON.stringify(await bundleTemplate(), null, 2));
+    },
+  },
+  reviewedCommand("bundle", "Transfer reviewed Keycloak assignments to bundled IAM on an offline copy."),
   reviewedCommand("map", "Review a directory change. Applying ends all staff sessions and grants."),
   reviewedCommand("admin", "Assign an administrator in local or IAM native mode."),
   reviewedCommand("superadmin", "Assign a superadmin in local or IAM native mode."),
