@@ -8,7 +8,7 @@ import { audit } from "../core/audit";
 import type { Command } from "../core/modules";
 import { deleteSetting, getSetting, putSetting } from "../core/settings";
 import { getDb, type Tx } from "../db/client";
-import { accounts, settings, teams, userTeams, users, verifications } from "../db/schema";
+import { accounts, settings, switcherPairs, teams, userTeams, users, verifications } from "../db/schema";
 import { badRequest, conflict } from "../http/errors";
 import {
   AUTHORITY,
@@ -126,14 +126,14 @@ async function bundleDraft(tx: Tx, { source, target, people, teams }: State) {
   const previous = authority.omit({ app: true, pilot: true, bundled: true }).safeParse(source);
   if (
     !previous.success ||
-    previous.data.mode !== "keycloak" ||
+    previous.data.mode === "native" ||
     !target.bundled ||
     target.mode !== "local" ||
     previous.data.issuer === target.issuer
   )
-    throw conflict("Use a Keycloak copy and the new bundled IAM settings");
+    throw conflict("Use a pinned external copy and the new bundled IAM settings");
   if (!people.some((person) => person.role === "superadmin" && !person.disabled))
-    throw conflict("Review an enabled Keycloak superadmin before transferring access");
+    throw conflict("Review an enabled source superadmin before transferring access");
   const [mismatch] = await tx
     .select({ id: accounts.id })
     .from(accounts)
@@ -142,7 +142,8 @@ async function bundleDraft(tx: Tx, { source, target, people, teams }: State) {
       and(eq(accounts.providerId, "oidc"), sql`${accounts.accountId} is distinct from ${users.directoryId}`),
     )
     .limit(1);
-  if (mismatch) throw conflict("An OIDC account disagrees with its Keycloak subject");
+  if (mismatch) throw conflict("An OIDC account disagrees with its source subject");
+  const roleSource = { keycloak: "directory", oidc: "sign_in", local: "local" }[previous.data.mode];
   const memberships = Object.groupBy(
     await tx.select().from(userTeams).orderBy(userTeams.teamId),
     (row) => row.userId,
@@ -165,8 +166,8 @@ async function bundleDraft(tx: Tx, { source, target, people, teams }: State) {
       if (
         role &&
         !disabled &&
-        (!lastCheck ||
-          source !== "directory" ||
+        ((!lastCheck && roleSource !== "local") ||
+          source !== roleSource ||
           privilege ||
           !subject.safeParse(from).success ||
           !localAssignmentSchema.safeParse({
@@ -175,7 +176,7 @@ async function bundleDraft(tx: Tx, { source, target, people, teams }: State) {
             teams: ids.filter((id) => active.has(id)).map((id) => active.get(id)),
           }).success)
       )
-        throw conflict("Check the Keycloak role, subject and teams before transfer");
+        throw conflict("Check the source role, subject and teams before transfer");
       return { id, from, role, disabled, teams: ids, to: null, reviewed: false };
     }),
     teams: teams.map((team) => ({
@@ -203,7 +204,7 @@ async function reviewBundle(tx: Tx, state: State, input: unknown) {
       teams: review.teams.map((team) => ({ ...team, reviewed: false })),
     })
   )
-    throw conflict("Repeat the inventory. The Keycloak or bundled settings or assignments changed.");
+    throw conflict("Repeat the inventory. The source or bundled settings or assignments changed.");
   const roster = await readRoster().catch(() => {
     throw conflict("Cannot verify the current bundled IAM roster");
   });
@@ -228,7 +229,7 @@ type Replacement =
 async function replace(tx: Tx, state: State, { review: plan, roster }: Replacement, apply: boolean) {
   if (!roster && (plan.source?.bundled || plan.target.bundled))
     throw conflict(
-      "Bundled IAM requires a fresh installation or a reviewed Keycloak copy with people bundle",
+      "Bundled IAM requires a fresh installation or a reviewed external copy with people bundle",
     );
   if (plan.source?.pilot || plan.target.pilot) throw conflict("The IAM pilot requires a fresh installation");
   if (plan.source?.mode === "native" || plan.target.mode === "native")
@@ -253,6 +254,7 @@ async function replace(tx: Tx, state: State, { review: plan, roster }: Replaceme
     state.people.map((person) => person.id),
   );
   await tx.delete(verifications);
+  if (roster) await tx.delete(switcherPairs);
   await tx.delete(accounts).where(eq(accounts.providerId, "oidc"));
   await tx
     .update(users)
@@ -300,7 +302,7 @@ async function replace(tx: Tx, state: State, { review: plan, roster }: Replaceme
   await putSetting(tx, AUTHORITY, plan.target);
 }
 
-type Operation = "bundle" | "map" | "admin" | "superadmin" | "member" | "enable";
+type Operation = "bundle-first" | "bundle" | "map" | "admin" | "superadmin" | "member" | "enable";
 
 /** Read and apply under the same locks. A changed input or database invalidates the dry run. */
 export async function staffOperation(operation: Operation, input: unknown, digest?: string) {
@@ -324,13 +326,36 @@ export async function staffOperation(operation: Operation, input: unknown, diges
     await tx.execute(sql`lock table users, accounts, teams, user_teams in share row exclusive mode`);
     const state = await inventory(tx);
     const bundle = operation === "bundle" ? await reviewBundle(tx, state, input) : undefined;
+    let first;
+    if (operation === "bundle-first") {
+      const review = z.strictObject({ subject: z.string().regex(/^\d{1,32}$/) }).safeParse(input);
+      if (
+        !review.success ||
+        !state.target.bundled ||
+        state.target.mode !== "local" ||
+        state.people.some((p) => p.role !== null)
+      )
+        throw conflict("Use a new bundled Hub with no assigned roles");
+      await requireAuthority(tx);
+      const person = state.people.find((p) => p.from === review.data.subject);
+      if (!person || person.disabled)
+        throw conflict("Approve this subject in IAM and attempt Hub sign-in first");
+      const roster = await readRoster();
+      const revision = roster.subjects[review.data.subject];
+      if (!revision || (await nativeStatus(review.data.subject, revision, undefined, true)) !== "active")
+        throw conflict("Confirm protected IAM recovery for the first superadmin");
+      first = { id: person.id, subject: review.data.subject, target: state.target, revision };
+    }
     const checksum = createHash("sha256")
-      .update(JSON.stringify({ operation, state, input, revisions: bundle?.revisions }))
+      .update(JSON.stringify({ operation, state, input, revisions: bundle?.revisions, first }))
       .digest("hex");
     const apply = digest !== undefined;
     if (apply && checksum !== digest) throw conflict("Repeat the dry run. The review does not match.");
     let id: string | undefined;
-    if (bundle) {
+    if (first) {
+      id = first.id;
+      if (apply) await assignLocal(tx, null, id, { role: "superadmin", subject: first.subject, teams: [] });
+    } else if (bundle) {
       await replace(tx, state, bundle, apply);
     } else if (operation === "map") {
       const plan = mapping.safeParse(input);
@@ -386,7 +411,14 @@ export async function staffOperation(operation: Operation, input: unknown, diges
         entityId: id,
         summary: `Operator applied ${operation} (${checksum.slice(0, 16)})`,
       });
-    return { applied: apply, operation, checksum, people: state.people.length, teams: state.teams.length };
+    return {
+      applied: apply,
+      operation,
+      checksum,
+      ...(first && { first }),
+      people: state.people.length,
+      teams: state.teams.length,
+    };
   });
 }
 
@@ -424,13 +456,14 @@ export const staffCommands: Command[] = [
   {
     name: "bundle-inventory",
     usage: "",
-    summary: "Write a private Keycloak role and membership review for a bundled IAM transfer.",
+    summary: "Write a private external role and membership review for a bundled IAM transfer.",
     async run(args, print) {
       if (args.length) throw badRequest("Inventory takes no arguments");
       print(JSON.stringify(await bundleTemplate(), null, 2));
     },
   },
-  reviewedCommand("bundle", "Transfer reviewed Keycloak assignments to bundled IAM on an offline copy."),
+  reviewedCommand("bundle-first", "Review the first bundled superadmin by verified subject."),
+  reviewedCommand("bundle", "Transfer reviewed external assignments to bundled IAM on an offline copy."),
   reviewedCommand("map", "Review a directory change. Applying ends all staff sessions and grants."),
   reviewedCommand("admin", "Assign an administrator in local or IAM native mode."),
   reviewedCommand("superadmin", "Assign a superadmin in local or IAM native mode."),

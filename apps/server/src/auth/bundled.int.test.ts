@@ -438,3 +438,25 @@ it("checks ZITADEL's signed logout and closes only the verified browser, even on
   expect((await me(await login())).status).toBe(401);
   expect((await me(other)).status).toBe(200);
 });
+
+it("reviews one protected first administrator against the current IAM revision", async () => {
+  const request = { subject: sub };
+  await expect(staffOperation("bundle-first", request)).rejects.toThrow("attempt Hub sign-in");
+  expect((await me(await login())).status).toBe(401);
+  status = { ...active, protected: false };
+  await expect(staffOperation("bundle-first", request)).rejects.toThrow("protected");
+  status = active;
+  const dry = await staffOperation("bundle-first", request);
+  expect(dry).toMatchObject({
+    applied: false,
+    first: { subject: sub, target: { issuer, app: origin, bundled: iam } },
+  });
+  roster = { issuer, subjects: { [sub]: "23:2" } };
+  status = { ...active, revision: "23:2" };
+  await expect(staffOperation("bundle-first", request, dry.checksum)).rejects.toThrow("dry run");
+  await refreshPilot(getDb());
+  const { checksum } = await staffOperation("bundle-first", request);
+  await staffOperation("bundle-first", request, checksum);
+  expect((await me(await login())).status).toBe(200);
+  await expect(staffOperation("bundle-first", request)).rejects.toThrow("no assigned roles");
+});
