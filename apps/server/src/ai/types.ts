@@ -56,3 +56,10 @@ export class AiError extends Error {
 /** Timeout of one model request, and how often the SDK retries it. */
 export const REQUEST_TIMEOUT_MS = 90_000;
 export const MAX_RETRIES = 1;
+
+/**
+ * How the provider clients send requests: without following redirects, which
+ * would take the prompt and, in Anthropic's `x-api-key` header, the API key
+ * to a host no admin entered. A redirect is the provider's error then.
+ */
+export const REQUEST_OPTIONS = { redirect: "manual" } as const;
