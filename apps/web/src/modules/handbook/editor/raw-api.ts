@@ -13,6 +13,11 @@ export async function rawRequest(
   path: string,
   options: { body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
 ): Promise<RawResponse> {
+  // Match the server's JSON body limit (http/app.ts). Escaping and UTF-8 both count.
+  const body = options.body === undefined ? undefined : JSON.stringify(options.body);
+  if (body && new TextEncoder().encode(body).byteLength > 512 * 1024) {
+    return { ok: false, status: 413, body: null };
+  }
   const response = await send(apiUrl(path), {
     method,
     credentials: "same-origin",
@@ -22,7 +27,7 @@ export async function rawRequest(
       options.body === undefined
         ? { accept: "application/json" }
         : { accept: "application/json", "content-type": "application/json" },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body,
   });
   const text = await response.text().catch(() => "");
   return { ok: response.ok, status: response.status, body: parseJson(text) };
