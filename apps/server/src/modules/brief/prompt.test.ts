@@ -129,8 +129,16 @@ describe("the brief's data", () => {
       url: "https://mail.example.org/1",
       receivedAt: email().receivedAt,
     });
-    expect(refs.get("t1")).toEqual({ kind: "task", url: "https://notion.example.org/task-1" });
-    expect(refs.get("t2")).toEqual({ kind: "task", url: "/logbook/LB-4" });
+    expect(refs.get("t1")).toEqual({
+      kind: "task",
+      url: "https://notion.example.org/task-1",
+      item: { source: "notion", id: "task-1" },
+    });
+    expect(refs.get("t3")).toEqual({
+      kind: "task",
+      url: "/handbook/changes/3",
+      item: { source: "handbook", id: "change-1" },
+    });
   });
 
   it("skips ended meetings before the limit, retaining ongoing and all-day events", () => {
@@ -223,7 +231,12 @@ describe("the brief from the reply", () => {
         url: "https://mail.example.org/1",
         receivedAt: email().receivedAt,
       },
-      { text: "Der Bericht ist überfällig.", kind: "task", url: "https://notion.example.org/task-1" },
+      {
+        text: "Der Bericht ist überfällig.",
+        kind: "task",
+        url: "https://notion.example.org/task-1",
+        item: { source: "notion", id: "task-1" },
+      },
     ]);
   });
 

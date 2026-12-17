@@ -113,7 +113,7 @@ export function briefData(sources: BriefSources, context: BriefContext, emailPre
   });
   const waiting = sources.agenda.slice(0, LIMITS.waiting).map((item, index) => {
     const id = `t${index + 1}`;
-    refs.set(id, { kind: "task", url: item.url });
+    refs.set(id, { kind: "task", url: item.url, item: { source: item.source, id: item.id } });
     return {
       id,
       what: whatOf(item),

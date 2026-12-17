@@ -204,8 +204,8 @@ Hub through the message shown. A new reply can qualify again.
 **Morning brief**: a short summary of the day by the installation's AI
 model, at each person’s time, from their choice of Calendar, Gmail, Notion,
 Logbook and Handbook. They choose separately whether AI can read Gmail previews.
-On Overview, ended meetings and emails that leave **Needs you today** drop
-out of the brief along with its original summary.
+On Overview, ended meetings, and emails and tasks that leave **Needs you
+today**, drop out of the brief along with its original summary.
 
 **AI model**: the one model an installation sets up for every module that
 writes with AI.

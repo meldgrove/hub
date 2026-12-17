@@ -9,6 +9,9 @@ Timed meetings drop out when they end. Email points disappear when the
 message leaves **Needs you today**, for example after you read or archive
 it in Gmail. If you handled a request elsewhere and the message is still
 unread, choose **Dismiss** in either place. Gmail stays unchanged.
+Logbook steps, Handbook reviews and Notion tasks also disappear when they
+leave **Needs you today**: you did them, someone else did, or they are now
+due later.
 
 As soon as a point drops out, Hub also hides the original summary because
 it may still mention that item. When the last point goes, the card
@@ -57,8 +60,8 @@ under **Needs you today**. New decisions are those decided or logged since
 your previous brief, or in the last three days for your first brief.
 The model also receives today’s date. Hub stores the result, the name of
 the model, token counts and which sources it could not read. Alongside
-the links, Hub keeps meeting end times and email arrival times to tell
-when those points expire or a new message has arrived.
+the links, Hub keeps meeting end times, email arrival times and the IDs of
+tasks, steps and reviews to tell when those points no longer apply.
 
 ## Important emails
 

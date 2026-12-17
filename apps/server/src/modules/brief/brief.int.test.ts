@@ -528,8 +528,18 @@ describe("what waits for the person in the brief", () => {
 
     const { body } = await request("GET", "/api/v1/brief", { userId: user.id });
     expect(body.brief.points).toMatchObject([
-      { text: "Send the report today.", kind: "task", url: "https://notion.example.org/n1" },
-      { text: "Submit the four-day week draft.", kind: "task", url: "/logbook/LB-1" },
+      {
+        text: "Send the report today.",
+        kind: "task",
+        url: "https://notion.example.org/n1",
+        item: { source: "notion", id: "n1" },
+      },
+      {
+        text: "Submit the four-day week draft.",
+        kind: "task",
+        url: "/logbook/LB-1",
+        item: { source: "logbook", id: `${draft.body.id}:draft` },
+      },
     ]);
     expect(calls[0]!.prompt).toContain('"what":"Logbook: finish and submit your draft proposal"');
     expect(calls[0]!.prompt).not.toContain("Plan January");
