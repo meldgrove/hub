@@ -366,6 +366,7 @@ it("keeps the roster, each passkey and personal app access on independent deadli
   expect((await me(cookie)).status).toBe(401);
   expect((await me(await login())).status).toBe(401);
   await expect(resolveBearer(db, access)).rejects.toMatchObject({ status: 401 });
+  expect(await switchAccess({ issuer, subject: sub })).toBeNull();
 });
 
 it.each(["code", "refresh token"])("keeps the %s of an app while the roster cannot be read", async (kind) => {
