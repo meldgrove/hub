@@ -19,7 +19,11 @@ let database: Db | undefined;
 export function getPool(): pg.Pool {
   if (!pool) {
     const { DATABASE_URL, DATABASE_POOL_SIZE } = config();
-    pool = new pg.Pool({ connectionString: DATABASE_URL, max: DATABASE_POOL_SIZE });
+    pool = new pg.Pool({
+      connectionString: DATABASE_URL,
+      max: DATABASE_POOL_SIZE,
+      connectionTimeoutMillis: 10_000,
+    });
     // An idle client can lose its connection (database restart); the pool replaces it.
     pool.on("error", (error) => logger.warn({ err: error }, "idle database client error"));
     pool.on("connect", (client) => {
