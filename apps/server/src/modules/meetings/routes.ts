@@ -4,6 +4,8 @@ import {
   calendarMeetingSchema,
   decisionInputSchema,
   logChangeSchema,
+  logDetailQuerySchema,
+  type LogDetailQuery,
   logListQuerySchema,
   manualLogSchema,
   meetingSettingsInputSchema,
@@ -35,7 +37,7 @@ import {
   useDraft,
   type Writer,
 } from "./commands";
-import { listLogs, logDetail } from "./queries";
+import { listLogs, logDetail, logHistory } from "./queries";
 import { internalDomains, meetingSettings, saveMeetingSettings } from "./settings";
 import { suggest } from "./suggest";
 
@@ -111,15 +113,23 @@ const viewerOf = (principal: UserPrincipal) => ({
   isAdmin: hasRole(principal.role, "admin"),
 });
 
-async function logOf(c: Context<AppEnv>, principal: UserPrincipal) {
-  const log = await logDetail(getDb(), viewerOf(principal), idParam(c));
+async function logOf(c: Context<AppEnv>, principal: UserPrincipal, query: LogDetailQuery) {
+  const log = await logDetail(getDb(), viewerOf(principal), idParam(c), query);
   if (!log) throw notFound("This meeting log does not exist");
   return log;
 }
 
 router.get("/meetings/logs/:id", async (c) => {
   const principal = requireUser(c);
-  return c.json(await logOf(c, principal));
+  return c.json(await logOf(c, principal, queryOf(c, logDetailQuerySchema)));
+});
+
+router.get("/meetings/logs/:id/history", async (c) => {
+  requireUser(c);
+  const history = await logHistory(getDb(), idParam(c), "display");
+  // Starting any log creates its first event in the same transaction.
+  if (history.length === 0) throw notFound("This meeting log does not exist");
+  return c.json(history);
 });
 
 router.put("/meetings/logs/:id", async (c) => {
@@ -167,7 +177,7 @@ router.delete("/meetings/logs/:id/drafts/:item", async (c) => {
 /** Decisions the AI model finds in the notes; nothing is added until a person confirms each. */
 router.post("/meetings/logs/:id/suggestions", async (c) => {
   const principal = requireUser(c);
-  const log = await logOf(c, principal);
+  const log = await logOf(c, principal, { history: "omit" });
   if (!log.canEdit) throw forbidden("Only the meeting's people and whoever started the log write in it");
   const people = log.attendees.flatMap((attendee) =>
     attendee.internal && attendee.personId ? [{ id: attendee.personId, name: attendee.name }] : [],

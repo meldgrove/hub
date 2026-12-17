@@ -89,7 +89,7 @@ function register(server: McpServer, context: ToolContext) {
         context,
         { action: "get_meeting_log", query: id },
         async () => {
-          const log = await logDetail(db, viewer, id);
+          const log = await logDetail(db, viewer, id, { history: "omit" });
           if (!log) throw new AppError(404, "not_found", `There is no meeting log ${id}.`);
           return log;
         },

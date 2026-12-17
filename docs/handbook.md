@@ -161,12 +161,22 @@ trash, closed change sets stay readable.
 
 ## Editing together
 
-Only one person edits a page at a time: the editor holds a **lock** while
+Only one person edits a page at a time. The editor holds a **lock** while
 someone types, and others see who has the page open. Editors can take it
-over; the other person's text stays saved as a draft. After 30 minutes
-without typing the lock ends. Unsaved text is saved as a draft every few
-seconds. If the page changed while someone edited it, saving combines both
-changes; if both changed the same words, the lines are marked to resolve:
+over. After 30 minutes without typing the lock ends. Each person's saved
+draft stays available.
+
+The editor saves a draft every five seconds while the text has changed.
+Before publishing or discarding it waits up to five seconds for an ongoing
+draft save to finish. If it takes longer, try again. A failed draft save
+shows a warning and the editor retries. Drafts and published edits each
+have a 512 KiB request limit, including JSON formatting and UTF-8 encoding.
+If an edit is too large, copy the text before shortening it or splitting it
+across pages. Wait for **Draft saved** before closing a tab. A final save on
+close can send at most 64 KiB.
+
+If the page changed while someone edited it, saving combines both changes.
+If both changed the same words, the editor marks the lines to resolve.
 
 ```
 <<<<<<< yours

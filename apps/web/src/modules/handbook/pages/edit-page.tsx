@@ -12,7 +12,7 @@ import { combineWithItem, readItemConflict, readPageConflict, saveBlocker } from
 import { lockToken, readLockHolder } from "../editor/lock";
 import { apiErrorOf, rawRequest } from "../editor/raw-api";
 import { useEditLock } from "../editor/use-edit-lock";
-import { discardDraft, useDraftAutosave } from "../editor/use-draft";
+import { useDraftAutosave } from "../editor/use-draft";
 import { Page as PageLayout } from "@meldgrove/ui/page";
 import { EditorBanner, PageEditor } from "../editor/page-editor";
 import { ChangeSetDialog, submitSuggestion } from "../page/change-set-dialog";
@@ -164,6 +164,7 @@ function Editor({ init }: { init: EditorInit }) {
   const [fields, setFields] = useState<Record<string, string> | undefined>();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [tooLarge, setTooLarge] = useState<{ file: string; note: string } | null>(null);
   const [draftOpen, setDraftOpen] = useState(Boolean(init.draft));
   const [askChangeSet, setAskChangeSet] = useState(false);
   const [changeSetErrors, setChangeSetErrors] = useState<Record<string, string> | undefined>();
@@ -181,7 +182,12 @@ function Editor({ init }: { init: EditorInit }) {
   const dirty = file !== savedFile;
   const spaceSlug = init.space.slug;
 
-  const { savedAt: draftSavedAt, store: storeDraft } = useDraftAutosave({
+  const {
+    savedAt: draftSavedAt,
+    store: storeDraft,
+    error: draftError,
+    whilePaused,
+  } = useDraftAutosave({
     pageId: init.pageId,
     file,
     baseRevision,
@@ -227,14 +233,32 @@ function Editor({ init }: { init: EditorInit }) {
     ]);
   };
 
+  const finishDraft = async (action: () => Promise<void>) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (!(await whilePaused(action))) toast.error(t("draftBusy"));
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const discardDraft = () =>
+    finishDraft(async () => {
+      await api.delete(`/pages/${init.pageId}/draft`);
+      setDraftOpen(false);
+    });
+
   const saveLive = async () => {
     if (saveBlocker(file)) {
       toast.error(t("conflictMarkersLeft"));
       return;
     }
-    setSaving(true);
-    setFields(undefined);
-    try {
+    await finishDraft(async () => {
+      setFields(undefined);
+      setTooLarge(null);
       const response = await rawRequest("PUT", `/pages/${init.pageId}`, {
         body: {
           markdown: file,
@@ -247,10 +271,13 @@ function Editor({ init }: { init: EditorInit }) {
         const page = response.body as Page;
         lock.forget();
         setSavedFile(file);
-        void discardDraft(init.pageId);
         await invalidate(page);
         toast.success(page.revision > baseRevision + 1 ? t("mergedSaved") : t("saved"));
         leaveTo({ pathname: "page", path: page.path });
+        return;
+      }
+      if (response.status === 413) {
+        setTooLarge({ file, note });
         return;
       }
       const conflictBody = response.status === 409 ? readPageConflict(response.body) : null;
@@ -267,11 +294,7 @@ function Editor({ init }: { init: EditorInit }) {
       const error = apiErrorOf(response);
       if (error.fields) setFields(error.fields);
       toast.error(error.message);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   /**
@@ -375,17 +398,14 @@ function Editor({ init }: { init: EditorInit }) {
   const cancel = () =>
     void navigate({ to: "/handbook/$space/$", params: { space: spaceSlug, _splat: init.path } });
 
-  const restoreDraft = async () => {
-    try {
+  const restoreDraft = () =>
+    finishDraft(async () => {
       const draft = await api.get<Draft>(`/pages/${init.pageId}/draft`);
       setFile(draft.markdown);
       setBaseRevision(draft.baseRevision);
       setDraftOpen(false);
       toast.success(t("draftRestored"));
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
-  };
+    });
 
   const copyText = async () => {
     try {
@@ -454,8 +474,33 @@ function Editor({ init }: { init: EditorInit }) {
     );
   }
 
+  const pageTooLarge = tooLarge?.file === file && tooLarge.note === note;
   const banners = (
     <>
+      {pageTooLarge || draftError ? (
+        <EditorBanner
+          tone="error"
+          icon={<AlertCircle />}
+          actions={
+            <>
+              <Button size="sm" variant="outline" onClick={() => void copyText()}>
+                {t("copyText")}
+              </Button>
+              {!pageTooLarge && draftError === "failed" ? (
+                <Button size="sm" disabled={saving} onClick={() => void storeDraft()}>
+                  {t("retry")}
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          {pageTooLarge
+            ? t("pageTooLarge")
+            : draftError === "size"
+              ? t("draftTooLarge")
+              : t("draftNotStored")}
+        </EditorBanner>
+      ) : null}
       {live && !suggesting && lock.state.status === "expired" ? (
         <EditorBanner tone="warning" icon={<Lock />} title={t("expiredTitle")}>
           {t("expiredText")}
@@ -492,17 +537,10 @@ function Editor({ init }: { init: EditorInit }) {
           title={t("draftTitle")}
           actions={
             <>
-              <Button size="sm" onClick={() => void restoreDraft()}>
+              <Button size="sm" disabled={saving} onClick={() => void restoreDraft()}>
                 {t("restoreDraft")}
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  void discardDraft(init.pageId);
-                  setDraftOpen(false);
-                }}
-              >
+              <Button size="sm" variant="outline" disabled={saving} onClick={() => void discardDraft()}>
                 {t("discardDraft")}
               </Button>
             </>
@@ -600,7 +638,7 @@ function Editor({ init }: { init: EditorInit }) {
       <PageEditor
         file={file}
         onChange={setFile}
-        readOnly={draftPending}
+        readOnly={draftPending || saving}
         space={init.space}
         path={init.path}
         fields={fields}

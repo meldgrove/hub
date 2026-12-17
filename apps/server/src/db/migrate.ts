@@ -1,9 +1,10 @@
 import type pg from "pg";
 import path from "node:path";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { config } from "../config";
 import { SERVER_ROOT } from "../paths";
-import { getDb, getPool } from "./client";
+import { getPool } from "./client";
 import { logger } from "../logger";
 
 export function migrationsFolder(): string {
@@ -16,11 +17,15 @@ export async function runMigrations() {
   try {
     await client.query("select pg_advisory_lock(hashtext('hub.migrations'))");
     logger.info({ folder: migrationsFolder() }, "applying database migrations");
-    await migrate(getDb(), { migrationsFolder: migrationsFolder() });
+    // A one-connection pool has no second client while this lock is held.
+    await migrate(drizzle(client), { migrationsFolder: migrationsFolder() });
     logger.info("database migrations applied");
   } finally {
-    await client.query("select pg_advisory_unlock(hashtext('hub.migrations'))").catch(() => undefined);
-    client.release();
+    const result = await client
+      .query<{ unlocked: boolean }>("select pg_advisory_unlock(hashtext('hub.migrations')) as unlocked")
+      .catch(() => null);
+    // Never return a possibly locked session to the pool.
+    client.release(!result?.rows[0]?.unlocked);
   }
 }
 

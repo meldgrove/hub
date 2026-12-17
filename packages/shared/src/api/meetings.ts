@@ -134,6 +134,9 @@ export const LOG_ACTIONS = [
 ] as const;
 export type LogAction = (typeof LOG_ACTIONS)[number];
 
+/** History shows the previous version of these texts. The log already has the latest one. */
+export const LONG_LOG_ACTIONS: LogAction[] = ["log.changed", "draft.used", "transcript.changed"];
+
 /** A change of a log. `before` and `after` keep the texts (notes, the transcript, a decision). */
 export const logEventSchema = z.object({
   at: z.string(),
@@ -144,6 +147,12 @@ export const logEventSchema = z.object({
   after: z.string().nullable(),
 });
 export type LogEvent = z.infer<typeof logEventSchema>;
+
+/** Older clients receive history inline. The log page requests it when opened. */
+export const logDetailQuerySchema = z.object({ history: z.literal("omit").optional() });
+export type LogDetailQuery = z.infer<typeof logDetailQuerySchema>;
+export const logHistorySchema = z.array(logEventSchema);
+export type LogHistory = z.infer<typeof logHistorySchema>;
 
 export const meetingLogSchema = z.object({
   id: idSchema,
@@ -173,7 +182,7 @@ export const meetingLogSchema = z.object({
   previous: z
     .object({ id: idSchema, title: z.string(), startsAt: z.string(), tasks: z.tuple([]) })
     .nullable(),
-  history: z.array(logEventSchema),
+  history: logHistorySchema,
 });
 export type MeetingLog = z.infer<typeof meetingLogSchema>;
 

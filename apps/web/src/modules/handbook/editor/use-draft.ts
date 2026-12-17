@@ -22,12 +22,14 @@ export function useDraftAutosave(input: {
   const stored = useRef<string | null>(null);
   /** The last write while it runs. */
   const writing = useRef<Promise<boolean> | null>(null);
-  const [saved, setSaved] = useState<{ file: string; at: string } | null>(null);
+  const paused = useRef(false);
+  const [last, setLast] = useState<{ file: string; at: string } | { error: "size" | "failed" } | null>(null);
 
   /** Stores the text unless it is stored (or being stored) already; false when that failed. */
   const store = useCallback((keepalive = false): Promise<boolean> => {
     const { pageId, file, baseRevision, savedFile, enabled } = latest.current;
     if (!enabled || file === savedFile) return Promise.resolve(true);
+    if (paused.current) return Promise.resolve(false);
     const running = writing.current;
     // Closing the page sends it again: the browser may cancel the request on its way.
     if (file === stored.current && !(keepalive && running)) return running ?? Promise.resolve(true);
@@ -35,27 +37,46 @@ export function useDraftAutosave(input: {
     const send = () =>
       rawRequest("PUT", `/pages/${pageId}/draft`, { body: { markdown: file, baseRevision }, keepalive });
     // One write after the other, so an older text never lands last. Closing the page can't wait.
-    const write: Promise<boolean> = (running && !keepalive ? running.then(send) : send())
-      .then(
-        (response) => {
-          if (!response.ok) {
-            if (stored.current === file) stored.current = null;
-            return false;
-          }
-          setSaved({ file, at: new Date().toISOString() });
-          return true;
-        },
-        () => {
-          if (stored.current === file) stored.current = null;
-          return false;
-        },
-      )
-      .finally(() => {
-        if (writing.current === write) writing.current = null;
-      });
+    const request = (running && !keepalive ? running.then(send) : send()).catch(() => null);
+    // A pagehide resend can overlap a write. Wait for both if the tab comes back.
+    const write = (
+      running && keepalive ? Promise.all([running, request]).then(([, result]) => result) : request
+    ).then((response) => {
+      if (writing.current === write) {
+        writing.current = null;
+        if (response?.ok) {
+          setLast({ file, at: new Date().toISOString() });
+        } else {
+          stored.current = null;
+          setLast({ error: response?.status === 413 ? "size" : "failed" });
+        }
+      }
+      return response?.ok ?? false;
+    });
     writing.current = write;
     return write;
   }, []);
+
+  // A publish or discard removes the draft. Do not let an earlier PUT recreate it.
+  const whilePaused = async (action: () => Promise<void>) => {
+    if (paused.current) return false;
+    paused.current = true;
+    let timer: number | undefined;
+    try {
+      const running = writing.current;
+      if (running) {
+        const timeout = new Promise<false>((resolve) => {
+          timer = window.setTimeout(() => resolve(false), 5000);
+        });
+        if (!(await Promise.race([running.then(() => true), timeout]))) return false;
+      }
+      await action();
+      return true;
+    } finally {
+      window.clearTimeout(timer);
+      paused.current = false;
+    }
+  };
 
   useEffect(() => {
     if (!input.enabled) return;
@@ -68,14 +89,12 @@ export function useDraftAutosave(input: {
       window.removeEventListener("pagehide", closing);
     };
   }, [input.enabled, input.pageId, store]);
-  /** When the draft was last stored, while the text still differs from the page. */
+  // Keep the warning visible while typing, until a retry succeeds or there is nothing to save.
+  const current = input.file !== input.savedFile ? last : null;
   return {
-    savedAt: saved && saved.file === input.file && input.file !== input.savedFile ? saved.at : null,
+    savedAt: current && "at" in current && current.file === input.file ? current.at : null,
+    error: current && "error" in current ? current.error : null,
     store,
+    whilePaused,
   };
-}
-
-/** Removes the person's draft of a page (after saving or discarding). */
-export function discardDraft(pageId: string) {
-  return rawRequest("DELETE", `/pages/${pageId}/draft`).catch(() => undefined);
 }

@@ -342,21 +342,24 @@ router.put("/pages/:id/draft", async (c) => {
   const actor = webPrincipalOf(c);
   const input = await jsonBody(c, draftPutSchema);
   const pageId = idParam(c);
-  const { context } = await loadPage(getDb(), actor, pageId);
-  requireAbility(context, "editLive");
-  const [draft] = await getDb()
-    .insert(drafts)
-    .values({ pageId, userId: actor.id, markdown: input.markdown, baseRevision: input.baseRevision })
-    .onConflictDoUpdate({
-      target: [drafts.pageId, drafts.userId],
-      set: { markdown: input.markdown, baseRevision: input.baseRevision, updatedAt: sql`now()` },
-    })
-    .returning();
-  await markFilesUsed(getDb(), [input.markdown]);
+  const draft = await getDb().transaction(async (tx) => {
+    const { context } = await loadPage(tx, actor, pageId);
+    requireAbility(context, "editLive");
+    const [row] = await tx
+      .insert(drafts)
+      .values({ pageId, userId: actor.id, markdown: input.markdown, baseRevision: input.baseRevision })
+      .onConflictDoUpdate({
+        target: [drafts.pageId, drafts.userId],
+        set: { markdown: input.markdown, baseRevision: input.baseRevision, updatedAt: sql`now()` },
+      })
+      .returning();
+    await markFilesUsed(tx, [input.markdown]);
+    return row!;
+  });
   return c.json({
-    markdown: draft!.markdown,
-    baseRevision: draft!.baseRevision,
-    updatedAt: iso(draft!.updatedAt),
+    markdown: draft.markdown,
+    baseRevision: draft.baseRevision,
+    updatedAt: iso(draft.updatedAt),
   });
 });
 

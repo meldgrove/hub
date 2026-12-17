@@ -61,8 +61,8 @@ meeting in the series gets its own reminder.
   notes and suggests decisions. Nothing is added until you press
   **Add** on each one.
 - **Last time** links to the previous log in a recurring series.
-- **History**: every change, with the notes and the transcript before and
-  after.
+- **History** loads the latest 100 changes when opened. Expand an entry to
+  read earlier notes or an earlier transcript.
 
 ## Who may do what
 

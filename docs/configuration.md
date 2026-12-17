@@ -50,7 +50,7 @@ See [Identity and access](identity-and-access.md).
 | `RUN_MIGRATIONS`        | `false`                              | Apply migrations at start (single-container setups).                                           |
 | `TRUST_PROXY`           | `false`                              | Reverse proxies in front that append to `X-Forwarded-For`: `true` (one), a number, or `false`. |
 | `PORT`, `HOST`          | `3000`, `0.0.0.0`                    | Where the web process listens.                                                                 |
-| `DATABASE_POOL_SIZE`    | `10`                                 | Database connections per process.                                                              |
+| `DATABASE_POOL_SIZE`    | `10`                                 | Database connections per process. A request waits up to 10 seconds for a free connection.      |
 | `LOG_LEVEL`             | `info`                               | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`.                                |
 | `WORKER_HEARTBEAT_FILE` | `/tmp/worker-heartbeat` in the image | The worker touches it for health checks.                                                       |
 

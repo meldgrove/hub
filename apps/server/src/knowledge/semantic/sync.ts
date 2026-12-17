@@ -88,11 +88,18 @@ async function dueDocuments(db: Db): Promise<Due[]> {
 }
 
 /** Embeds the due documents one round at a time; returns how many were embedded and how many were unchanged. */
-async function embedDue(db: Db, semantic: SemanticConfig, signal: AbortSignal) {
+async function embedDue(
+  db: Db,
+  semantic: SemanticConfig,
+  signal: AbortSignal,
+  betweenRounds: () => Promise<void>,
+) {
   const started = Date.now();
   let embedded = 0;
   let unchanged = 0;
-  while (!signal.aborted && Date.now() - started < RUN_MS) {
+  for (let round = 0; !signal.aborted && Date.now() - started < RUN_MS; round++) {
+    if (round > 0) await betweenRounds();
+    if (signal.aborted || Date.now() - started >= RUN_MS) break;
     const due = await dueDocuments(db);
     if (due.length === 0) break;
     const work: { document: Due; texts: string[]; hash: string }[] = [];
@@ -130,12 +137,12 @@ async function embedDue(db: Db, semantic: SemanticConfig, signal: AbortSignal) {
  * is off, nothing happens: the table keeps its vectors for when it is on
  * again, and removed documents still take theirs along.
  */
-export async function syncVectors(db: Db, signal: AbortSignal) {
+export async function syncVectors(db: Db, signal: AbortSignal, betweenRounds: () => Promise<void>) {
   const semantic = config().semantic;
   if (!semantic) return;
   try {
     await prepareTable(db, semantic, signal);
-    const { embedded, unchanged } = await embedDue(db, semantic, signal);
+    const { embedded, unchanged } = await embedDue(db, semantic, signal, betweenRounds);
     if (embedded > 0) logger.info({ embedded, unchanged }, "semantic index updated");
     recovered("semantic-sync");
   } catch (error) {
