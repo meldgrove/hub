@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChangeSetItem } from "@hub/shared/api/handbook/changes";
 import { later, leaveBy, openApp, returnToTab, startServer } from "@/test-app";
@@ -45,9 +45,28 @@ function liveServer() {
       draft.markdown = (body as { markdown: string }).markdown;
       return { body: {} };
     },
+    [`DELETE /handbook/pages/${PAGE_ID}/draft`]: () => {
+      draft.markdown = null;
+      return { status: 204 };
+    },
   });
   const draft = { markdown: null as string | null };
   return { server, draft };
+}
+
+/** Someone else took the page: the save is refused, and the person suggests their text instead. */
+async function suggestAfterLosingTheLock(server: ReturnType<typeof startServer>) {
+  server.routes[`PUT /handbook/pages/${PAGE_ID}`] = () => ({
+    status: 423,
+    body: {
+      error: { code: "page_locked", message: "Ed Editor is editing this page." },
+      lock: { user: { id: null, name: "Ed Editor", email: null }, since: page.updatedAt, mine: false },
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save page" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save as suggestion" }));
+  return screen.findByRole("dialog", { name: "Suggest this change" });
 }
 
 const file = (body: string) => `---\ntitle: VPN\n---\n\n${body}\n`;
@@ -169,6 +188,38 @@ describe("leaving the page editor", () => {
     expect(await screen.findByText(/^Your text couldn't be kept as a draft/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/handbook/pages/${PAGE_ID}/edit`);
     expect(await text()).toHaveValue("An hour of work.\n");
+  });
+
+  it("keeps the text as a draft also once the person suggests it because they lost the lock", async () => {
+    const { server, draft } = liveServer();
+    const { router } = openApp(`/handbook/pages/${PAGE_ID}/edit`);
+    await type("An hour of work.\n");
+    const question = await suggestAfterLosingTheLock(server);
+    fireEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    act(() => screen.getByRole("link", { name: "Back to the page" }).click());
+    expect(await screen.findByText(/^Your text stays as a draft of this page/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/handbook/it/vpn"));
+    expect(draft.markdown).toBe(file("An hour of work."));
+  });
+
+  it("keeps no draft of a text that is in a change set", async () => {
+    const { server, draft } = liveServer();
+    Object.assign(server.routes, {
+      "POST /handbook/change-sets": () => ({ body: { ...changeSet, items: [] } }),
+      "PUT /handbook/change-sets/12/pages": () => ({ body: changeSet }),
+      "POST /handbook/change-sets/12/submit": () => ({ body: changeSet }),
+      "GET /handbook/change-sets/12": () => ({ body: changeSet }),
+    });
+    const { router } = openApp(`/handbook/pages/${PAGE_ID}/edit`);
+    await type("An hour of work.\n");
+    // As the autosave does after a while.
+    draft.markdown = file("An hour of work.");
+    const question = await suggestAfterLosingTheLock(server);
+    fireEvent.change(within(question).getByLabelText("Title"), { target: { value: "Update VPN" } });
+    fireEvent.click(within(question).getByRole("button", { name: "Send for review" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/handbook/changes/12"));
+    expect(draft.markdown).toBeNull();
   });
 
   it("says that a suggestion is not saved anywhere", async () => {

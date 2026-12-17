@@ -351,7 +351,7 @@ function NewPageForm(props: {
   );
 
   const types = showTypes ? (
-    <fieldset className="mt-9">
+    <fieldset className="mt-9" disabled={saving}>
       <legend className="text-muted-foreground mb-3 text-xs font-semibold tracking-[0.07em] uppercase">
         {t("startFrom")}
       </legend>
@@ -395,6 +395,7 @@ function NewPageForm(props: {
       <PageEditor
         file={file}
         onChange={setFile}
+        readOnly={saving}
         space={props.space}
         path={path || "new-page"}
         fields={fields}

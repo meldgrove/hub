@@ -204,10 +204,7 @@ function Editor({ init }: { init: EditorInit }) {
     // The page then offers to continue editing.
     void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
   };
-  const release = useUnsavedInput(
-    dirty,
-    live && !suggesting ? { consequence: t("leaveText"), beforeLeave: keepDraft } : {},
-  );
+  const release = useUnsavedInput(dirty, live ? { consequence: t("leaveText"), beforeLeave: keepDraft } : {});
 
   const upload = async (picked: File) => {
     const info = await api.upload<FileInfo>(`/spaces/${encodeURIComponent(spaceSlug)}/files`, picked);
@@ -347,6 +344,8 @@ function Editor({ init }: { init: EditorInit }) {
     setFields(undefined);
     try {
       if (!(await putInChangeSet(number))) return;
+      // Left behind, the draft would offer the suggested text for the live page again.
+      if (live) await whilePaused(() => api.delete(`/pages/${init.pageId}/draft`)).catch(() => false);
       let sent = false;
       if (submitAfterSave.current) {
         sent = await submitSuggestion(number).then(
@@ -361,6 +360,7 @@ function Editor({ init }: { init: EditorInit }) {
       await queryClient.invalidateQueries({ queryKey: ["handbook", "change-set", number] });
       await queryClient.invalidateQueries({ queryKey: ["handbook", "change-sets"] });
       await queryClient.invalidateQueries({ queryKey: ["handbook", "page", init.pageId] });
+      await queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
       toast.success(t(sent ? "suggestionSent" : "suggestionSaved", { number }));
       leaveTo({ pathname: "changeSet", number });
     } catch (error) {
