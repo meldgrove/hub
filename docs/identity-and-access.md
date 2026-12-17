@@ -163,10 +163,11 @@ Keycloak, external OIDC or local directory. The same procedure covers all
 three. A native, pilot or previously bundled source is ineligible. Run a rehearsal first. Keep delivery to
 other systems blocked. The commands contact the target IAM over HTTPS.
 
-1. Verify the owner of each account independently at both providers.
-   Enroll passkeys and approve Hub access in bundled IAM for every
-   active person. Confirm protected recovery for all administrators.
-   Resolve unknown owners in the source before proceeding. Freeze
+1. Verify the owner of each account receiving access independently at
+   both providers. Enroll passkeys and approve Hub access in bundled IAM
+   for these people. Confirm protected recovery for all administrators.
+   An unused Keycloak member can [wait for an invitation](#invite-a-deferred-member).
+   Resolve other unknown owners in the source before proceeding. Freeze
    changes to access. For Keycloak, check a final sync and any skipped
    accounts. For OIDC, verify the last sign-in roles independently.
    For local roles, check each assignment. Review teams and at least
@@ -191,12 +192,14 @@ other systems blocked. The commands contact the target IAM over HTTPS.
 
 3. Check both authorities. Match each Hub `id` and source `from` to
    the verified ZITADEL subject. Never infer ownership from an email.
-   For every enabled person with a role, enter that unique numeric
-   subject as a JSON **string** in `to`. Keep `to` null for disabled
-   people and those without a role. These records stay disabled and
-   block future sign-in with the same email. Before freezing the source,
-   verify each person who needs access and assign the intended role
-   there. Then take a new copy and review it. Confirm each existing role
+   For every person receiving access, enter that unique numeric
+   subject as a JSON **string** in `to`. Only for a Keycloak member who
+   has never signed in and has no authentication account, the reviewer
+   may add `"defer": true` and leave `to` null. The copy keeps the ID and
+   history but removes team assignments, roles and sign-in. Keep `to` null
+   without `defer` for disabled people and those without a role. Their
+   email addresses remain reserved and the invitation command rejects them.
+   Confirm each existing role
    and list of team IDs. Check team names, shares and proposed keys. Active teams
    become local and inactive teams stay retired. Set `reviewed` to
    `true` for every approved person and team. Keep all other values
@@ -232,6 +235,32 @@ withdrawals and expire stale sessions before restoring the original
 provider, routes, database and uploads together. Discard the failed copy.
 Neither `people map` nor `people bundle` reverses the
 transfer. Once writes resume, reconcile changes before restoring a backup.
+
+### Invite a deferred member
+
+Keep the original private review. Verify the owner against the original
+directory record and the new IAM identity. Link the IAM user to the person
+before passkey enrollment. Grant Hub sign-in through the reviewed group or
+individual approval. Wait for the worker to see the new approval. Complete
+the link before the member opens Hub. No invitation email is sent.
+
+1. Copy the full current `target` from `people inventory` into a private
+   JSON object. Add the deferred Hub `id` and original Keycloak `from`
+   from the transfer review, the verified ZITADEL `subject` as a numeric
+   string and `"reviewed": true`. Never link by email.
+2. Run the operator command in the Hub container. Check the original ID,
+   destination and approval before repeating with the dry-run checksum.
+
+   ```sh
+   node apps/server/dist/cli.mjs people bundle-link < invitation.json
+   node apps/server/dist/cli.mjs people bundle-link --apply CHECKSUM < invitation.json
+   ```
+
+3. The link can be used once. Sign-in still requires a separate
+   [local assignment](#local-assignments-directorylocal). Grant the member
+   role and review teams. Confirm the original ID at the next sign-in.
+   Removing or changing the IAM group approval clears the local assignment
+   on roster refresh. Review access again before granting it back.
 
 ## IAM passkeys
 

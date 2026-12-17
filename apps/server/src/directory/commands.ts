@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { roleSchema } from "@hub/shared/roles";
 import { localAssignmentSchema } from "@hub/shared/api/users";
@@ -16,6 +16,7 @@ import {
   configuredAuthority,
   currentStaff,
   requireAuthority,
+  rosterAccess,
   revokeStaff,
 } from "./access";
 import { assignLocal, localTeamKey } from "./local";
@@ -48,13 +49,13 @@ const mapping = z.strictObject({
   people: z.array(transfer),
   teams: z.array(transfer),
 });
+const bundledSubject = z.string().regex(/^\d{1,32}$/);
+const deferredMembers = "iam_deferred_members";
 const bundledMapping = mapping.extend({
   people: z.array(
     transfer.extend({
-      to: z
-        .string()
-        .regex(/^\d{1,32}$/)
-        .nullable(),
+      to: bundledSubject.nullable(),
+      defer: z.literal(true).optional(),
       role: roleSchema.nullable(),
       disabled: z.boolean(),
       teams: z.array(z.uuid()),
@@ -63,6 +64,8 @@ const bundledMapping = mapping.extend({
   teams: z.array(transfer.extend({ name: z.string(), active: z.boolean() })),
 });
 const individual = z.strictObject({ target: authority, id: z.uuid(), subject, reviewed: z.literal(true) });
+
+const invitation = individual.extend({ from: subject, subject: bundledSubject });
 
 async function inventory(tx: Tx) {
   const source = (await getSetting(tx, AUTHORITY)) ?? null;
@@ -194,13 +197,13 @@ export async function bundleTemplate() {
 async function reviewBundle(tx: Tx, state: State, input: unknown) {
   const plan = bundledMapping.safeParse(input);
   if (!plan.success) throw badRequest("Review every identity, role, team and membership");
-  // Only the destination subject of an enabled person and the review flags may change.
+  // A reviewer can assign a subject or explicitly defer a never-used directory member.
   const draft = await bundleDraft(tx, state);
   const review = plan.data;
   if (
     !isDeepStrictEqual(draft, {
       ...review,
-      people: review.people.map((person) => ({ ...person, to: null, reviewed: false })),
+      people: review.people.map(({ defer: _defer, ...person }) => ({ ...person, to: null, reviewed: false })),
       teams: review.teams.map((team) => ({ ...team, reviewed: false })),
     })
   )
@@ -209,7 +212,31 @@ async function reviewBundle(tx: Tx, state: State, input: unknown) {
     throw conflict("Cannot verify the current bundled IAM roster");
   });
   const revisions: string[] = [];
+  const deferred: Record<string, string> = {};
   for (const person of review.people) {
+    if (person.defer) {
+      if (
+        draft.source?.mode !== "keycloak" ||
+        person.disabled ||
+        person.role !== "member" ||
+        !person.from ||
+        person.to !== null
+      )
+        throw conflict("Only an unassigned Keycloak member can wait for an invitation");
+      const [unused] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.id, person.id),
+            isNull(users.lastSignInAt),
+            sql`not exists (select 1 from ${accounts} where ${accounts.userId} = ${users.id})`,
+          ),
+        );
+      if (!unused) throw conflict("Verify the existing sign-in before transfer");
+      deferred[person.id] = person.from;
+      continue;
+    }
     if (person.disabled || !person.role) {
       if (person.to !== null) throw conflict("Leave denied identities unassigned");
       continue;
@@ -220,13 +247,14 @@ async function reviewBundle(tx: Tx, state: State, input: unknown) {
       throw conflict("Confirm protected IAM recovery for every administrator");
     revisions.push(revision);
   }
-  return { review, roster, revisions };
+  return { review, roster, revisions, deferred };
 }
 
 type Replacement =
   { review: z.infer<typeof mapping>; roster?: never } | Awaited<ReturnType<typeof reviewBundle>>;
 
-async function replace(tx: Tx, state: State, { review: plan, roster }: Replacement, apply: boolean) {
+async function replace(tx: Tx, state: State, replacement: Replacement, apply: boolean) {
+  const { review: plan, roster } = replacement;
   if (!roster && (plan.source?.bundled || plan.target.bundled))
     throw conflict(
       "Bundled IAM requires a fresh installation or a reviewed external copy with people bundle",
@@ -298,11 +326,54 @@ async function replace(tx: Tx, state: State, { review: plan, roster }: Replaceme
         .values({ id: randomUUID(), providerId: "oidc", accountId: newSubject, userId: person.id });
   }
   await deleteSetting(tx, "directory");
-  if (roster) await putSetting(tx, PILOT_ROSTER, roster);
+  if (replacement.roster) {
+    await putSetting(tx, PILOT_ROSTER, replacement.roster);
+    if (Object.keys(replacement.deferred).length) await putSetting(tx, deferredMembers, replacement.deferred);
+    else await deleteSetting(tx, deferredMembers);
+  }
   await putSetting(tx, AUTHORITY, plan.target);
 }
 
-type Operation = "bundle-first" | "bundle" | "map" | "admin" | "superadmin" | "member" | "enable";
+// An invitation can only bind a specifically deferred record. A matching email or a
+// previously blocked account is never sufficient. Local access is assigned separately.
+async function reviewInvitation(tx: Tx, state: State, input: unknown) {
+  await requireAuthority(tx);
+  const review = invitation.safeParse(input);
+  if (
+    !review.success ||
+    !state.target.bundled ||
+    state.target.mode !== "local" ||
+    !isDeepStrictEqual(review.data.target, state.target)
+  )
+    throw badRequest("Review the bundled target, local ID, old subject and new subject");
+  const { id, from, subject: sub } = review.data;
+  const pending = await getSetting(tx, deferredMembers);
+  const person = state.people.find((p) => p.id === id);
+  if (!pending || pending[id] !== from || !person?.disabled || person.role || person.from || person.privilege)
+    throw conflict("This account is not awaiting an invitation");
+  const [linked] = await tx
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(or(eq(accounts.userId, id), and(eq(accounts.providerId, "oidc"), eq(accounts.accountId, sub))))
+    .limit(1);
+  if (linked || state.people.some((p) => p.from === sub))
+    throw conflict("This identity already has a binding");
+  const roster = await readRoster().catch(() => {
+    throw conflict("Cannot verify the current bundled IAM roster");
+  });
+  const revision = roster.subjects[sub];
+  if (!revision) throw conflict("Verify the owner and grant Hub sign-in in IAM first");
+  const [ready] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, id), isNull(users.lastSignInAt), rosterAccess(sub, revision)));
+  if (!ready || (await nativeStatus(sub, revision)) !== "active")
+    throw conflict("Check the account and wait for the current IAM approval");
+  return { id, sub, revision, pending };
+}
+
+type Operation =
+  "bundle-link" | "bundle-first" | "bundle" | "map" | "admin" | "superadmin" | "member" | "enable";
 
 /** Read and apply under the same locks. A changed input or database invalidates the dry run. */
 export async function staffOperation(operation: Operation, input: unknown, digest?: string) {
@@ -319,13 +390,16 @@ export async function staffOperation(operation: Operation, input: unknown, diges
         `);
         if (clients.rows.length) throw conflict("Use an offline copy and close other database clients");
       }
-      // Match the worker's lock order. No poll or sign-in can overtake the revision we seed.
+    }
+    if (operation === "bundle" || operation === "bundle-link") {
+      // Match the worker's lock order. No poll or sign-in can overtake this review.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub.iam_pilot'))`);
       await tx.select({ key: settings.key }).from(settings).where(eq(settings.key, AUTHORITY)).for("update");
     }
     await tx.execute(sql`lock table users, accounts, teams, user_teams in share row exclusive mode`);
     const state = await inventory(tx);
     const bundle = operation === "bundle" ? await reviewBundle(tx, state, input) : undefined;
+    const link = operation === "bundle-link" ? await reviewInvitation(tx, state, input) : undefined;
     let first;
     if (operation === "bundle-first") {
       const review = z.strictObject({ subject: z.string().regex(/^\d{1,32}$/) }).safeParse(input);
@@ -347,12 +421,34 @@ export async function staffOperation(operation: Operation, input: unknown, diges
       first = { id: person.id, subject: review.data.subject, target: state.target, revision };
     }
     const checksum = createHash("sha256")
-      .update(JSON.stringify({ operation, state, input, revisions: bundle?.revisions, first }))
+      .update(
+        JSON.stringify({
+          operation,
+          state,
+          input,
+          revisions: bundle?.revisions,
+          first,
+          linkRevision: link?.revision,
+        }),
+      )
       .digest("hex");
     const apply = digest !== undefined;
     if (apply && checksum !== digest) throw conflict("Repeat the dry run. The review does not match.");
     let id: string | undefined;
-    if (first) {
+    if (link) {
+      id = link.id;
+      if (apply) {
+        await revokeStaff(tx, [id]);
+        await tx
+          .update(users)
+          .set({ directoryId: link.sub, staffDisabled: false, updatedAt: sql`now()` })
+          .where(eq(users.id, id));
+        await tx.insert(accounts).values({ providerId: "oidc", accountId: link.sub, userId: id });
+        delete link.pending[id];
+        if (Object.keys(link.pending).length) await putSetting(tx, deferredMembers, link.pending);
+        else await deleteSetting(tx, deferredMembers);
+      }
+    } else if (first) {
       id = first.id;
       if (apply) await assignLocal(tx, null, id, { role: "superadmin", subject: first.subject, teams: [] });
     } else if (bundle) {
@@ -462,6 +558,7 @@ export const staffCommands: Command[] = [
       print(JSON.stringify(await bundleTemplate(), null, 2));
     },
   },
+  reviewedCommand("bundle-link", "Link a deferred member to a verified IAM subject without granting a role."),
   reviewedCommand("bundle-first", "Review the first bundled superadmin by verified subject."),
   reviewedCommand("bundle", "Transfer reviewed external assignments to bundled IAM on an offline copy."),
   reviewedCommand("map", "Review a directory change. Applying ends all staff sessions and grants."),

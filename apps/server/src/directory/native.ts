@@ -39,11 +39,18 @@ const activeStatus = z.object({
   groups,
 });
 
+// Group approvals carry the identity revision, membership digest and optional
+// post-recovery approval. Compare the entire value at every access check.
+export const individualRevision = z.string().regex(/^\d+:\d+$/);
+export const bundledRevision = z.union([
+  individualRevision,
+  z.string().regex(/^rule:\d{1,32}:\d{1,32}:[a-f0-9]{32}:\d{0,32}$/),
+]);
 const bundledApproval = activeStatus.extend({
   issuer: z.string(),
   client_id: z.string(),
   sub: providerId,
-  revision: z.string().regex(/^\d+:\d+$/),
+  revision: bundledRevision,
 });
 
 /** Only IAM can confirm a live passkey session. Personal grants have no browser. */

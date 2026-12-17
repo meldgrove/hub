@@ -517,6 +517,91 @@ it("transfers only reviewed Keycloak assignments, keeps ownership and seeds the 
   expect((await teamsOf(db, [member.id])).size).toBe(0);
 });
 
+it("defers only unused Keycloak members on the copy, with no inherited access", async () => {
+  const { plan, owner, admin, member, denied } = await bundleFixture();
+  const db = getDb();
+  const waiting = (id: string, to: string | null = null) => ({
+    ...plan,
+    people: plan.people.map((p) => (p.id === id ? { ...p, defer: true, to } : p)),
+  });
+  for (const who of [owner, admin, denied])
+    await expect(staffOperation("bundle", waiting(who.id))).rejects.toThrow("Keycloak member");
+  await expect(staffOperation("bundle", waiting(member.id, "743"))).rejects.toThrow("Keycloak member");
+  const input = waiting(member.id);
+  const { checksum } = await staffOperation("bundle", input);
+  expect(await db.select().from(users).where(eq(users.id, member.id))).toMatchObject([
+    { directoryId: member.directoryId, role: "member", staffDisabled: false },
+  ]);
+  await db.update(users).set({ lastSignInAt: new Date() }).where(eq(users.id, member.id));
+  await expect(staffOperation("bundle", input, checksum)).rejects.toThrow("existing sign-in");
+  await db.update(users).set({ lastSignInAt: null }).where(eq(users.id, member.id));
+  await db.insert(accounts).values({ providerId: "oidc", accountId: member.directoryId!, userId: member.id });
+  await expect(staffOperation("bundle", input, checksum)).rejects.toThrow("existing sign-in");
+  await db.delete(accounts).where(eq(accounts.userId, member.id));
+  await staffOperation("bundle", input, checksum);
+  expect(await db.select().from(users).where(eq(users.id, member.id))).toMatchObject([
+    { directoryId: null, role: null, roleSource: null, staffDisabled: true, email: member.email },
+  ]);
+  expect(await db.select().from(accounts).where(eq(accounts.userId, member.id))).toEqual([]);
+  expect((await teamsOf(db, [member.id])).size).toBe(0);
+  expect(await currentMember(db, member.id)).toBeNull();
+});
+
+it("checks both identities and fresh IAM approval on each invitation and consumes it once", async () => {
+  const { plan, member, denied, iam } = await bundleFixture();
+  const db = getDb();
+  const input = {
+    ...plan,
+    people: plan.people.map((p) => (p.id === member.id ? { ...p, defer: true, to: null } : p)),
+  };
+  const transfer = await staffOperation("bundle", input);
+  await staffOperation("bundle", input, transfer.checksum);
+  const invitation = {
+    target: plan.target,
+    id: member.id,
+    from: member.directoryId,
+    subject: "743",
+    reviewed: true,
+  };
+  for (const change of [
+    { id: denied.id, from: "denied" },
+    { from: "another" },
+    { subject: "711" },
+    { reviewed: false },
+    { subject: member.email },
+    { role: "admin" },
+    { target: { ...plan.target, client: "other" } },
+  ])
+    await expect(staffOperation("bundle-link", { ...invitation, ...change })).rejects.toThrow();
+  const { checksum } = await staffOperation("bundle-link", invitation);
+  const apply = () => staffOperation("bundle-link", invitation, checksum);
+  delete iam.subjects["743"];
+  await expect(apply()).rejects.toThrow("grant Hub");
+  iam.subjects["743"] = "3:3";
+  await expect(apply()).rejects.toThrow("current IAM approval");
+  await refreshPilot(db);
+  await expect(apply()).rejects.toThrow("dry run");
+  await db.insert(accounts).values({ providerId: "oidc", accountId: "743", userId: denied.id });
+  await expect(staffOperation("bundle-link", invitation)).rejects.toThrow("binding");
+  await db.delete(accounts).where(eq(accounts.userId, denied.id));
+  expect(await db.select().from(users).where(eq(users.id, member.id))).toMatchObject([
+    { staffDisabled: true },
+  ]);
+  const next = await staffOperation("bundle-link", invitation);
+  await staffOperation("bundle-link", invitation, next.checksum);
+  await expect(staffOperation("bundle-link", invitation)).rejects.toThrow("awaiting");
+  expect(await db.select().from(accounts).where(eq(accounts.userId, member.id))).toMatchObject([
+    { providerId: "oidc", accountId: "743" },
+  ]);
+  expect(await db.select().from(users).where(eq(users.id, member.id))).toMatchObject([
+    { directoryId: "743", role: null, roleCheckedAt: null, staffDisabled: false },
+  ]);
+  expect(await currentMember(db, member.id)).toBeNull();
+  expect(await db.select().from(auditLog).where(eq(auditLog.entityId, member.id))).toMatchObject([
+    { action: "staff.reviewed", summary: expect.stringContaining("bundle-link") },
+  ]);
+});
+
 it("refuses partial, ambiguous or stale transfers and rechecks IAM approval on apply", async () => {
   const { plan, draft, member, owner, iam } = await bundleFixture();
   const db = getDb();
