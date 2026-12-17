@@ -21,20 +21,21 @@ import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 
 /** The messages of a failed request, by field and in general. */
-export type Problems = { message: string | null; fields: Record<string, string> };
+type Problems = { message: string | null; fields: Record<string, string> };
 const NO_PROBLEMS: Problems = { message: null, fields: {} };
 
-export function problemsOf(error: unknown): Problems {
+function problemsOf(error: unknown): Problems {
   if (error instanceof ApiError && error.fields && Object.keys(error.fields).length > 0)
     return { message: null, fields: error.fields };
   return { message: errorMessage(error), fields: {} };
 }
 
 /**
- * A dialog with a small form for one action. `onSubmit` sends the request;
- * field messages of a refused request show next to their fields (`problems`),
- * other messages above the buttons. On success the dialog closes with `done`
- * as a toast.
+ * A dialog with a small form for one action. `onSubmit` sends the request.
+ * `children` ask for the message about a field of a refused request
+ * (`problem("reason")`) where they show it; every message they did not ask
+ * for shows above the buttons. On success the dialog closes with `done` as a
+ * toast.
  */
 export function FormDialog(props: {
   trigger: ReactNode;
@@ -45,9 +46,7 @@ export function FormDialog(props: {
   destructive?: boolean;
   onSubmit: () => Promise<unknown>;
   onOpen?: () => void;
-  /** The fields `children` show messages for; default FIELDS_SHOWN. */
-  fields?: readonly string[];
-  children?: (problems: Problems) => ReactNode;
+  children?: (problem: (field: string) => string | undefined) => ReactNode;
 }) {
   const tc = useT(common);
   const [open, setOpen] = useState(false);
@@ -55,7 +54,11 @@ export function FormDialog(props: {
   useUnsavedInput(open && typed);
   const [pending, setPending] = useState(false);
   const [problems, setProblems] = useState<Problems>(NO_PROBLEMS);
-  const shown = props.fields ? new Set(props.fields) : FIELDS_SHOWN;
+  const shown = new Set<string>();
+  const children = props.children?.((field) => {
+    if (problems.fields[field]) shown.add(field);
+    return problems.fields[field];
+  });
   const unmatched = Object.entries(problems.fields)
     .filter(([key]) => !shown.has(key))
     .map(([, message]) => message);
@@ -99,7 +102,7 @@ export function FormDialog(props: {
             <DialogTitle>{props.title}</DialogTitle>
             {props.description ? <DialogDescription>{props.description}</DialogDescription> : null}
           </DialogHeader>
-          {props.children?.(problems)}
+          {children}
           {problems.message || unmatched.length > 0 ? (
             <Alert variant="destructive">
               <AlertCircle />
@@ -122,25 +125,6 @@ export function FormDialog(props: {
     </Dialog>
   );
 }
-
-/** Fields the dialogs show messages for next to the input; others go above the buttons. */
-const FIELDS_SHOWN = new Set([
-  "text",
-  "proposalText",
-  "changeNote",
-  "reason",
-  "note",
-  "deadline",
-  "personId",
-  "replacementId",
-  "deciderId",
-  "consentGiverIds",
-  "reversibilityReason",
-  "personalDataConfirmed",
-  "impact",
-  "rationale",
-  "name",
-]);
 
 /** A labelled text area in a dialog. */
 export function TextField(props: {

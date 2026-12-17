@@ -272,6 +272,45 @@ describe("Logbook forms", () => {
     expect(screen.getByLabelText(/^Title/)).toHaveValue("Typed for an hour");
   });
 
+  it.each([
+    { button: "Remove", request: "remove", message: "This person has an open objection." },
+    { button: "Replace", request: "replace", message: "This person is not a consent giver." },
+  ])("$button says why the server refused the person it is about", async ({ button, request, message }) => {
+    const sam = { id: "0f1e2d3c-4b5a-4c6d-8e7f-9a0b1c2d3e4f", name: "Sam Example" };
+    const listed: ProposalView = {
+      ...proposal,
+      reversibility: "one_way",
+      participants: [
+        {
+          person: sam,
+          role: "consent_giver",
+          hasAccess: true,
+          state: "waiting",
+          removal: { ok: true, code: null, reasonRequired: false },
+          replacements: [me.id],
+        },
+      ],
+    };
+    const server = serve(
+      entry({ type: "decision", status: "objection_round", isProposal: true, proposal: listed }),
+    );
+    server.routes[`POST /logbook/proposals/${ENTRY}/participants/${request}`] = () => ({
+      status: 422,
+      body: {
+        error: {
+          code: "validation_error",
+          message: "Check the highlighted fields",
+          fields: { personId: message },
+        },
+      },
+    });
+    openApp("/logbook/LB-7");
+    fireEvent.click(await screen.findByRole("button", { name: button }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+  });
+
   it("asks before the browser's Back closes a dialog with typed text", async () => {
     serve(entry({}));
     // Only the browser's own history can stop Back.

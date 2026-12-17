@@ -76,7 +76,7 @@ function TextDialog(props: {
       }}
       onSubmit={() => props.send(text, confirmed)}
     >
-      {(problems) => (
+      {(problem) => (
         <>
           {props.children}
           <TextField
@@ -84,17 +84,12 @@ function TextDialog(props: {
             value={text}
             onChange={setText}
             required={!props.optional}
-            error={
-              problems.fields.text ??
-              problems.fields.rationale ??
-              problems.fields.reason ??
-              problems.fields.note
-            }
+            error={problem("text") ?? problem("rationale") ?? problem("reason") ?? problem("note")}
           />
           <PersonalDataCheckbox
             checked={confirmed}
             onChange={setConfirmed}
-            error={problems.fields.personalDataConfirmed}
+            error={problem("personalDataConfirmed")}
           />
         </>
       )}
@@ -173,14 +168,12 @@ function Draft({ entry, proposal }: Props) {
             onSubmit={() =>
               act("post", `/proposals/${entry.id}/submit`, { personalDataConfirmed: confirmed })
             }
-            // Gaps in the draft (decider, consent givers, impact…) show above the buttons.
-            fields={["personalDataConfirmed"]}
           >
-            {(problems) => (
+            {(problem) => (
               <PersonalDataCheckbox
                 checked={confirmed}
                 onChange={setConfirmed}
-                error={problems.fields.personalDataConfirmed}
+                error={problem("personalDataConfirmed")}
               />
             )}
           </FormDialog>
@@ -368,8 +361,8 @@ function Deadlines({ entry, proposal }: Props) {
               onOpen={() => setDeadline("")}
               onSubmit={() => act("post", `/proposals/${entry.id}/deadline`, { phase, deadline })}
             >
-              {(problems) => (
-                <Field data-invalid={problems.fields.deadline ? true : undefined}>
+              {(problem) => (
+                <Field data-invalid={problem("deadline") ? true : undefined}>
                   <FieldLabel htmlFor="logbook-deadline">{t("newDeadline")}</FieldLabel>
                   <Input
                     id="logbook-deadline"
@@ -378,7 +371,7 @@ function Deadlines({ entry, proposal }: Props) {
                     value={deadline}
                     onChange={(event) => setDeadline(event.target.value)}
                   />
-                  {problems.fields.deadline ? <FieldError>{problems.fields.deadline}</FieldError> : null}
+                  {problem("deadline") ? <FieldError>{problem("deadline")}</FieldError> : null}
                 </Field>
               )}
             </FormDialog>
@@ -483,14 +476,14 @@ function People({ entry, proposal }: Props) {
                   })
                 }
               >
-                {(problems) => (
+                {(problem) => (
                   <>
                     <PersonPicker
                       label={t("newDecider")}
                       ids={choices.deciders}
                       value={deciderId}
                       onChange={setDeciderId}
-                      error={problems.fields.deciderId}
+                      error={problem("deciderId")}
                     />
                     {proposal.deciderChange.reasonRequired ? (
                       <>
@@ -500,12 +493,12 @@ function People({ entry, proposal }: Props) {
                           value={reason}
                           onChange={setReason}
                           rows={2}
-                          error={problems.fields.reason}
+                          error={problem("reason")}
                         />
                         <PersonalDataCheckbox
                           checked={confirmed}
                           onChange={setConfirmed}
-                          error={problems.fields.personalDataConfirmed}
+                          error={problem("personalDataConfirmed")}
                         />
                       </>
                     ) : null}
@@ -562,7 +555,7 @@ function People({ entry, proposal }: Props) {
                             })
                           }
                         >
-                          {(problems) =>
+                          {(problem) =>
                             participant.removal.reasonRequired ? (
                               <>
                                 <TextField
@@ -571,12 +564,12 @@ function People({ entry, proposal }: Props) {
                                   value={reason}
                                   onChange={setReason}
                                   rows={2}
-                                  error={problems.fields.reason}
+                                  error={problem("reason")}
                                 />
                                 <PersonalDataCheckbox
                                   checked={confirmed}
                                   onChange={setConfirmed}
-                                  error={problems.fields.personalDataConfirmed}
+                                  error={problem("personalDataConfirmed")}
                                 />
                               </>
                             ) : null
@@ -607,14 +600,14 @@ function People({ entry, proposal }: Props) {
                             })
                           }
                         >
-                          {(problems) => (
+                          {(problem) => (
                             <>
                               <PersonPicker
                                 label={t("replacement")}
                                 ids={participant.replacements}
                                 value={replacementId}
                                 onChange={setReplacementId}
-                                error={problems.fields.replacementId}
+                                error={problem("replacementId")}
                               />
                               <TextField
                                 label={t("reason")}
@@ -623,12 +616,12 @@ function People({ entry, proposal }: Props) {
                                 onChange={setReason}
                                 rows={2}
                                 required
-                                error={problems.fields.reason}
+                                error={problem("reason")}
                               />
                               <PersonalDataCheckbox
                                 checked={confirmed}
                                 onChange={setConfirmed}
-                                error={problems.fields.personalDataConfirmed}
+                                error={problem("personalDataConfirmed")}
                               />
                             </>
                           )}
@@ -659,7 +652,7 @@ function People({ entry, proposal }: Props) {
               }}
               onSubmit={() => act("post", `/proposals/${entry.id}/participants`, { personId, role })}
             >
-              {(problems) => (
+              {(problem) => (
                 <>
                   {proposal.reversibility === "one_way" ? (
                     <Field>
@@ -683,7 +676,7 @@ function People({ entry, proposal }: Props) {
                     ids={roleChoices}
                     value={personId}
                     onChange={setPersonId}
-                    error={problems.fields.personId}
+                    error={problem("personId")}
                   />
                 </>
               )}
@@ -716,7 +709,7 @@ function People({ entry, proposal }: Props) {
                 })
               }
             >
-              {(problems) => (
+              {(problem) => (
                 <>
                   <TextField
                     label={t("typeChangeReason")}
@@ -724,7 +717,7 @@ function People({ entry, proposal }: Props) {
                     onChange={setReason}
                     rows={2}
                     required
-                    error={problems.fields.reason}
+                    error={problem("reason")}
                   />
                   {toOneWay ? (
                     <>
@@ -735,9 +728,9 @@ function People({ entry, proposal }: Props) {
                         onChange={setReversibilityReason}
                         rows={2}
                         required
-                        error={problems.fields.reversibilityReason}
+                        error={problem("reversibilityReason")}
                       />
-                      <Field data-invalid={problems.fields.consentGiverIds ? true : undefined}>
+                      <Field data-invalid={problem("consentGiverIds") ? true : undefined}>
                         <FieldLabel>{t("consentGivers")}</FieldLabel>
                         <OptionPicker
                           multiple
@@ -753,8 +746,8 @@ function People({ entry, proposal }: Props) {
                           clearLabel={t("remove")}
                         />
                         <FieldDescription>{t("consentGiversHint")}</FieldDescription>
-                        {problems.fields.consentGiverIds ? (
-                          <FieldError>{problems.fields.consentGiverIds}</FieldError>
+                        {problem("consentGiverIds") ? (
+                          <FieldError>{problem("consentGiverIds")}</FieldError>
                         ) : null}
                       </Field>
                     </>
@@ -762,7 +755,7 @@ function People({ entry, proposal }: Props) {
                   <PersonalDataCheckbox
                     checked={confirmed}
                     onChange={setConfirmed}
-                    error={problems.fields.personalDataConfirmed}
+                    error={problem("personalDataConfirmed")}
                   />
                 </>
               )}
@@ -822,7 +815,7 @@ function Responses({ entry, proposal }: Props) {
                 })
               }
             >
-              {(problems) => (
+              {(problem) => (
                 <>
                   <NewVersionNotice read={goVersion} current={proposal.currentVersion} />
                   <TextField
@@ -830,13 +823,13 @@ function Responses({ entry, proposal }: Props) {
                     value={goText}
                     onChange={setGoText}
                     rows={2}
-                    error={problems.fields.text}
+                    error={problem("text")}
                   />
                   {goText ? (
                     <PersonalDataCheckbox
                       checked={goConfirmed}
                       onChange={setGoConfirmed}
-                      error={problems.fields.personalDataConfirmed}
+                      error={problem("personalDataConfirmed")}
                     />
                   ) : null}
                 </>
@@ -1089,7 +1082,7 @@ function Versions({ entry, proposal }: Props) {
               })
             }
           >
-            {(problems) => (
+            {(problem) => (
               <>
                 <TextField
                   label={t("proposalText")}
@@ -1097,19 +1090,19 @@ function Versions({ entry, proposal }: Props) {
                   onChange={setText}
                   rows={8}
                   required
-                  error={problems.fields.proposalText}
+                  error={problem("proposalText")}
                 />
                 <TextField
                   label={t("changeNote")}
                   value={changeNote}
                   onChange={setChangeNote}
                   rows={2}
-                  error={problems.fields.changeNote}
+                  error={problem("changeNote")}
                 />
                 <PersonalDataCheckbox
                   checked={confirmed}
                   onChange={setConfirmed}
-                  error={problems.fields.personalDataConfirmed}
+                  error={problem("personalDataConfirmed")}
                 />
               </>
             )}

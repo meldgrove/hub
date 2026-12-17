@@ -79,8 +79,8 @@ function TagsCard({ tags }: { tags: TagList["items"] }) {
             onOpen={() => setName("")}
             onSubmit={() => act("post", "/admin/tags", { name })}
           >
-            {(problems) => (
-              <TagName label={t("tagName")} value={name} onChange={setName} error={problems.fields.name} />
+            {(problem) => (
+              <TagName label={t("tagName")} value={name} onChange={setName} error={problem("name")} />
             )}
           </FormDialog>
         </div>
@@ -121,12 +121,12 @@ function TagsCard({ tags }: { tags: TagList["items"] }) {
                       onOpen={() => setName(tag.name)}
                       onSubmit={() => act("patch", `/admin/tags/${tag.id}`, { name })}
                     >
-                      {(problems) => (
+                      {(problem) => (
                         <TagName
                           label={t("tagName")}
                           value={name}
                           onChange={setName}
-                          error={problems.fields.name}
+                          error={problem("name")}
                         />
                       )}
                     </FormDialog>

@@ -52,19 +52,13 @@ function AddAddendum({ entry }: { entry: EntryDetail }) {
       }}
       onSubmit={() => act("post", `/entries/${entry.id}/addenda`, { text, personalDataConfirmed: confirmed })}
     >
-      {(problems) => (
+      {(problem) => (
         <>
-          <TextField
-            label={t("addenda")}
-            value={text}
-            onChange={setText}
-            required
-            error={problems.fields.text}
-          />
+          <TextField label={t("addenda")} value={text} onChange={setText} required error={problem("text")} />
           <PersonalDataCheckbox
             checked={confirmed}
             onChange={setConfirmed}
-            error={problems.fields.personalDataConfirmed}
+            error={problem("personalDataConfirmed")}
           />
         </>
       )}
