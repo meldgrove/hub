@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { config } from "./config";
 import { getDb } from "./db/client";
 import { users } from "./db/schema";
-import { assignedStaff, currentStaff, freshRole } from "./directory/access";
+import { currentStaff, standing } from "./directory/access";
 import { roleFromGroups } from "./directory/groups";
 import { refreshNative } from "./directory/native";
 
@@ -12,10 +12,10 @@ async function assignment(identity: Identity) {
   if (!identity.subject || identity.issuer !== config().OIDC_ISSUER) return null;
   await refreshNative(getDb(), eq(users.directoryId, identity.subject));
   const [user] = await getDb()
-    .select({ role: users.role, fresh: freshRole(new Date()) })
+    .select({ role: users.role, standing: standing() })
     .from(users)
-    .where(and(eq(users.directoryId, identity.subject), assignedStaff()));
-  if (config().IAM_BUNDLED && user?.fresh !== true) return null;
+    .where(eq(users.directoryId, identity.subject));
+  if (!user?.standing || (config().IAM_BUNDLED && user.standing === "old")) return null;
   return user;
 }
 
@@ -24,14 +24,14 @@ async function assignment(identity: Identity) {
 export async function showHubShortcut(identity: Identity, groups: () => Promise<string[]>) {
   const user = await assignment(identity);
   if (!user) return false;
-  if (user.fresh === true || config().DIRECTORY === "local") return true;
+  if (user.standing === "current" || config().DIRECTORY === "local") return true;
   return config().DIRECTORY === "keycloak" && !!roleFromGroups(await groups());
 }
 
 export async function switchAccess(identity: Identity): Promise<"superadmin" | "user" | null> {
   const user = await assignment(identity);
   if (!user) return null;
-  if (user.fresh !== true) return config().DIRECTORY === "local" ? "user" : null;
+  if (user.standing === "old") return config().DIRECTORY === "local" ? "user" : null;
   return user.role === "superadmin" ? "superadmin" : "user";
 }
 

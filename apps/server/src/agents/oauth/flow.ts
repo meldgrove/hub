@@ -4,7 +4,7 @@ import type { OauthRequest } from "@hub/shared/api/agents";
 import { config } from "../../config";
 import type { Db, DbOrTx } from "../../db/client";
 import { credentials, oauthClients, oauthGrants, oauthRequests, sessions, users } from "../../db/schema";
-import { assignedStaff, currentStaffSession, freshRole, renewsChecks } from "../../directory/access";
+import { currentStaffSession, renewsChecks, standing } from "../../directory/access";
 import { checkCredentialOwner, hashToken, issueCredential } from "../credentials";
 import { refreshNative } from "../../directory/native";
 import type { UserPrincipal } from "../../auth/principal";
@@ -318,20 +318,14 @@ export async function revokeGrantTokens(tx: DbOrTx, grantId: string, options: { 
 async function activeGrant(tx: DbOrTx, grantId: string | null, clientId: string) {
   if (!grantId) return null;
   const [row] = await tx
-    .select({ grant: oauthGrants, fresh: sql<boolean | null>`${freshRole(new Date())}` })
+    .select({ grant: oauthGrants, standing: standing() })
     .from(oauthGrants)
     .innerJoin(users, eq(users.id, oauthGrants.userId))
     .where(
-      and(
-        assignedStaff(),
-        eq(oauthGrants.id, grantId),
-        eq(oauthGrants.clientId, clientId),
-        isNull(oauthGrants.revokedAt),
-      ),
+      and(eq(oauthGrants.id, grantId), eq(oauthGrants.clientId, clientId), isNull(oauthGrants.revokedAt)),
     );
-  if (!row) return null;
-  if (row.fresh) return row.grant;
-  if (!renewsChecks()) return null;
+  if (row?.standing === "current") return row.grant;
+  if (!row?.standing || !renewsChecks()) return null;
   throw unavailable();
 }
 

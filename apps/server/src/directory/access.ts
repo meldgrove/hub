@@ -109,7 +109,8 @@ export function rosterAccess(
 }
 
 /**
- * All staff access paths use the same authority, role source and freshness checks.
+ * The person is assigned, however old the check of that is. Only `native.ts` asks this, to check
+ * again; every other access path uses `currentStaff`, or `standing` to tell an old check apart.
  * With bundled IAM, an old roster does not end the assignment: it makes the check old (`freshRole`).
  */
 export function assignedStaff() {
@@ -127,7 +128,7 @@ export function assignedStaff() {
   );
 }
 
-export function freshRole(now: Date) {
+function freshRole(now: Date) {
   return and(
     gt(users.roleCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
     config().IAM_BUNDLED
@@ -138,6 +139,15 @@ export function freshRole(now: Date) {
 
 export function currentStaff(now = new Date()) {
   return and(assignedStaff(), freshRole(now));
+}
+
+/**
+ * A person's access, for callers that answer differently when only the check of it is too old:
+ * `current`, `old`, or null for nobody or no access. Never let someone in with `old`.
+ */
+export function standing(now = new Date()) {
+  return sql<"current" | "old" | null>`case when ${assignedStaff()} then
+    case when ${freshRole(now)} then 'current' else 'old' end end`;
 }
 
 // A signed logout can arrive after directory admission but before Better Auth

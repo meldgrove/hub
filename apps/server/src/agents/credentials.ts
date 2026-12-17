@@ -5,7 +5,7 @@ import { roleSchema } from "@hub/shared/roles";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { credentials, oauthClients, oauthGrants, users } from "../db/schema";
-import { assignedStaff, freshRole } from "../directory/access";
+import { standing } from "../directory/access";
 import { refreshNative } from "../directory/native";
 import { AppError } from "../http/errors";
 import type { AgentPrincipal } from "./principal";
@@ -118,7 +118,7 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
         locale: users.locale,
         timeZone: users.timeZone,
       },
-      fresh: sql<boolean>`${freshRole(now)}`,
+      standing: standing(now),
       clientName: oauthClients.name,
       crmBinding: oauthGrants.crmBinding,
       grantRevokedAt: oauthGrants.revokedAt,
@@ -129,7 +129,6 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
     .innerJoin(oauthClients, eq(oauthClients.id, oauthGrants.clientId))
     .where(
       and(
-        assignedStaff(),
         eq(oauthGrants.userId, users.id),
         eq(credentials.tokenHash, hashToken(token)),
         eq(credentials.kind, "oauth_access"),
@@ -137,8 +136,8 @@ export async function resolveBearer(db: DbOrTx, token: string): Promise<AgentPri
         or(isNull(credentials.expiresAt), gt(credentials.expiresAt, now)),
       ),
     );
-  if (!row || row.grantRevokedAt || !row.grantId) return null;
-  if (!row.fresh) throw signInNeeded();
+  if (!row?.standing || row.grantRevokedAt || !row.grantId) return null;
+  if (row.standing === "old") throw signInNeeded();
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > LAST_USED_RESOLUTION_MS) {
     await db.update(credentials).set({ lastUsedAt: now }).where(eq(credentials.id, row.id));
     await db.update(oauthGrants).set({ lastUsedAt: now }).where(eq(oauthGrants.id, row.grantId));

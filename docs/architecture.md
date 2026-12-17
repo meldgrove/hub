@@ -171,7 +171,9 @@ PostgreSQL holds everything. The core tables are in
 Better Auth runs the OpenID Connect flow with PKCE. The directory checks
 the verified token against the configured issuer, client and subject.
 `directory/access.ts` checks the pinned authority, role source and freshness
-for sessions, connected apps, CRM and scheduled briefs. Keycloak syncs on
+for sessions, connected apps, CRM and scheduled briefs: `currentStaff` in
+queries, or `standing` (`current`, `old` or none) where an old check needs
+another answer, such as 503 for an app's token renewal. Keycloak syncs on
 a schedule and checks the person's groups at sign-in. Claim mode reads
 groups on each sign-in. Local mode reads explicit admin assignments.
 Losing access ends sessions and grants in the same transaction. The

@@ -161,6 +161,24 @@
       }
     },
     {
+      "files": ["apps/server/src/**/*.ts"],
+      "excludeFiles": ["apps/server/src/directory/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/directory/access"],
+                "importNames": ["assignedStaff"],
+                "message": "It says nothing about the age of the check: use currentStaff or standing."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.{js,mjs,cjs}"],
       "rules": {
         "no-undef": "error"

@@ -158,6 +158,10 @@ a current role, they have access. _Avoid_: user, for people in the domain.
 explicitly in local mode. Only superadmins manage integrations, updates,
 directory sync and audit logs.
 
+**Standing**: whether a person has access now: `current`, `old` (assigned,
+but the last check is too long ago; nobody gets in with it) or none.
+_Avoid_: fresh, status.
+
 **Team**: a subgroup at the identity provider or a local team in local mode.
 
 ### The day
