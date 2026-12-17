@@ -228,14 +228,17 @@ function NewPageForm(props: {
       return;
     }
     if (!suggesting) return void createLive();
+    // From here on the text stays as it is: this is what gets saved.
+    setSaving(true);
     try {
       if (await pathTaken()) return;
+      if (createdNumber) await putInChangeSet(createdNumber);
+      else setAskChangeSet(true);
     } catch (error) {
       toast.error(errorMessage(error));
-      return;
+    } finally {
+      setSaving(false);
     }
-    if (createdNumber) return void putInChangeSet(createdNumber);
-    setAskChangeSet(true);
   };
 
   const locationError = fields?.path ?? fields?.parentPath;

@@ -55,7 +55,12 @@ it.each([
     button: "Save suggestion",
     request: "PUT /handbook/change-sets/12/pages",
   },
-])("takes no text while it is being saved: $button", async ({ path, button, request }) => {
+  {
+    path: "/handbook/it/-/new?changeSet=12",
+    button: "Save suggestion",
+    request: "GET /handbook/spaces/it/pages/by-path",
+  },
+])("takes no text while it is being saved: $request", async ({ path, button, request }) => {
   let answer = (_: { status: number }) => {};
   const server = startServer({
     "GET /handbook/spaces/it": () => ({ body: space }),
