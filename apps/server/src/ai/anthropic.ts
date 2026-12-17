@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import {
   AiError,
   MAX_RETRIES,
+  REQUEST_OPTIONS,
   REQUEST_TIMEOUT_MS,
   type AiClient,
   type AiConnection,
@@ -51,6 +52,7 @@ export function anthropicClient(connection: AiConnection, send?: typeof fetch): 
     // SDK logs may contain the model prompt or provider response.
     logLevel: "off",
     fetch: send,
+    fetchOptions: REQUEST_OPTIONS,
     maxRetries: MAX_RETRIES,
     timeout: REQUEST_TIMEOUT_MS,
   });

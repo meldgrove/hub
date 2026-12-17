@@ -152,6 +152,27 @@ describe("uploads", () => {
     expect(labelled.body.error.message).toBe("Send the body as JSON");
   });
 
+  it("are not read before the sign-in is checked: nobody else fills the server's memory", async () => {
+    await createSpace({ slug: "it" });
+    let chunks = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunks += 1;
+        if (chunks > 100) controller.close();
+        else controller.enqueue(new Uint8Array(64 * 1024));
+      },
+    });
+    // Without a Content-Length, the size limit has to read the body to count it.
+    const response = await testApp().request("/api/v1/handbook/spaces/it/files", {
+      method: "POST",
+      headers: { origin: "http://localhost:3000", "content-type": "multipart/form-data; boundary=x" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(response.status).toBe(401);
+    expect(chunks).toBeLessThan(5);
+  });
+
   it("stay with the readers of their space: no download, and no export through another space", async () => {
     const insider = await createUser();
     const reader = await createUser();

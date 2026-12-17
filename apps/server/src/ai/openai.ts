@@ -3,6 +3,7 @@ import { AI_DEFAULT_BASE_URLS } from "@hub/shared/api/brief";
 import {
   AiError,
   MAX_RETRIES,
+  REQUEST_OPTIONS,
   REQUEST_TIMEOUT_MS,
   type AiClient,
   type AiConnection,
@@ -89,6 +90,7 @@ export function openAiClient(connection: AiConnection, send?: typeof fetch): AiC
     // SDK logs may contain the model prompt or provider response.
     logLevel: "off",
     fetch: send,
+    fetchOptions: REQUEST_OPTIONS,
     maxRetries: MAX_RETRIES,
     timeout: REQUEST_TIMEOUT_MS,
   });
