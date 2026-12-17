@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionedFileIds } from "./files";
+import { cleanFilename, mentionedFileIds } from "./files";
 
 describe("file mentions", () => {
   it("finds upload ids in links, absolute URLs and any case", () => {
@@ -13,5 +13,17 @@ describe("file mentions", () => {
         "No files here; /files/not-an-id/x",
       ]),
     ).toEqual([id, other]);
+  });
+});
+
+describe("file names", () => {
+  it("keep the name without its path and without characters that break links", () => {
+    expect(cleanFilename("C:\\Users\\ada\\plan (1).pdf")).toBe("plan 1.pdf");
+    expect(cleanFilename("../../etc/passwd")).toBe("passwd");
+    expect(cleanFilename(".env.example")).toBe(".env.example");
+  });
+
+  it("are never empty or only dots, which would be a step up in a URL or a zip", () => {
+    for (const name of ["", " ", ".", "..", "a/..", "[..]"]) expect(cleanFilename(name)).toBe("file");
   });
 });

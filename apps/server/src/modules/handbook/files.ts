@@ -25,7 +25,11 @@ function filePath(storageKey: string): string {
 /** The path on disk of a stored file (exports read it in chunks). */
 export const storedFilePath = filePath;
 
-/** A safe file name: no paths, no control characters, at most 200 characters. */
+/**
+ * A safe file name: no paths, no control characters, at most 200 characters.
+ * Never only dots: `..` would be a step up in the file's URL and in the zip of
+ * an export, where unpacking drops or renames the file.
+ */
 export function cleanFilename(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? "";
   const clean = [...base]
@@ -38,7 +42,7 @@ export function cleanFilename(name: string): string {
     .join("")
     .trim()
     .slice(-200);
-  return clean || "file";
+  return /^\.*$/.test(clean) ? "file" : clean;
 }
 
 export function isInlineImage(contentType: string): boolean {
