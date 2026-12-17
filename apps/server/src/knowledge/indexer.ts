@@ -193,7 +193,7 @@ export async function processQueue(
         // A broad failure belongs to the job monitor. Bound the worker's retry list.
         if (isDatabaseUnavailable(error) || delayed.length >= 1000) throw error;
         delayed.push({ ...row, until: Date.now() + RETRY_MS });
-        logger.warn({ source: row.source, key: row.key }, "could not index document, will retry");
+        logger.warn({ err: error, source: row.source, key: row.key }, "could not index document, will retry");
       }
     }
   }
