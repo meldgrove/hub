@@ -8,7 +8,17 @@ import { audit } from "../core/audit";
 import type { Command } from "../core/modules";
 import { deleteSetting, getSetting, putSetting } from "../core/settings";
 import { getDb, type Tx } from "../db/client";
-import { accounts, settings, switcherPairs, teams, userTeams, users, verifications } from "../db/schema";
+import {
+  accounts,
+  auditLog,
+  sessions,
+  settings,
+  switcherPairs,
+  teams,
+  userTeams,
+  users,
+  verifications,
+} from "../db/schema";
 import { badRequest, conflict } from "../http/errors";
 import {
   AUTHORITY,
@@ -194,6 +204,42 @@ export async function bundleTemplate() {
   return getDb().transaction(async (tx) => bundleDraft(tx, await inventory(tx)));
 }
 
+// A reviewed map pre-creates empty OIDC accounts and its audit event in
+// one transaction. Compare the database timestamps without rounding to JS dates.
+async function unusedMemberAccount(tx: Tx, id: string) {
+  const rows = await tx
+    .select({
+      id: accounts.id,
+      mapped: sql<boolean>`
+        ${accounts.providerId} = 'oidc' and ${accounts.accountId} = ${users.directoryId}
+        and ${accounts.updatedAt} = ${accounts.createdAt}
+        and row(${accounts.accessToken}, ${accounts.refreshToken}, ${accounts.idToken},
+                ${accounts.accessTokenExpiresAt}, ${accounts.refreshTokenExpiresAt},
+                ${accounts.password}, ${accounts.scope}) is null
+        and exists (
+          select 1 from ${auditLog}
+          where ${auditLog.createdAt} = ${accounts.createdAt}
+            and ${auditLog.action} = 'staff.reviewed' and ${auditLog.entityType} = 'directory'
+            and ${auditLog.entityId} is null and ${auditLog.actorUserId} is null and ${auditLog.actorEmail} is null
+            and ${auditLog.summary} ~ '^Operator applied map [(][0-9a-f]{16}[)]$'
+        )`,
+    })
+    .from(users)
+    .leftJoin(accounts, eq(accounts.userId, users.id))
+    .where(
+      and(
+        eq(users.id, id),
+        isNull(users.lastSignInAt),
+        sql`not exists (select 1 from ${sessions} where ${sessions.userId} = ${users.id})`,
+      ),
+    )
+    .limit(2);
+  const [row] = rows;
+  if (!row || rows.length !== 1 || (row.id !== null && !row.mapped))
+    throw conflict("Verify the existing sign-in before transfer");
+  return row.id;
+}
+
 async function reviewBundle(tx: Tx, state: State, input: unknown) {
   const plan = bundledMapping.safeParse(input);
   if (!plan.success) throw badRequest("Review every identity, role, team and membership");
@@ -213,6 +259,7 @@ async function reviewBundle(tx: Tx, state: State, input: unknown) {
   });
   const revisions: string[] = [];
   const deferred: Record<string, string> = {};
+  const deferredAccounts: (string | null)[] = [];
   for (const person of review.people) {
     if (person.defer) {
       if (
@@ -223,17 +270,7 @@ async function reviewBundle(tx: Tx, state: State, input: unknown) {
         person.to !== null
       )
         throw conflict("Only an unassigned Keycloak member can wait for an invitation");
-      const [unused] = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(
-          and(
-            eq(users.id, person.id),
-            isNull(users.lastSignInAt),
-            sql`not exists (select 1 from ${accounts} where ${accounts.userId} = ${users.id})`,
-          ),
-        );
-      if (!unused) throw conflict("Verify the existing sign-in before transfer");
+      deferredAccounts.push(await unusedMemberAccount(tx, person.id));
       deferred[person.id] = person.from;
       continue;
     }
@@ -247,7 +284,7 @@ async function reviewBundle(tx: Tx, state: State, input: unknown) {
       throw conflict("Confirm protected IAM recovery for every administrator");
     revisions.push(revision);
   }
-  return { review, roster, revisions, deferred };
+  return { review, roster, revisions, deferred, deferredAccounts };
 }
 
 type Replacement =
@@ -427,6 +464,7 @@ export async function staffOperation(operation: Operation, input: unknown, diges
           state,
           input,
           revisions: bundle?.revisions,
+          deferredAccounts: bundle?.deferredAccounts,
           first,
           linkRevision: link?.revision,
         }),

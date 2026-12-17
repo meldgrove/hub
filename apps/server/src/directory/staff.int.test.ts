@@ -517,6 +517,53 @@ it("transfers only reviewed Keycloak assignments, keeps ownership and seeds the 
   expect((await teamsOf(db, [member.id])).size).toBe(0);
 });
 
+it("recognizes an untouched account from a reviewed directory map and rechecks it on apply", async () => {
+  const { plan, member } = await bundleFixture();
+  const db = getDb();
+  const input = {
+    ...plan,
+    people: plan.people.map((p) => (p.id === member.id ? { ...p, defer: true, to: null } : p)),
+  };
+  const unlinked = await staffOperation("bundle", input);
+  const binding = { providerId: "oidc", accountId: member.directoryId!, userId: member.id };
+  await db.transaction(async (tx) => {
+    await tx.insert(accounts).values(binding);
+    await tx.insert(auditLog).values({
+      action: "staff.reviewed",
+      entityType: "directory",
+      summary: "Operator applied map (0123456789abcdef)",
+    });
+  });
+  const { checksum } = await staffOperation("bundle", input);
+  await expect(staffOperation("bundle", input, unlinked.checksum)).rejects.toThrow("dry run");
+  const account = eq(accounts.userId, member.id);
+  const rejected = () =>
+    expect(staffOperation("bundle", input, checksum)).rejects.toThrow("existing sign-in");
+  const mapping = eq(auditLog.action, "staff.reviewed");
+  await db.update(auditLog).set({ summary: "Operator applied enable (0123456789abcdef)" }).where(mapping);
+  await rejected();
+  await db.update(auditLog).set({ summary: "Operator applied map (0123456789abcdef)" }).where(mapping);
+  await db.update(accounts).set({ idToken: "used" }).where(account);
+  await rejected();
+  await db
+    .update(accounts)
+    .set({ idToken: null, updatedAt: sql`now()` })
+    .where(account);
+  await rejected();
+  await db.update(accounts).set({ updatedAt: accounts.createdAt }).where(account);
+  await db
+    .insert(sessions)
+    .values({ userId: member.id, token: "active", expiresAt: new Date(Date.now() + 60000) });
+  await rejected();
+  await db.delete(sessions).where(eq(sessions.userId, member.id));
+  await db.insert(accounts).values({ ...binding, providerId: "another" });
+  await rejected();
+  await db.delete(accounts).where(eq(accounts.providerId, "another"));
+  await staffOperation("bundle", input, checksum);
+  expect(await db.select().from(accounts).where(account)).toEqual([]);
+  expect(await currentMember(db, member.id)).toBeNull();
+});
+
 it("defers only unused Keycloak members on the copy, with no inherited access", async () => {
   const { plan, owner, admin, member, denied } = await bundleFixture();
   const db = getDb();
