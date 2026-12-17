@@ -193,9 +193,13 @@ other systems blocked. The commands contact the target IAM over HTTPS.
 3. Check both authorities. Match each Hub `id` and source `from` to
    the verified ZITADEL subject. Never infer ownership from an email.
    For every person receiving access, enter that unique numeric
-   subject as a JSON **string** in `to`. Only for a Keycloak member who
-   has never signed in and has no authentication account, the reviewer
-   may add `"defer": true` and leave `to` null. The copy keeps the ID and
+   subject as a JSON **string** in `to`. For a Keycloak member who has
+   never signed in, the reviewer may add `"defer": true` and leave `to`
+   null. The member must have no sessions and either no authentication
+   account or one untouched OIDC link from a reviewed `people map`.
+   Hub checks the original subject, empty credentials and matching map
+   audit event again on apply. Stop on any other link.
+   The copy keeps the ID and
    history but removes team assignments, roles and sign-in. Keep `to` null
    without `defer` for disabled people and those without a role. Their
    email addresses remain reserved and the invitation command rejects them.
