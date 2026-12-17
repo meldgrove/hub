@@ -4,6 +4,7 @@ import { BookOpen, ChevronDown, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   DECISION_MAX,
+  LONG_LOG_ACTIONS,
   NOTES_MAX,
   TITLE_MAX,
   TRANSCRIPT_MAX,
@@ -29,7 +30,7 @@ import { discardUnsavedInput, useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
-import { useLog, useMeetingAction } from "./api";
+import { useLog, useLogHistory, useMeetingAction } from "./api";
 import { messages } from "./messages";
 import { useWhen } from "./parts";
 
@@ -454,8 +455,7 @@ function HistoryItem({ event }: { event: LogEvent }) {
   const format = useFormatter();
   const action = event.action.replace(".", "_") as "log_created";
   // Long texts (the notes, the transcript) show their earlier version folded away; short ones inline.
-  const long =
-    event.action === "log.changed" || event.action === "draft.used" || event.action === "transcript.changed";
+  const long = LONG_LOG_ACTIONS.includes(event.action);
   return (
     <li className="grid gap-1 border-b pb-3 last:border-0">
       <p className="text-sm">
@@ -478,10 +478,12 @@ function HistoryItem({ event }: { event: LogEvent }) {
   );
 }
 
-function History({ log }: { log: MeetingLog }) {
+function History({ id }: { id: string }) {
   const t = useT(messages);
+  const [open, setOpen] = useState(false);
+  const query = useLogHistory(id, open);
   return (
-    <Collapsible>
+    <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger asChild>
         <Button variant="ghost" className="group">
           <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" aria-hidden />
@@ -489,11 +491,17 @@ function History({ log }: { log: MeetingLog }) {
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <ol className="mt-3 grid gap-3" aria-label={t("history")}>
-          {log.history.map((event, index) => (
-            <HistoryItem key={index} event={event} />
-          ))}
-        </ol>
+        {query.isPending ? (
+          <LoadingState />
+        ) : query.isError ? (
+          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <ol className="mt-3 grid gap-3" aria-label={t("history")}>
+            {query.data.map((event, index) => (
+              <HistoryItem key={index} event={event} />
+            ))}
+          </ol>
+        )}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -578,7 +586,7 @@ export function LogPage({ id }: { id: string }) {
       {toggle}
       <div hidden={calm} className="grid gap-6">
         <Transcript log={log} act={act} />
-        <History log={log} />
+        <History key={log.id} id={log.id} />
       </div>
     </Page>
   );

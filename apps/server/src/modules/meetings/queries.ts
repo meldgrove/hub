@@ -1,5 +1,13 @@
 import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
-import { LOGS_PER_PAGE, type LogList, type LogListQuery, type MeetingLog } from "@hub/shared/api/meetings";
+import {
+  LOGS_PER_PAGE,
+  LONG_LOG_ACTIONS,
+  type LogDetailQuery,
+  type LogHistory,
+  type LogList,
+  type LogListQuery,
+  type MeetingLog,
+} from "@hub/shared/api/meetings";
 import { aiConfigured } from "../../ai";
 import type { DbOrTx } from "../../db/client";
 import { users } from "../../db/schema";
@@ -56,15 +64,48 @@ const names = async (db: DbOrTx, ids: (string | null)[]) => {
   return new Map(rows.map((row) => [row.id, row.name.trim() || "?"]));
 };
 
+/** The latest changes include old transcripts, which can be much larger than the log. */
+export async function logHistory(db: DbOrTx, id: string, mode: "inline" | "display"): Promise<LogHistory> {
+  const { at, actorId, app, action, before, after } = meetingEvents;
+  const events = await db
+    .select({
+      at,
+      actorId,
+      app,
+      action,
+      before,
+      name: users.name,
+      // Do not fetch each long text twice. Old clients still get both versions.
+      after:
+        mode === "inline"
+          ? after
+          : sql<string | null>`case when ${inArray(action, LONG_LOG_ACTIONS)} then null else ${after} end`,
+    })
+    .from(meetingEvents)
+    .leftJoin(users, eq(users.id, meetingEvents.actorId))
+    .where(eq(meetingEvents.meetingId, id))
+    .orderBy(desc(meetingEvents.at), desc(meetingEvents.id))
+    .limit(100);
+  return events.map((event) => ({
+    at: event.at.toISOString(),
+    actor: event.actorId ? { id: event.actorId, name: event.name?.trim() || "?" } : null,
+    app: event.app,
+    action: event.action,
+    before: event.before,
+    after: event.after,
+  }));
+}
+
 /** A log as `viewer` sees it; null when there is none. */
 export async function logDetail(
   db: DbOrTx,
   viewer: { personId: string; isAdmin: boolean },
   id: string,
+  query: LogDetailQuery = {},
 ): Promise<MeetingLog | null> {
   const [log] = await db.select().from(meetings).where(eq(meetings.id, id));
   if (!log) return null;
-  const [attendees, decisions, events, previous] = await Promise.all([
+  const [attendees, decisions, history, previous] = await Promise.all([
     db
       .select()
       .from(meetingAttendees)
@@ -75,12 +116,7 @@ export async function logDetail(
       .from(meetingDecisions)
       .where(eq(meetingDecisions.meetingId, id))
       .orderBy(asc(meetingDecisions.createdAt), asc(meetingDecisions.id)),
-    db
-      .select()
-      .from(meetingEvents)
-      .where(eq(meetingEvents.meetingId, id))
-      .orderBy(desc(meetingEvents.at), desc(meetingEvents.id))
-      .limit(100),
+    query.history === "omit" ? [] : logHistory(db, id, "inline"),
     log.seriesKey
       ? db
           .select({ id: meetings.id, title: meetings.title, startsAt: meetings.startsAt })
@@ -102,11 +138,7 @@ export async function logDetail(
         .where(eq(meetingDrafts.meetingId, id))
         .orderBy(asc(meetingDrafts.createdAt))
     : [];
-  const people = await names(db, [
-    log.createdBy,
-    ...events.map((event) => event.actorId),
-    ...drafts.map((draft) => draft.authorId),
-  ]);
+  const people = await names(db, [log.createdBy, ...drafts.map((draft) => draft.authorId)]);
   const ref = (personId: string | null) =>
     personId ? { id: personId, name: people.get(personId) ?? "?" } : null;
   return {
@@ -147,14 +179,7 @@ export async function logDetail(
           tasks: [],
         }
       : null,
-    history: events.map((event) => ({
-      at: event.at.toISOString(),
-      actor: ref(event.actorId),
-      app: event.app,
-      action: event.action,
-      before: event.before,
-      after: event.after,
-    })),
+    history,
   };
 }
 

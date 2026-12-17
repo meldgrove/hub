@@ -61,12 +61,22 @@ test("people log a meeting: notes, a decision for the Logbook and a transcript",
   await oscar.goto(logUrl);
   await expect(oscar.getByRole("button", { name: "Save notes" })).toBeVisible();
 
+  const history = new URL(logUrl).pathname.replace("/meetings/", "/api/v1/meetings/logs/") + "/history";
+  const historyRequests: string[] = [];
+  ada.on("request", (request) => {
+    if (new URL(request.url()).pathname === history) historyRequests.push(request.url());
+  });
   await ada.goto(logUrl);
   await expect(ada.getByText("Only the meeting's people write in this log.")).toBeVisible();
   await expect(ada.getByText(DECISION)).toBeVisible();
   await expect(ada.getByRole("button", { name: "Save notes" })).toBeHidden();
   await ada.getByRole("button", { name: "Show the transcript" }).click();
   await expect(ada.getByText("Fiona: Can you print on recycled paper?")).toBeVisible();
+
+  expect(historyRequests).toHaveLength(0);
+  await ada.getByRole("button", { name: "History" }).click();
+  await expect(ada.getByRole("list", { name: "History" }).getByText(/started the log/)).toBeVisible();
+  expect(historyRequests).toHaveLength(1);
 
   await sidebar(fiona).getByRole("link", { name: "Meetings" }).click();
   await expect(fiona.getByRole("link", { name: new RegExp(TITLE) })).toBeVisible();

@@ -292,30 +292,32 @@ describe("a meeting log", () => {
     view.unmount();
     vi.unstubAllGlobals();
 
-    fakeApi({
+    const historyPath = `/api/v1/meetings/logs/${LOG}/history`;
+    const reads = fakeApi({
       [`GET /api/v1/meetings/logs/${LOG}`]: log({
         transcript: "Kim: The smaller venue is enough.",
         transcriptUpdatedAt: "2026-12-10T10:07:00.000Z",
-        history: [
-          {
-            at: "2026-12-10T10:07:00.000Z",
-            actor: { id: KIM, name: "Kim" },
-            app: null,
-            action: "transcript.changed",
-            before: null,
-            after: "Kim: The smaller venue is enough.",
-          },
-        ],
       }),
+      [`GET ${historyPath}`]: [
+        {
+          at: "2026-12-10T10:07:00.000Z",
+          actor: { id: KIM, name: "Kim" },
+          app: null,
+          action: "transcript.changed",
+          before: null,
+          after: "Kim: The smaller venue is enough.",
+        },
+      ],
     });
     renderWithRouter(<LogPage id={LOG} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show the transcript" }));
     expect(screen.getByText("Kim: The smaller venue is enough.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Transcript" })).not.toBeInTheDocument();
+    expect(reads.some((call) => call.path === historyPath)).toBe(false);
     // The history names the change without repeating the transcript.
     await userEvent.click(screen.getByRole("button", { name: "History" }));
     expect(
-      within(screen.getByRole("list", { name: "History" })).getByText(/changed the transcript/),
+      within(await screen.findByRole("list", { name: "History" })).getByText(/changed the transcript/),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/The smaller venue is enough/)).toHaveLength(1);
   });

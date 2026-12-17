@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useNavigate } from "@tanstack/react-router";
 import type {
   LogList,
+  LogHistory,
   LogRef,
   MeetingLog,
   MeetingSettings,
@@ -53,7 +54,16 @@ export function useLog(id: string) {
   return useQuery({
     queryKey: meetingKeys.log(id),
     queryFn: ({ signal }) =>
-      api.get<MeetingLog>(`/meetings/logs/${encodeURIComponent(id)}`, undefined, signal),
+      api.get<MeetingLog>(`/meetings/logs/${encodeURIComponent(id)}`, { history: "omit" }, signal),
+  });
+}
+
+export function useLogHistory(id: string, enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: [...meetingKeys.log(id), "history"],
+    queryFn: ({ signal }) =>
+      api.get<LogHistory>(`/meetings/logs/${encodeURIComponent(id)}/history`, undefined, signal),
   });
 }
 
