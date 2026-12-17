@@ -9,6 +9,7 @@ import { useFormatter } from "@/lib/format";
 import { useT } from "@/i18n";
 import { cn } from "@meldgrove/ui/utils";
 import { errorMessage } from "../api";
+import { refreshHandbook } from "../page/queries";
 import { useSyncSpace } from "./api";
 import { messages, SKIP_REASONS, SYNC_ERRORS } from "./messages";
 import { syncStateOf } from "./rules";
@@ -170,16 +171,14 @@ export function GitSourceNotice(props: {
   );
 }
 
-/** Once a sync changed pages, the space's tree, its pages and recent changes load again. */
-export function useFollowSync(slug: string, source: GitSource | null | undefined) {
+/** Once a sync changed pages, what is on screen reads again. */
+export function useFollowSync(source: GitSource | null | undefined) {
   const client = useQueryClient();
   const syncedAt = source?.syncedAt ?? null;
   const seen = useRef(syncedAt);
   useEffect(() => {
     if (seen.current === syncedAt) return;
     seen.current = syncedAt;
-    void client.invalidateQueries({ queryKey: ["handbook", "space", slug, "tree"] });
-    void client.invalidateQueries({ queryKey: ["handbook", "page-by-path", slug] });
-    void client.invalidateQueries({ queryKey: ["handbook", "recent"] });
-  }, [client, slug, syncedAt]);
+    void refreshHandbook(client);
+  }, [client, syncedAt]);
 }

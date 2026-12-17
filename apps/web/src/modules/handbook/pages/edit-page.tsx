@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, GitMerge, Lock, Pencil } from "lucide-react";
@@ -15,8 +15,8 @@ import { useEditLock } from "../editor/use-edit-lock";
 import { useDraftAutosave } from "../editor/use-draft";
 import { Page as PageLayout } from "@meldgrove/ui/page";
 import { EditorBanner, PageEditor } from "../editor/page-editor";
-import { ChangeSetDialog, submitSuggestion } from "../page/change-set-dialog";
-import { changeSetPageQuery, changeSetQuery, pageQuery, spaceQuery } from "../page/queries";
+import { useSuggestion } from "../page/use-suggestion";
+import { changeSetPageQuery, changeSetQuery, pageQuery, refreshHandbook, spaceQuery } from "../page/queries";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
@@ -163,18 +163,13 @@ function Editor({ init }: { init: EditorInit }) {
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [fields, setFields] = useState<Record<string, string> | undefined>();
   const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [working, setWorking] = useState(false);
   const [tooLarge, setTooLarge] = useState<{ file: string; note: string } | null>(null);
   const [draftOpen, setDraftOpen] = useState(Boolean(init.draft));
-  const [askChangeSet, setAskChangeSet] = useState(false);
-  const [changeSetErrors, setChangeSetErrors] = useState<Record<string, string> | undefined>();
-  const [createdNumber, setCreatedNumber] = useState<number | null>(init.changeSetNumber);
   // "Save as suggestion" after losing the lock turns the live editor into a suggestion.
   const [suggesting, setSuggesting] = useState(init.mode === "changeSet");
   const [confirmTakeover, setConfirmTakeover] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  // A change set made by this editor's dialog: submitted for review once the change is in it.
-  const submitAfterSave = useRef(false);
 
   const live = init.mode === "live";
   const lock = useEditLock(init.pageId, live);
@@ -202,7 +197,7 @@ function Editor({ init }: { init: EditorInit }) {
       throw new Error("draft not stored");
     }
     // The page then offers to continue editing.
-    void queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
+    void refreshHandbook(queryClient);
   };
   const release = useUnsavedInput(dirty, live ? { consequence: t("leaveText"), beforeLeave: keepDraft } : {});
 
@@ -220,25 +215,15 @@ function Editor({ init }: { init: EditorInit }) {
     }
   };
 
-  const invalidate = async (page?: Page) => {
-    if (page) queryClient.setQueryData(pageQuery(init.pageId).queryKey, page);
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] }),
-      queryClient.invalidateQueries({ queryKey: ["handbook", "space", spaceSlug] }),
-      queryClient.invalidateQueries({ queryKey: ["handbook", "recent"] }),
-      queryClient.invalidateQueries({ queryKey: ["handbook", "page", init.pageId] }),
-    ]);
-  };
-
   const finishDraft = async (action: () => Promise<void>) => {
     if (saving) return;
-    setSaving(true);
+    setWorking(true);
     try {
       if (!(await whilePaused(action))) toast.error(t("draftBusy"));
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
-      setSaving(false);
+      setWorking(false);
     }
   };
 
@@ -246,6 +231,7 @@ function Editor({ init }: { init: EditorInit }) {
     finishDraft(async () => {
       await api.delete(`/pages/${init.pageId}/draft`);
       setDraftOpen(false);
+      void refreshHandbook(queryClient);
     });
 
   const saveLive = async () => {
@@ -268,7 +254,8 @@ function Editor({ init }: { init: EditorInit }) {
         const page = response.body as Page;
         lock.forget();
         setSavedFile(file);
-        await invalidate(page);
+        queryClient.setQueryData(pageQuery(init.pageId).queryKey, page);
+        await refreshHandbook(queryClient);
         toast.success(page.revision > baseRevision + 1 ? t("mergedSaved") : t("saved"));
         leaveTo({ pathname: "page", path: page.path });
         return;
@@ -334,64 +321,28 @@ function Editor({ init }: { init: EditorInit }) {
     }
   };
 
-  const saveToChangeSet = async (number: number) => {
+  const suggestion = useSuggestion({
+    space: spaceSlug,
+    changeSet: init.changeSetNumber,
+    put: async (number) => {
+      if (!(await putInChangeSet(number))) return false;
+      // Left behind, the draft would offer the suggested text for the live page again.
+      if (live) await whilePaused(() => api.delete(`/pages/${init.pageId}/draft`)).catch(() => false);
+      return true;
+    },
+    onFields: setFields,
+    onSaved: (number) => leaveTo({ pathname: "changeSet", number }),
+  });
+  const saving = working || suggestion.saving;
+
+  const save = () => {
+    if (!suggesting) return void saveLive();
     // Blocks that "Update from live" left in the text may be saved and resolved later.
     if (conflict?.where === "changeSet" && saveBlocker(file)) {
       toast.error(t("conflictMarkersLeft"));
       return;
     }
-    setSaving(true);
-    setFields(undefined);
-    try {
-      if (!(await putInChangeSet(number))) return;
-      // Left behind, the draft would offer the suggested text for the live page again.
-      if (live) await whilePaused(() => api.delete(`/pages/${init.pageId}/draft`)).catch(() => false);
-      let sent = false;
-      if (submitAfterSave.current) {
-        sent = await submitSuggestion(number).then(
-          () => true,
-          (error: unknown) => {
-            toast.error(errorMessage(error));
-            return false;
-          },
-        );
-        submitAfterSave.current = false;
-      }
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "change-set", number] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "change-sets"] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "page", init.pageId] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", spaceSlug] });
-      toast.success(t(sent ? "suggestionSent" : "suggestionSaved", { number }));
-      leaveTo({ pathname: "changeSet", number });
-    } catch (error) {
-      if (error instanceof ApiError && error.fields) setFields(error.fields);
-      toast.error(errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const createChangeSet = async (value: { title: string; description: string }) => {
-    setSaving(true);
-    setChangeSetErrors(undefined);
-    try {
-      const created = await api.post<ChangeSet>("/change-sets", { space: spaceSlug, ...value });
-      submitAfterSave.current = true;
-      setCreatedNumber(created.number);
-      setAskChangeSet(false);
-      setSaving(false);
-      await saveToChangeSet(created.number);
-    } catch (error) {
-      if (error instanceof ApiError && error.fields) setChangeSetErrors(error.fields);
-      toast.error(errorMessage(error));
-      setSaving(false);
-    }
-  };
-
-  const save = () => {
-    if (!suggesting) return void saveLive();
-    if (createdNumber) return void saveToChangeSet(createdNumber);
-    setAskChangeSet(true);
+    void suggestion.save();
   };
 
   // Leaving unmounts the editor, which releases the lock; unsaved text asks first.
@@ -520,7 +471,7 @@ function Editor({ init }: { init: EditorInit }) {
                 size="sm"
                 onClick={() => {
                   setSuggesting(true);
-                  setAskChangeSet(true);
+                  void suggestion.save();
                 }}
               >
                 {t("saveAsSuggestion")}
@@ -667,13 +618,13 @@ function Editor({ init }: { init: EditorInit }) {
             <span className="text-muted-foreground/60">/</span>
             <span className="truncate font-medium">{init.title}</span>
             {suggesting ? (
-              createdNumber ? (
+              suggestion.number ? (
                 <Link
                   to="/handbook/changes/$number"
-                  params={{ number: String(createdNumber) }}
+                  params={{ number: String(suggestion.number) }}
                   className="text-muted-foreground shrink-0 underline underline-offset-4"
                 >
-                  {t("changeSetLabel", { number: createdNumber, title: init.changeSetTitle ?? "" })}
+                  {t("changeSetLabel", { number: suggestion.number, title: init.changeSetTitle ?? "" })}
                 </Link>
               ) : (
                 <Badge variant="secondary" className="shrink-0">
@@ -690,15 +641,7 @@ function Editor({ init }: { init: EditorInit }) {
         typeChip
       />
 
-      {askChangeSet ? (
-        <ChangeSetDialog
-          open={askChangeSet}
-          onOpenChange={setAskChangeSet}
-          pending={saving}
-          errors={changeSetErrors}
-          onSubmit={(value) => void createChangeSet(value)}
-        />
-      ) : null}
+      {suggestion.dialog}
       <ConfirmDialog
         open={confirmTakeover}
         onOpenChange={setConfirmTakeover}

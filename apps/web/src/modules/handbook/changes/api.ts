@@ -11,6 +11,7 @@ import type {
 import type { ErrorBody } from "@hub/shared/api/common";
 import { send } from "@/lib/api";
 import { api, ApiError, apiUrl } from "../api";
+import { refreshHandbook } from "../page/queries";
 
 export type ChangeSetFilters = {
   status: "active" | "open" | "in_review" | "merged" | "closed" | "all";
@@ -33,7 +34,6 @@ export class MergeConflictError extends ApiError {
 }
 
 export const changeSetKeys = {
-  all: ["handbook", "change-sets"] as const,
   list: (filters: ChangeSetFilters) => ["handbook", "change-sets", "list", filters] as const,
   detail: (number: number) => ["handbook", "change-sets", "detail", number] as const,
   /** With the item's version: an open diff always shows the change the page lists and merges. */
@@ -116,27 +116,12 @@ export async function mergeChangeSet(number: number, itemsVersion: string): Prom
   throw new ApiError(response.status, error?.code ?? "internal_error", message, error?.fields);
 }
 
-/**
- * Runs a change set action and refreshes everything it may have changed:
- * change sets (lists, this page, the editor's), pages (by id and by path),
- * spaces (counts, trees) and the recent feed.
- */
+/** Runs a change set action; a merge may have changed any page and space. */
 export function useChangeSetAction<TInput, TResult>(run: (input: TInput) => Promise<TResult>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: run,
-    onSettled: () =>
-      Promise.all(
-        [
-          changeSetKeys.all,
-          ["handbook", "change-set"],
-          ["handbook", "page"],
-          ["handbook", "page-by-path"],
-          ["handbook", "spaces"],
-          ["handbook", "space"],
-          ["handbook", "recent"],
-        ].map((queryKey) => client.invalidateQueries({ queryKey })),
-      ),
+    onSettled: () => refreshHandbook(client),
   });
 }
 

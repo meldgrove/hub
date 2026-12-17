@@ -5,7 +5,7 @@ import { ArrowLeft, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Page as PageLayout, PageHeader } from "@meldgrove/ui/page";
-import { spaceQuery } from "../page/queries";
+import { refreshHandbook, spaceQuery } from "../page/queries";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
@@ -78,9 +78,7 @@ export function SettingsPage({ space: slug }: { space: string }) {
   const toggleArchive = async () => {
     try {
       await api.post(`/spaces/${encodeURIComponent(slug)}/${data.archived ? "unarchive" : "archive"}`);
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "space", slug] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "spaces"] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "admin"] });
+      await refreshHandbook(queryClient);
       toast.success(data.archived ? t("unarchivedDone") : t("archivedDone"));
     } catch (error) {
       toast.error(errorMessage(error));

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderClosed, Link2 } from "lucide-react";
@@ -11,8 +11,8 @@ import { joinPath, slugify } from "@hub/shared/handbook/paths";
 import { bodyOf, valuesOf, withBody, withValues } from "../editor/file";
 import { Page as PageLayout } from "@meldgrove/ui/page";
 import { PageEditor } from "../editor/page-editor";
-import { ChangeSetDialog, submitSuggestion } from "../page/change-set-dialog";
-import { changeSetQuery, spaceQuery, treeQuery } from "../page/queries";
+import { useSuggestion } from "../page/use-suggestion";
+import { changeSetQuery, refreshHandbook, spaceQuery, treeQuery } from "../page/queries";
 import { buildTree, flattenTree } from "../page/tree";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
@@ -89,14 +89,7 @@ function NewPageForm(props: {
   const [slugEdited, setSlugEdited] = useState(false);
   const [editingSlug, setEditingSlug] = useState(false);
   const [fields, setFields] = useState<Record<string, string> | undefined>();
-  const [saving, setSaving] = useState(false);
-  const [askChangeSet, setAskChangeSet] = useState(false);
-  const [changeSetErrors, setChangeSetErrors] = useState<Record<string, string> | undefined>();
-  const [createdNumber, setCreatedNumber] = useState<number | null>(
-    typeof props.changeSet === "number" ? props.changeSet : null,
-  );
-  // A change set made by this page's dialog: submitted for review once the page is in it.
-  const submitAfterSave = useRef(false);
+  const [working, setWorking] = useState(false);
 
   const suggesting = props.changeSet !== undefined;
   const read = valuesOf(file);
@@ -131,7 +124,7 @@ function NewPageForm(props: {
   };
 
   const createLive = async () => {
-    setSaving(true);
+    setWorking(true);
     setFields(undefined);
     try {
       const page = await api.post<Page>(`/spaces/${encodeURIComponent(props.space.slug)}/pages`, {
@@ -139,16 +132,14 @@ function NewPageForm(props: {
         slug: effectiveSlug || undefined,
         markdown: file,
       });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "space", props.space.slug] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "spaces"] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "recent"] });
+      await refreshHandbook(queryClient);
       toast.success(t("created"));
       done({ page });
     } catch (error) {
       if (error instanceof ApiError && error.fields) setFields(error.fields);
       toast.error(errorMessage(error));
     } finally {
-      setSaving(false);
+      setWorking(false);
     }
   };
 
@@ -158,54 +149,27 @@ function NewPageForm(props: {
     toast.error(message);
   };
 
-  const putInChangeSet = async (number: number) => {
-    setSaving(true);
-    setFields(undefined);
-    try {
-      // Only as a new page: never over one that someone else added there meanwhile.
-      const input = { path, markdown: file, itemVersion: null };
-      const saved = await api.put<ChangeSet>(`/change-sets/${number}/pages`, input);
-      keepOwnChange(queryClient, saved, (item) => item.path === path);
-      let sent = false;
-      if (submitAfterSave.current) {
-        sent = await submitSuggestion(number).then(
-          () => true,
-          (error: unknown) => {
-            toast.error(errorMessage(error));
-            return false;
-          },
-        );
-        submitAfterSave.current = false;
+  const suggestion = useSuggestion({
+    space: props.space.slug,
+    changeSet: typeof props.changeSet === "number" ? props.changeSet : null,
+    defaultTitle: title ? t("suggestNewTitle", { title }) : undefined,
+    put: async (number) => {
+      try {
+        // Only as a new page: never over one that someone else added there meanwhile.
+        const input = { path, markdown: file, itemVersion: null };
+        const saved = await api.put<ChangeSet>(`/change-sets/${number}/pages`, input);
+        keepOwnChange(queryClient, saved, (item) => item.path === path);
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === "item_changed")) throw error;
+        sayPathTaken();
+        return false;
       }
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "change-set", number] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "change-sets"] });
-      toast.success(t(sent ? "suggestionSent" : "suggestionSaved", { number }));
-      done({ number });
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "item_changed") return sayPathTaken();
-      if (error instanceof ApiError && error.fields) setFields(error.fields);
-      toast.error(errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const createChangeSet = async (value: { title: string; description: string }) => {
-    setSaving(true);
-    setChangeSetErrors(undefined);
-    try {
-      const created = await api.post<ChangeSet>("/change-sets", { space: props.space.slug, ...value });
-      submitAfterSave.current = true;
-      setCreatedNumber(created.number);
-      setAskChangeSet(false);
-      setSaving(false);
-      await putInChangeSet(created.number);
-    } catch (error) {
-      if (error instanceof ApiError && error.fields) setChangeSetErrors(error.fields);
-      toast.error(errorMessage(error));
-      setSaving(false);
-    }
-  };
+    },
+    onFields: setFields,
+    onSaved: (number) => done({ number }),
+  });
+  const saving = working || suggestion.saving;
 
   /** A suggestion at the path of a live page would replace that page: refuse it, as saving live does. */
   const pathTaken = async () => {
@@ -229,15 +193,14 @@ function NewPageForm(props: {
     }
     if (!suggesting) return void createLive();
     // From here on the text stays as it is: this is what gets saved.
-    setSaving(true);
+    setWorking(true);
     try {
       if (await pathTaken()) return;
-      if (createdNumber) await putInChangeSet(createdNumber);
-      else setAskChangeSet(true);
+      await suggestion.save();
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
-      setSaving(false);
+      setWorking(false);
     }
   };
 
@@ -418,9 +381,9 @@ function NewPageForm(props: {
                 ? t("suggestPageTitle", { space: props.space.name })
                 : t("newPageTitle", { space: props.space.name })}
             </span>
-            {createdNumber && props.changeSetTitle ? (
+            {suggestion.number && props.changeSetTitle ? (
               <span className="text-muted-foreground truncate">
-                · #{createdNumber} {props.changeSetTitle}
+                · #{suggestion.number} {props.changeSetTitle}
               </span>
             ) : null}
           </span>
@@ -449,16 +412,7 @@ function NewPageForm(props: {
         onTypeChange={chooseType}
       />
 
-      {askChangeSet ? (
-        <ChangeSetDialog
-          open={askChangeSet}
-          onOpenChange={setAskChangeSet}
-          defaultTitle={title ? t("suggestNewTitle", { title }) : undefined}
-          pending={saving}
-          errors={changeSetErrors}
-          onSubmit={(value) => void createChangeSet(value)}
-        />
-      ) : null}
+      {suggestion.dialog}
     </>
   );
 }

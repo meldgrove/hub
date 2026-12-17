@@ -34,6 +34,9 @@ export const changeSetSummarySchema = z.object({
 });
 export type ChangeSetSummary = z.infer<typeof changeSetSummarySchema>;
 export const changeSetListSchema = z.object({ items: z.array(changeSetSummarySchema) });
+/** The most change sets one list has. */
+export const CHANGE_SETS_MAX = 200;
+
 export const changeSetListQuerySchema = z.object({
   space: z.string().optional(),
   status: z.enum(["active", "open", "in_review", "merged", "closed", "all"]).default("active"),
@@ -41,7 +44,12 @@ export const changeSetListQuerySchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** Only what waits for the person's review: submitted, in the spaces they own or edit. `status` has no effect. */
+  review: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  limit: z.coerce.number().int().min(1).max(CHANGE_SETS_MAX).default(50),
 });
 
 export const changeSetItemSchema = z.object({

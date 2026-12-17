@@ -31,7 +31,7 @@ import { lastSegment, pageUrl, parentPath, resolveLink } from "@hub/shared/handb
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Page as PageLayout } from "@meldgrove/ui/page";
 import { MarkdownView } from "../markdown/markdown";
-import { pageByPathQuery, spaceQuery } from "../page/queries";
+import { pageByPathQuery, pageQuery, refreshHandbook, spaceQuery } from "../page/queries";
 import { StatusBadge } from "../page/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Avatar, AvatarFallback } from "@meldgrove/ui/avatar";
@@ -64,7 +64,7 @@ export function PageView({ space, path }: { space: string; path: string }) {
     ...spaceQuery(space),
     refetchInterval: (query) => syncPoll(query.state.data?.git, query.state.data?.archived),
   }).data;
-  useFollowSync(space, spaceData?.git);
+  useFollowSync(spaceData?.git);
 
   const actualPath = query.data?.path;
   useEffect(() => {
@@ -457,12 +457,14 @@ function PageContent({ page, space }: { page: Page; space: Space | undefined }) 
   const remove = async () => {
     try {
       await api.delete(`/pages/${page.id}`);
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "space", page.space] });
-      queryClient.removeQueries({ queryKey: ["handbook", "page", page.id] });
       toast.success(t("deleted"));
       const parent = parentPath(page.path);
-      if (parent) void navigate({ to: "/handbook/$space/$", params: { space: page.space, _splat: parent } });
-      else void navigate({ to: "/handbook/$space", params: { space: page.space } });
+      if (parent) await navigate({ to: "/handbook/$space/$", params: { space: page.space, _splat: parent } });
+      else await navigate({ to: "/handbook/$space", params: { space: page.space } });
+      // Reading the page again fails from now on, which would leave the old text on its address.
+      queryClient.removeQueries(pageByPathQuery(page.space, page.path));
+      queryClient.removeQueries(pageQuery(page.id));
+      await refreshHandbook(queryClient);
     } catch (error) {
       toast.error(errorMessage(error));
       throw error;

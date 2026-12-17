@@ -30,6 +30,8 @@ export function useDisconnect() {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: connectionsQuery.queryKey });
       void client.invalidateQueries({ queryKey: ["overview"] });
+      // Meetings come from the calendar.
+      void client.invalidateQueries({ queryKey: ["meetings"] });
     },
   });
 }

@@ -10,8 +10,11 @@ export function useUpdateMe() {
     mutationFn: (input: MeUpdate) => api.patch<Me>("/me", input),
     onSuccess: async (me, input) => {
       client.setQueryData(meQuery.queryKey, me);
-      // The overview picks "today" in the person's time zone.
-      if (input.timeZone !== undefined) await client.invalidateQueries({ queryKey: ["overview"] });
+      // The overview and Meetings pick "today" in the person's time zone.
+      if (input.timeZone !== undefined)
+        await Promise.all(
+          ["overview", "meetings"].map((key) => client.invalidateQueries({ queryKey: [key] })),
+        );
     },
   });
 }

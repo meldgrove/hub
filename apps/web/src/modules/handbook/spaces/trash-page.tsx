@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Page as PageLayout, PageHeader } from "@meldgrove/ui/page";
-import { spaceQuery, trashQuery } from "../page/queries";
+import { refreshHandbook, spaceQuery, trashQuery } from "../page/queries";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
 import { api, errorMessage } from "../api";
@@ -22,8 +22,7 @@ export function TrashPage({ space: slug }: { space: string }) {
   const restore = async (id: string) => {
     try {
       await api.post(`/pages/${id}/restore`);
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "space", slug] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "page", id] });
+      await refreshHandbook(queryClient);
       toast.success(t("restored"));
     } catch (error) {
       toast.error(errorMessage(error));

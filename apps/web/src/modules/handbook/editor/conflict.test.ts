@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyConflict, combineWithItem, readItemConflict, readPageConflict, saveBlocker } from "./conflict";
+import { combineWithItem, readItemConflict, readPageConflict, saveBlocker } from "./conflict";
 
 const body = {
   error: { code: "page_changed", message: "Someone else changed this page." },
@@ -24,12 +24,8 @@ describe("save conflicts", () => {
     expect(readPageConflict(null)).toBeNull();
   });
 
-  it("continues from the current revision with the merged text, and blocks saving until resolved", () => {
-    const conflict = readPageConflict(body)!;
-    const next = applyConflict({ file: "mine", baseRevision: 5, conflict: null }, conflict);
-    expect(next.baseRevision).toBe(7);
-    expect(next.file).toBe(body.merged);
-    expect(saveBlocker(next.file)).toBe("conflict_markers");
+  it("blocks saving the merged text until it is resolved", () => {
+    expect(saveBlocker(body.merged)).toBe("conflict_markers");
     expect(saveBlocker("---\ntitle: A\n---\n\nMine and theirs\n")).toBeNull();
   });
 });

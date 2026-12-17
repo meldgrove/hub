@@ -24,6 +24,32 @@ it("keeps a new page's text when reading the space again fails", async () => {
   expect(screen.getByLabelText("Title")).toHaveValue("New guide");
 });
 
+it("asks for the change set's title once, and sends it for review with the page in it", async () => {
+  const server = startServer({
+    "GET /handbook/spaces/it": () => ({ body: space }),
+    "GET /handbook/spaces/it/tree": () => ({ body: { items: [] } }),
+    "POST /handbook/change-sets": () => ({ body: changeSet }),
+    "PUT /handbook/change-sets/12/pages": () => ({ status: 502 }),
+    "POST /handbook/change-sets/12/submit": () => ({ body: changeSet }),
+    "GET /handbook/change-sets/12": () => ({ body: changeSet }),
+  });
+  const { router } = openApp("/handbook/it/-/new?changeSet=new");
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "New guide" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save suggestion" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send for review" }));
+
+  // The change set is there, but the page did not get into it: nobody is asked to review it yet.
+  const writes = () => server.requests.filter((sent) => sent.method !== "GET").map((sent) => sent.path);
+  const [create, put, submit] = ["", "/12/pages", "/12/submit"].map((end) => `/handbook/change-sets${end}`);
+  await waitFor(() => expect(writes()).toEqual([create, put]));
+  await waitFor(() => expect(screen.getByLabelText("Title")).not.toHaveAttribute("readonly"));
+
+  server.routes["PUT /handbook/change-sets/12/pages"] = () => ({ body: changeSet });
+  fireEvent.click(screen.getByRole("button", { name: "Save suggestion" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/handbook/changes/12"));
+  expect(writes()).toEqual([create, put, put, submit]);
+});
+
 it("does not replace a page that someone else added to the change set at the same address", async () => {
   const server = startServer({
     "GET /handbook/spaces/it": () => ({ body: space }),

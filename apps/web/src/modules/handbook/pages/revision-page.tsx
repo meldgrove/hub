@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Page as PageLayout, PageHeader } from "@meldgrove/ui/page";
 import { MarkdownView } from "../markdown/markdown";
 import { DiffView } from "../page/diff-view";
-import { pageQuery, revisionQuery } from "../page/queries";
+import { pageQuery, refreshHandbook, revisionQuery } from "../page/queries";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
@@ -53,8 +53,7 @@ export function RevisionPage({ pageId, number }: { pageId: string; number: numbe
       const restored = await api.post<Page>(`/pages/${pageId}/revisions/${number}/restore`, {
         baseRevision: current.revision,
       });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "page", pageId] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "page-by-path", current.space] });
+      await refreshHandbook(queryClient);
       toast.success(t("restored"));
       void navigate({
         to: "/handbook/$space/$",

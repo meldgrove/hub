@@ -8,7 +8,7 @@ import { useCalmDay } from "@/app/calm-mode";
 import { TasksSection } from "@/components/tasks-section";
 import { defineMessages, useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
-import { changeSetListQuery, spacesQuery } from "./page/queries";
+import { changeSetListQuery, reviewsIn, spacesQuery } from "./page/queries";
 
 const messages = defineMessages({
   en: {
@@ -39,15 +39,9 @@ export function HandbookTasks() {
   const format = useFormatter();
   const calmDay = useCalmDay();
   const spaces = useQuery(spacesQuery);
-  const inReview = useQuery(changeSetListQuery({ status: "in_review" }));
-  // Spaces from GitHub have no change sets.
-  const reviewed = new Set(
-    (spaces.data?.items ?? [])
-      .filter((space) => space.myRole && !space.archived && space.source === "pages")
-      .map((space) => space.slug),
-  );
-  if (spaces.isPending || (spaces.isSuccess && reviewed.size === 0)) return null;
-  const waiting = (inReview.data?.items ?? []).filter((item) => reviewed.has(item.space.slug));
+  const inReview = useQuery(changeSetListQuery({ review: true }));
+  if (spaces.isPending || (spaces.isSuccess && !spaces.data.items.some(reviewsIn))) return null;
+  const waiting = inReview.data?.items ?? [];
   const error = spaces.error ?? inReview.error;
   if (calmDay && !error) return null;
   return (

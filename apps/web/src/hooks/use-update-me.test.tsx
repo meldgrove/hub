@@ -22,27 +22,31 @@ afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(["overview", "meetings"], { state: "ok", items: [] });
+  const days = [
+    ["overview", "meetings"],
+    ["meetings", "overview"],
+  ];
+  for (const key of days) client.setQueryData(key, { state: "ok", items: [] });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useUpdateMe(), { wrapper });
-  const meetings = () => client.getQueryState(["overview", "meetings"])!;
-  return { result, meetings };
+  const invalidated = () => days.map((key) => client.getQueryState(key)!.isInvalidated);
+  return { result, invalidated };
 }
 
 describe("useUpdateMe", () => {
-  it("fetches the overview again after the time zone changes", async () => {
+  it("fetches the overview and Meetings again after the time zone changes", async () => {
     stubFetch({ body: me });
-    const { result, meetings } = setup();
+    const { result, invalidated } = setup();
     await result.current.mutateAsync({ timeZone: "America/New_York" });
-    expect(meetings().isInvalidated).toBe(true);
+    expect(invalidated()).toEqual([true, true]);
   });
 
-  it("keeps the overview after a language change", async () => {
+  it("keeps both after a language change", async () => {
     stubFetch({ body: { ...me, locale: "de" } });
-    const { result, meetings } = setup();
+    const { result, invalidated } = setup();
     await result.current.mutateAsync({ locale: "de" });
-    expect(meetings().isInvalidated).toBe(false);
+    expect(invalidated()).toEqual([false, false]);
   });
 });
