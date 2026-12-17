@@ -28,16 +28,6 @@ export function readPageConflict(body: unknown): PageConflict | null {
   };
 }
 
-export type SaveBase = { file: string; baseRevision: number; conflict: PageConflict | null };
-
-/**
- * After a conflict, the editor holds the merged text with conflict blocks,
- * and the next save starts from the current revision.
- */
-export function applyConflict(state: SaveBase, conflict: PageConflict): SaveBase {
-  return { file: conflict.merged, baseRevision: conflict.currentRevision, conflict };
-}
-
 /** Reads a 409 `item_changed` body (contract: itemConflictSchema): the page as the change set has it now. */
 export function readItemConflict(body: unknown): ItemConflict["current"] | null {
   return itemConflictSchema.safeParse(body).data?.current ?? null;

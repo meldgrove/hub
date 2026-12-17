@@ -16,7 +16,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { useMe } from "@/hooks/use-me";
 import { hasRole } from "@hub/shared/roles";
 import { api, errorMessage } from "../api";
-import { membersQuery } from "../page/queries";
+import { membersQuery, refreshHandbook } from "../page/queries";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 import { PeoplePicker } from "./people-picker";
@@ -73,17 +73,12 @@ export function MembersCard({ space }: { space: Space }) {
   const canOwners = space.abilities.manageOwners;
   const path = `/spaces/${encodeURIComponent(space.slug)}/members`;
 
-  const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["handbook", "space", space.slug] });
-    await queryClient.invalidateQueries({ queryKey: ["handbook", "spaces"] });
-  };
-
   const put = useMutation({
     /** `name`: a person listed already, whose role changes. */
     mutationFn: (input: { userId: string; role: SpaceRole; name?: string }) =>
       api.put<{ items: SpaceMember[] }>(`${path}/${input.userId}`, { role: input.role }),
     onSuccess: async (_result, input) => {
-      await refresh();
+      await refreshHandbook(queryClient);
       toast.success(input.name ? t("memberSaved", { name: input.name }) : t("memberAdded"));
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -99,7 +94,7 @@ export function MembersCard({ space }: { space: Space }) {
   const remove = async (member: SpaceMember) => {
     try {
       await api.delete(`${path}/${member.userId}`);
-      await refresh();
+      await refreshHandbook(queryClient);
       toast.success(t("memberRemoved", { name: member.name || member.email }));
     } catch (error) {
       toast.error(errorMessage(error));

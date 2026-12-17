@@ -274,6 +274,37 @@ describe("change sets", () => {
     expect(child?.path).toBe("laptop/vpn");
   });
 
+  it("lists every change set that waits for a person's review, also behind many others", async () => {
+    const { owner, editor, reader, space } = await setup();
+    const submitted = { channel: "web", status: "in_review", authorId: reader.id } as const;
+    const add = (rows: (typeof changeSets.$inferInsert)[]) => getDb().insert(changeSets).values(rows);
+    const old = new Date(Date.now() - 86_400_000);
+    await add([
+      { ...submitted, spaceId: space.id, title: "Waits", updatedAt: old },
+      { ...submitted, spaceId: space.id, title: "Not submitted", status: "open" },
+    ]);
+    const other = await createSpace({ slug: "hr", members: { [owner.id]: "owner" } });
+    const archived = await createSpace({ slug: "old", members: { [editor.id]: "editor" } });
+    await getDb().update(spaces).set({ archivedAt: new Date() }).where(eq(spaces.id, archived.id));
+    await add([
+      ...Array.from({ length: 60 }, (_, i) => ({ ...submitted, spaceId: other.id, title: `Other ${i}` })),
+      { ...submitted, spaceId: archived.id, title: "Archived" },
+    ]);
+
+    const list = async (userId: string) => {
+      const { body } = await request("GET", "/api/v1/handbook/change-sets?review=true", { userId });
+      return body.items.map((item: { title: string }) => item.title);
+    };
+    const agenda = async (userId: string) => {
+      const { body } = await request("GET", "/api/v1/agenda/handbook", { userId });
+      return body.items.map((item: { title: string }) => item.title);
+    };
+    expect(await list(editor.id)).toEqual(["Waits"]);
+    expect(await agenda(editor.id)).toEqual(["Waits"]);
+    expect(await agenda(owner.id)).toHaveLength(61);
+    expect(await list(reader.id)).toEqual([]);
+  });
+
   it("merges changes saved meanwhile, blocks overlaps, and rebases", async () => {
     const { editor, laptop } = await setup();
     const number = (

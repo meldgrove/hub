@@ -39,7 +39,7 @@ export function SpacePage({ space: slug }: { space: string }) {
     refetchInterval: (query) => syncPoll(query.state.data?.git, query.state.data?.archived),
   });
   const tree = useQuery(treeQuery(slug));
-  useFollowSync(slug, space.data?.git);
+  useFollowSync(space.data?.git);
 
   if (!space.data) {
     const missing = space.error instanceof ApiError && space.error.status === 404;

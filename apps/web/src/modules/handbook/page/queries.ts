@@ -1,5 +1,10 @@
-import { keepPreviousData } from "@tanstack/react-query";
-import type { ChangeSet, ChangeSetPage, ChangeSetSummary } from "@hub/shared/api/handbook/changes";
+import { keepPreviousData, type QueryClient } from "@tanstack/react-query";
+import {
+  CHANGE_SETS_MAX,
+  type ChangeSet,
+  type ChangeSetPage,
+  type ChangeSetSummary,
+} from "@hub/shared/api/handbook/changes";
 import type {
   Draft,
   Page,
@@ -17,12 +22,23 @@ import { api } from "../api";
 
 export type RecentChange = z.infer<typeof recentChangeSchema>;
 
-/** The spaces the person reads; changes to spaces invalidate ["handbook", "spaces"]. */
+/**
+ * After any change in the Handbook. A page shows in many places (its space's tree, recent
+ * changes, change sets, tags), so everything reads again: what is on screen now, the rest when
+ * it is opened.
+ */
+export const refreshHandbook = (client: QueryClient) => client.invalidateQueries({ queryKey: ["handbook"] });
+
+/** The spaces the person reads. */
 export const spacesQuery = {
   queryKey: ["handbook", "spaces"] as const,
   queryFn: () => api.get<{ items: SpaceSummary[] }>("/spaces"),
   staleTime: 60_000,
 };
+
+/** Owners and editors review the change sets of a space. Archived ones and those from GitHub have none. */
+export const reviewsIn = (space: SpaceSummary) =>
+  space.myRole !== null && !space.archived && space.source === "pages";
 
 export const spaceQuery = (space: string) => ({
   queryKey: ["handbook", "space", space] as const,
@@ -98,12 +114,13 @@ export const changeSetPageQuery = (number: number, pageId: string) => ({
   staleTime: 0,
 });
 
-export const changeSetListQuery = (params: { status?: string; mine?: boolean; space?: string }) => ({
+/** The newest change sets; `review`: only those that wait for this person's review. */
+export const changeSetListQuery = (params: { mine?: boolean; review?: boolean }) => ({
   queryKey: ["handbook", "change-sets", params] as const,
   queryFn: () =>
     api.get<{ items: ChangeSetSummary[] }>("/change-sets", {
-      status: params.status,
       mine: params.mine ? "true" : undefined,
-      space: params.space,
+      review: params.review ? "true" : undefined,
+      limit: params.review ? CHANGE_SETS_MAX : undefined,
     }),
 });

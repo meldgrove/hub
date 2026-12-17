@@ -49,7 +49,10 @@ function stub(spaces: SpaceSummary[], changeSets: ChangeSetSummary[]) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      const body = url.startsWith("/api/v1/handbook/spaces") ? { items: spaces } : { items: changeSets };
+      const path = "/api/v1/handbook/change-sets?review=true&limit=200";
+      const body = {
+        items: url === path ? changeSets : url.startsWith("/api/v1/handbook/spaces") ? spaces : [],
+      };
       return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
     }),
   );
@@ -69,19 +72,14 @@ function renderTasks() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("HandbookTasks", () => {
-  it("lists change sets in review in the spaces the person edits", async () => {
-    stub(
-      [space("it", { myRole: "editor" }), space("hr"), space("old", { myRole: "owner", archived: true })],
-      [changeSet(3, "it", "Claude"), changeSet(4, "hr"), changeSet(5, "old")],
-    );
+  it("lists the change sets that wait for the person's review", async () => {
+    stub([space("it", { myRole: "editor" }), space("hr")], [changeSet(3, "it", "Claude")]);
     renderTasks();
     expect(await screen.findByRole("link", { name: "#3 Change 3" })).toHaveAttribute(
       "href",
       "/handbook/changes/3",
     );
     expect(screen.getByText(/IT · Rita Reader via Claude/)).toBeInTheDocument();
-    expect(screen.queryByText(/Change 4/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Change 5/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All change sets" })).toHaveAttribute(
       "href",
       "/handbook/changes?status=in_review",

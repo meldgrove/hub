@@ -16,7 +16,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/f
 import { Input } from "@meldgrove/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
-import { treeQuery } from "../page/queries";
+import { refreshHandbook, treeQuery } from "../page/queries";
 import { buildTree, flattenTree } from "../page/tree";
 import { ApiError, api, errorMessage } from "../api";
 import { useT } from "@/i18n";
@@ -53,8 +53,7 @@ export function MoveDialog(props: {
       }),
     onSuccess: async (result) => {
       const path = result?.path ?? (parent === TOP ? slug.trim() : `${parent}/${slug.trim()}`);
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "space", props.page.space] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "page", props.page.id] });
+      await refreshHandbook(queryClient);
       toast.success(t("moved"));
       props.onOpenChange(false);
       props.onMoved({ id: props.page.id, path });

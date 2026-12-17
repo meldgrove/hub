@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "@hub/shared/api/handbook/pages";
 import type { Space } from "@hub/shared/api/handbook/spaces";
+import { openApp, startServer } from "@/test-app";
 import { PageView } from "./page-view";
 
 const abilities = {
@@ -316,6 +317,31 @@ describe("PageView", () => {
     });
     const notice = await screen.findByRole("note");
     expect(within(notice).queryByRole("button", { name: "Sync now" })).toBeNull();
+  });
+
+  it("no longer shows a page that was just deleted", async () => {
+    let deleted = false;
+    const reply = page({ status: "active", lock: null, changeSets: [], updatedBy: null });
+    const server = startServer({
+      "GET /handbook/spaces/it": () => ({ body: space }),
+      "GET /handbook/spaces/it/tree": () => ({ body: { items: [] } }),
+      [`DELETE /handbook/pages/${reply.id}`]: () => {
+        deleted = true;
+        return { status: 204 };
+      },
+    });
+    const find = () =>
+      deleted ? { status: 404, body: { error: { code: "not_found", message: "No" } } } : null;
+    server.routes["GET /handbook/spaces/it/pages/by-path"] = () => find() ?? { body: reply };
+    const { router } = openApp(`/handbook/it/${reply.path}`);
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(`/handbook/it/${reply.path}`));
+    act(() => router.history.back());
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/handbook/it/${reply.path}`));
+    expect(await screen.findByText("This page doesn't exist")).toBeInTheDocument();
   });
 
   it("offers readers only a suggestion", async () => {

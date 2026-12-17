@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type {
   ChangeSet,
   ChangeSetItem,
@@ -9,8 +9,9 @@ import type {
 import { canonicalPageFile } from "@hub/shared/handbook/page";
 import { hasConflictMarkers, lineStats, mergeText } from "@hub/shared/handbook/merge";
 import { parentPath, pathProblem } from "@hub/shared/handbook/paths";
+import { SPACE_ROLES } from "@hub/shared/handbook/roles";
 import type { DbOrTx } from "../../../db/client";
-import { changeSetEvents, changeSets, pages, redirects, spaces } from "../schema";
+import { changeSetEvents, changeSets, pages, redirects, spaceMembers, spaces } from "../schema";
 import type { Principal } from "../principal";
 import { schemaOf, type SpaceRow } from "../spaces/access";
 import { visibilityOf, type Visibility } from "../spaces/visibility";
@@ -273,18 +274,43 @@ function summaryView(
   };
 }
 
+/**
+ * Change sets that wait for the person's review: submitted, in a space they own or edit. An
+ * archived space changes no more, and one from GitHub has no change sets.
+ */
+function awaitsReviewOf(db: DbOrTx, personId: string): SQL {
+  const member = db
+    .select({ role: spaceMembers.role })
+    .from(spaceMembers)
+    .where(
+      and(
+        eq(spaceMembers.spaceId, spaces.id),
+        eq(spaceMembers.userId, personId),
+        inArray(spaceMembers.role, [...SPACE_ROLES]),
+      ),
+    );
+  return and(
+    eq(changeSets.status, "in_review"),
+    isNull(spaces.archivedAt),
+    eq(spaces.source, "pages"),
+    exists(member),
+  )!;
+}
+
+/** The newest first; all of them without a `limit`. */
 export async function listChangeSets(
   db: DbOrTx,
   principal: Principal,
-  query: { space?: string; status: string; mine: boolean; limit: number },
+  query: { space?: string; status?: string; mine?: boolean; review?: boolean; limit?: number },
 ): Promise<ChangeSetSummary[]> {
   const filters: SQL[] = [];
   if (query.space) filters.push(eq(spaces.slug, query.space));
-  if (query.status === "active") filters.push(inArray(changeSets.status, ["open", "in_review"]));
-  else if (query.status !== "all") filters.push(eq(changeSets.status, query.status));
+  if (query.review) filters.push(awaitsReviewOf(db, principal.id));
+  else if (query.status === "active") filters.push(inArray(changeSets.status, ["open", "in_review"]));
+  else if (query.status && query.status !== "all") filters.push(eq(changeSets.status, query.status));
   if (query.mine) filters.push(eq(changeSets.authorId, principal.id));
   filters.push((await visibilityOf(db, principal)).changeSets());
-  const rows = await db
+  const found = db
     .select({
       changeSet: changeSets,
       space: { slug: spaces.slug, name: spaces.name },
@@ -293,9 +319,9 @@ export async function listChangeSets(
     })
     .from(changeSets)
     .innerJoin(spaces, eq(spaces.id, changeSets.spaceId))
-    .where(filters.length > 0 ? and(...filters) : undefined)
-    .orderBy(desc(changeSets.updatedAt))
-    .limit(query.limit);
+    .where(and(...filters))
+    .orderBy(desc(changeSets.updatedAt));
+  const rows = await (query.limit ? found.limit(query.limit) : found);
   const actors = await actorsOf(
     db,
     rows.map((row) => row.changeSet.authorId),

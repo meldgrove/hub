@@ -579,6 +579,13 @@ searchable option picker. Texts come in English and
 German (`defineMessages`); `<UIProvider>` in the root route sets the
 person's language.
 
+A change in the Handbook shows in many places (trees, recent changes, change
+sets, tags), so every write ends with `refreshHandbook` (`page/queries.ts`):
+what is on screen reads again now, the rest when it is opened. The page
+editor and the new-page form save suggestions through `useSuggestion`
+(`page/use-suggestion.tsx`): the title dialog of a new change set, the save,
+and sending it for review once the change is in it.
+
 The browser reads a page's data again in the background. When such a read
 fails, the page keeps what it has: it shows its error only while there is
 nothing to show (`loadError` in `lib/query.ts`), so an open form never

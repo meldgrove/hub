@@ -4,7 +4,7 @@ import { FolderClosed, FolderGit2, GitPullRequestArrow, Plus, Tags } from "lucid
 import { hasRole } from "@hub/shared/roles";
 import type { ChangeSetSummary } from "@hub/shared/api/handbook/changes";
 import { Page as PageLayout, PageHeader } from "@meldgrove/ui/page";
-import { changeSetListQuery, spacesQuery } from "../page/queries";
+import { changeSetListQuery, reviewsIn, spacesQuery } from "../page/queries";
 import { RecentChanges } from "../page/recent-changes";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Badge } from "@meldgrove/ui/badge";
@@ -49,15 +49,8 @@ export function HomePage() {
   const me = useMe();
   const isAdmin = hasRole(me.role, "admin");
   const spaces = useQuery(spacesQuery);
-  const inReview = useQuery(changeSetListQuery({ status: "in_review" }));
+  const inReview = useQuery(changeSetListQuery({ review: true }));
   const mine = useQuery(changeSetListQuery({ mine: true }));
-  // Owners and editors review the change sets of their spaces (not archived ones or those from GitHub).
-  const editable = new Set(
-    (spaces.data?.items ?? [])
-      .filter((space) => space.myRole && !space.archived && space.source === "pages")
-      .map((space) => space.slug),
-  );
-  const waiting = (inReview.data?.items ?? []).filter((item) => editable.has(item.space.slug));
 
   return (
     <PageLayout>
@@ -142,7 +135,7 @@ export function HomePage() {
           )}
         </section>
         <aside className="flex min-w-0 flex-col gap-6">
-          {waiting.length > 0 || editable.size > 0 ? (
+          {spaces.data?.items.some(reviewsIn) ? (
             <section aria-labelledby="home-waiting">
               <h2 id="home-waiting" className="mb-1 text-lg font-semibold">
                 {t("waiting")}
@@ -150,7 +143,7 @@ export function HomePage() {
               {inReview.isPending ? (
                 <LoadingState />
               ) : (
-                <ChangeSetList items={waiting} empty={t("noneWaiting")} />
+                <ChangeSetList items={inReview.data?.items ?? []} empty={t("noneWaiting")} />
               )}
             </section>
           ) : null}

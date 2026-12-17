@@ -25,6 +25,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { ApiError, api, errorMessage } from "../api";
+import { refreshHandbook } from "../page/queries";
 import { useUnsavedInput } from "@/app/unsaved-input";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
@@ -65,8 +66,7 @@ function useSaveSpace(space: Space) {
     onMutate: () => setFields(undefined),
     onSuccess: async (updated) => {
       queryClient.setQueryData(["handbook", "space", space.slug], updated);
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "space", space.slug] });
-      await queryClient.invalidateQueries({ queryKey: ["handbook", "spaces"] });
+      await refreshHandbook(queryClient);
       toast.success(t("saved"));
     },
     onError: (error) => {

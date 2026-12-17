@@ -1,5 +1,4 @@
 import { useId, useState, type FormEvent } from "react";
-import type { ChangeSet } from "@hub/shared/api/handbook/changes";
 import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
@@ -13,7 +12,6 @@ import { Field, FieldError, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
-import { api } from "../api";
 import { defineMessages, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 
@@ -38,11 +36,7 @@ const messages = defineMessages({
   },
 });
 
-/**
- * Asks for the title and description of a new change set (a suggestion).
- * The editor then saves the change into it and submits it for review
- * (`submitSuggestion`), so the space's editors see it.
- */
+/** Asks for the title and description of a new change set (a suggestion; `useSuggestion`). */
 export function ChangeSetDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -108,13 +102,4 @@ export function ChangeSetDialog(props: {
       </DialogContent>
     </Dialog>
   );
-}
-
-/**
- * Submits a new suggestion for review once its first change is saved: until
- * then nobody else sees it. A failure leaves it open, with "Submit for
- * review" on its page.
- */
-export function submitSuggestion(number: number): Promise<ChangeSet> {
-  return api.post<ChangeSet>(`/change-sets/${number}/submit`, {});
 }
