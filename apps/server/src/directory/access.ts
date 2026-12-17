@@ -85,10 +85,17 @@ export const renewsChecks = () => config().iamSessions || config().DIRECTORY ===
 
 export const PILOT_ROSTER = "iam_pilot_roster";
 
+/** The worker read IAM's roster within the last 15 minutes. */
+function rosterFresh() {
+  return sql`${settings.updatedAt} <= statement_timestamp()
+    and ${settings.updatedAt} > statement_timestamp() - interval '15 minutes'`;
+}
+
 // Independent of the last OIDC sign-in. A new session cannot refresh IAM's decision.
 export function rosterAccess(
   subject: string | typeof users.directoryId,
   revision?: string | typeof users.nativeRights,
+  { anyAge = false } = {},
 ) {
   if (!config().IAM_PILOT_TOKEN && !config().IAM_BUNDLED) return undefined;
   const listed =
@@ -96,17 +103,20 @@ export function rosterAccess(
       ? sql`(${settings.value} -> 'subjects') ? ${subject}::text`
       : sql`(${settings.value} -> 'subjects' ->> ${subject}::text) = ${revision}`;
   return sql`exists (select 1 from ${settings} where ${settings.key} = ${PILOT_ROSTER}
-    and ${settings.updatedAt} <= statement_timestamp()
-    and ${settings.updatedAt} > statement_timestamp() - interval '15 minutes'
+    and ${anyAge ? sql`true` : rosterFresh()}
     and ${settings.value} ->> 'issuer' = ${config().OIDC_ISSUER}
     and ${listed})`;
 }
 
-/** All staff access paths use the same authority, role source and freshness checks. */
+/**
+ * All staff access paths use the same authority, role source and freshness checks.
+ * With bundled IAM, an old roster does not end the assignment: it makes the check old (`freshRole`).
+ */
 export function assignedStaff() {
+  const bundled = config().IAM_BUNDLED;
   return and(
     sql`exists (select 1 from ${settings} where ${pinned()})`,
-    rosterAccess(users.directoryId, config().IAM_BUNDLED ? users.nativeRights : undefined),
+    rosterAccess(users.directoryId, bundled ? users.nativeRights : undefined, { anyAge: bundled }),
     eq(users.staffDisabled, false),
     isNotNull(users.directoryId),
     eq(users.roleSource, configuredSource()),
@@ -118,7 +128,12 @@ export function assignedStaff() {
 }
 
 export function freshRole(now: Date) {
-  return gt(users.roleCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000));
+  return and(
+    gt(users.roleCheckedAt, new Date(now.getTime() - roleMaxAgeSeconds() * 1000)),
+    config().IAM_BUNDLED
+      ? sql`exists (select 1 from ${settings} where ${settings.key} = ${PILOT_ROSTER} and ${rosterFresh()})`
+      : undefined,
+  )!;
 }
 
 export function currentStaff(now = new Date()) {

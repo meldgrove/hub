@@ -28,7 +28,6 @@ describe("refusals of fields without a control", () => {
         title="Submit"
         submitLabel="Send"
         done="Sent"
-        fields={["personalDataConfirmed"]}
         onSubmit={() => Promise.reject(refusal)}
       />,
     );
