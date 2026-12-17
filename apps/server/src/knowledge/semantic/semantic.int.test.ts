@@ -56,6 +56,7 @@ function vectorOf(text: string): number[] {
 }
 
 let embeddings: FakeApp;
+let onEmbedding: (() => Promise<void>) | undefined;
 let embeddingsDown = false;
 let embeddingsDelayMs = 0;
 const embedded = () =>
@@ -162,9 +163,10 @@ async function search(query: string, userId = member) {
 const idsOf = (body: { items: { id: string }[] }) => body.items.map((item) => item.id);
 
 beforeAll(async () => {
-  embeddings = await startFakeApp((req) => {
+  embeddings = await startFakeApp(async (req) => {
     if (embeddingsDown) return { status: 503, json: { error: "down" } };
     const { input } = JSON.parse(req.body) as { input: string[] };
+    if (input.length === 16) await onEmbedding?.();
     return {
       json: { data: input.map((text, index) => ({ index, embedding: vectorOf(text) })) },
       delayMs: embeddingsDelayMs,
@@ -182,6 +184,7 @@ beforeEach(async () => {
   await resetDatabase();
   await dropTable();
   pages.clear();
+  onEmbedding = undefined;
   embeddingsDown = false;
   embeddingsDelayMs = 0;
   embeddings.requests.length = 0;
@@ -190,6 +193,18 @@ beforeEach(async () => {
 });
 
 describe("search by meaning", () => {
+  it("indexes a new text between embedding rounds during a rebuild", async () => {
+    for (let i = 0; i < 32; i++) await store({ ...BOOKING, id: String(i) });
+    const counts: number[] = [];
+    onEmbedding = async () => {
+      counts.push((await db.select({ id: knowledgeDocuments.id }).from(knowledgeDocuments)).length);
+      if (counts.length === 1) await store({ ...BOOKING, id: "new" });
+    };
+    await run();
+    expect(counts.slice(0, 2)).toEqual([32, 33]);
+    expect(await passagesOf(await documentId("new"))).toBe(1);
+  });
+
   it("finds a page by meaning that keyword search misses, by the passage that matches", async () => {
     await store(BOOKING);
     await store(ZOOM);
@@ -370,6 +385,7 @@ describe("search by meaning", () => {
     expect(idsOf(await search("zoom"))).toEqual(["pages:zoom-security"]);
     expect((await search("zoom")).items[0]).toMatchObject({ match: "words" });
 
+    onEmbedding = undefined;
     embeddingsDown = false;
     await run();
     const [after] = await db

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, notInArray, sql, type SQL } from "drizzle-orm";
 import { getSetting, putSetting } from "../core/settings";
 import type { Db, DbOrTx } from "../db/client";
+import { isDatabaseUnavailable } from "../db/outage";
 import { knowledgeDocuments, knowledgeQueue } from "../db/schema";
 import { logger } from "../logger";
 import { syncVectors } from "./semantic/sync";
@@ -118,11 +119,59 @@ async function prepareSources(db: Db, sources: Map<string, KnowledgeSource>) {
   if (changed) await putSetting(db, SETTING, { versions });
 }
 
+type Queued = { source: string; key: string; queuedAt: string };
+const RETRY_MS = 5 * 60_000;
+// Only the delay lives in this worker. A restart can safely retry every queued version.
+let delayed: (Queued & { until: number })[] = [];
+
+function readyDocuments() {
+  const now = Date.now();
+  delayed = delayed.filter((row) => row.until > now);
+  if (!delayed.length) return undefined;
+  // Filter before LIMIT so even a full round of failed documents cannot hide a new edit.
+  return sql`(${knowledgeQueue.source}, ${knowledgeQueue.key}, ${knowledgeQueue.queuedAt}) not in (
+    select source, key, "queuedAt" from jsonb_to_recordset(${JSON.stringify(delayed)}::jsonb)
+      as failed(source text, key text, "queuedAt" timestamptz)
+  )`;
+}
+
+async function indexOne(db: Db, sources: Map<string, KnowledgeSource>, row: Queued) {
+  const source = sources.get(row.source);
+  const document = source ? await source.document(db, row.key) : null;
+  await db.transaction(async (tx) => {
+    // Queued again meanwhile: it stays, and the next round reads the newer
+    // state. What was read is then out of date: storing it could give
+    // back readers that a change has just taken away (noteChanged).
+    const taken = await tx
+      .delete(knowledgeQueue)
+      .where(
+        and(
+          eq(knowledgeQueue.source, row.source),
+          eq(knowledgeQueue.key, row.key),
+          sql`${knowledgeQueue.queuedAt} = ${row.queuedAt}::timestamptz`,
+        ),
+      )
+      .returning({ key: knowledgeQueue.key });
+    if (taken.length === 0) return;
+    if (document) await storeDocument(tx, row.source, row.key, document);
+    else
+      await removeDocuments(
+        tx,
+        sql`${knowledgeDocuments.source} = ${row.source} and ${knowledgeDocuments.key} = ${row.key}`,
+      );
+  });
+}
+
 /** Reads the queued documents into the index; returns how many it read. */
-export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>, signal: AbortSignal) {
+export async function processQueue(
+  db: Db,
+  sources: Map<string, KnowledgeSource>,
+  signal: AbortSignal,
+  maxRounds = Infinity,
+) {
   const started = Date.now();
   let read = 0;
-  while (!signal.aborted && Date.now() - started < RUN_MS) {
+  for (let round = 0; round < maxRounds && !signal.aborted && Date.now() - started < RUN_MS; round++) {
     const rows = await db
       .select({
         source: knowledgeQueue.source,
@@ -131,35 +180,21 @@ export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>
         queuedAt: sql<string>`${knowledgeQueue.queuedAt}::text`,
       })
       .from(knowledgeQueue)
+      .where(readyDocuments())
       .orderBy(asc(knowledgeQueue.queuedAt))
       .limit(ROUND);
     if (rows.length === 0) break;
     for (const row of rows) {
-      const source = sources.get(row.source);
-      const document = source ? await source.document(db, row.key) : null;
-      await db.transaction(async (tx) => {
-        // Queued again meanwhile: it stays, and the next round reads the newer
-        // state. What was read is then out of date: storing it could give
-        // back readers that a change has just taken away (noteChanged).
-        const taken = await tx
-          .delete(knowledgeQueue)
-          .where(
-            and(
-              eq(knowledgeQueue.source, row.source),
-              eq(knowledgeQueue.key, row.key),
-              sql`${knowledgeQueue.queuedAt} = ${row.queuedAt}::timestamptz`,
-            ),
-          )
-          .returning({ key: knowledgeQueue.key });
-        if (taken.length === 0) return;
-        if (document) await storeDocument(tx, row.source, row.key, document);
-        else
-          await removeDocuments(
-            tx,
-            sql`${knowledgeDocuments.source} = ${row.source} and ${knowledgeDocuments.key} = ${row.key}`,
-          );
-      });
-      read += 1;
+      if (signal.aborted) break;
+      try {
+        await indexOne(db, sources, row);
+        read += 1;
+      } catch (error) {
+        // A broad failure belongs to the job monitor. Bound the worker's retry list.
+        if (isDatabaseUnavailable(error) || delayed.length >= 1000) throw error;
+        delayed.push({ ...row, until: Date.now() + RETRY_MS });
+        logger.warn({ source: row.source, key: row.key }, "could not index document, will retry");
+      }
     }
   }
   return read;
@@ -168,8 +203,11 @@ export async function processQueue(db: Db, sources: Map<string, KnowledgeSource>
 /** The index job: queued documents into the index, then their vectors. */
 export async function indexKnowledge(db: Db, sources: Map<string, KnowledgeSource>, signal: AbortSignal) {
   await prepareSources(db, sources);
-  const read = await processQueue(db, sources, signal);
+  let read = await processQueue(db, sources, signal);
+  await syncVectors(db, signal, async () => {
+    // Let text changes through during a rebuild, without starving the next vector batch.
+    read += await processQueue(db, sources, signal, 1);
+  });
   if (read > 0) logger.info({ documents: read }, "knowledge index updated");
-  await syncVectors(db, signal);
   return { read };
 }

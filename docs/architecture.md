@@ -332,6 +332,10 @@ core searches it.
   again meanwhile. A source that is new, or raises its `version`, gets every
   document queued; the documents of a source that no longer exists leave
   the index. An unchanged document keeps its `updated_at`.
+  If a single document fails, the worker leaves it queued and retries that
+  version after five minutes. A newer edit or a restart bypasses the delay.
+  Database outages still pause the job. During a vector rebuild the worker
+  also reads up to 100 text changes between embedding rounds.
 - **By words** (`knowledge/search.ts`, ported from Connector): PostgreSQL
   full-text search in English, German and word for word. An exact reference
   (`LB-12`) comes first, then documents with every word, then by how many of
