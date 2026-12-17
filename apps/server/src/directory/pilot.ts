@@ -6,11 +6,17 @@ import type { Db } from "../db/client";
 import { settings, users } from "../db/schema";
 import { AUTHORITY, PILOT_ROSTER, requireAuthority } from "./access";
 import { assignLocal } from "./local";
+import { bundledRevision, individualRevision } from "./native";
 
 const roster = z.strictObject({
   issuer: z.string(),
-  subjects: z.record(z.string().regex(/^\d{1,32}$/), z.string().regex(/^\d+:\d+$/)),
+  subjects: z.record(z.string().regex(/^\d{1,32}$/), individualRevision),
 });
+
+const bundledRoster = roster.extend({
+  subjects: z.record(z.string().regex(/^\d{1,32}$/), bundledRevision),
+});
+const rosterSchema = () => (config().IAM_BUNDLED ? bundledRoster : roster);
 
 /** Both the worker and the offline transfer require a fresh, issuer-bound response. */
 export async function readRoster() {
@@ -26,7 +32,7 @@ export async function readRoster() {
     signal: AbortSignal.timeout(3000),
   });
   if (!response.ok) throw new Error("IAM access check unavailable");
-  const result = roster.safeParse(await response.json().catch(() => null));
+  const result = rosterSchema().safeParse(await response.json().catch(() => null));
   if (!result.success || result.data.issuer !== OIDC_ISSUER) throw new Error("Invalid IAM access response");
   return result.data;
 }
@@ -45,7 +51,7 @@ export async function refreshPilot(db: Db) {
     // Serialize the new roster with sign-in and local assignments.
     await tx.select().from(settings).where(eq(settings.key, AUTHORITY)).for("update");
     await requireAuthority(tx);
-    const previous = roster.safeParse(await getSetting(tx, PILOT_ROSTER));
+    const previous = rosterSchema().safeParse(await getSetting(tx, PILOT_ROSTER));
     const people = await tx
       .select({ id: users.id, sub: users.directoryId })
       .from(users)

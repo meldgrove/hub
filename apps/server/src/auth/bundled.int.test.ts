@@ -10,6 +10,7 @@ import { getDb } from "../db/client";
 import { accounts, oauthClients, oauthGrants, oauthRequests, sessions, settings, users } from "../db/schema";
 import { AUTHORITY, PILOT_ROSTER, prepareDirectory } from "../directory/access";
 import { bundleTemplate, mappingTemplate, staffOperation } from "../directory/commands";
+import { assignLocal } from "../directory/local";
 import { refreshPilot } from "../directory/pilot";
 import { createApp } from "../http/app";
 import { switchAccess } from "../switch-access";
@@ -39,6 +40,8 @@ let roster: unknown;
 let lastCheck: unknown;
 
 beforeAll(async () => {
+  // Offline transfer refuses even idle clients left by a previous sign-in.
+  vi.stubEnv("DATABASE_POOL_SIZE", "1");
   vi.stubEnv("APP_URL", origin);
   vi.stubEnv("OIDC_ISSUER", issuer);
   vi.stubEnv("IAM_ORIGIN", iam);
@@ -216,6 +219,56 @@ it("requires a fresh protected sign-in for the transferred subject even when ano
   status = active;
   expect(await (await me(await login())).json()).toMatchObject({ id: owner.id, role: "superadmin" });
   expect(await getDb().select().from(users)).toMatchObject([{ id: owner.id, directoryId: sub }]);
+});
+
+it("waits for a reviewed invitation and a separate local role, then rechecks group access", async () => {
+  vi.stubEnv("IAM_BUNDLED", "0");
+  vi.stubEnv("IAM_ZITADEL_TOKEN", "");
+  vi.stubEnv("DIRECTORY", "keycloak");
+  vi.stubEnv("OIDC_ISSUER", "https://keycloak.example.org/realms/staff");
+  resetConfigForTests();
+  await resetDatabase();
+  const owner = await createUser("superadmin");
+  const member = await createUser("member", { email: "person@example.org" });
+  vi.stubEnv("IAM_BUNDLED", "1");
+  vi.stubEnv("IAM_ZITADEL_TOKEN", token);
+  vi.stubEnv("DIRECTORY", "local");
+  vi.stubEnv("OIDC_ISSUER", issuer);
+  resetConfigForTests();
+  const draft = await bundleTemplate();
+  const plan = {
+    ...draft,
+    people: draft.people.map((p) =>
+      p.id === owner.id ? { ...p, to: sub, reviewed: true } : { ...p, defer: true, reviewed: true },
+    ),
+  };
+  const transfer = await staffOperation("bundle", plan);
+  await staffOperation("bundle", plan, transfer.checksum);
+  const db = getDb();
+  const subject = "453";
+  const rule = "rule:24:0:" + "a".repeat(32) + ":";
+  const updateRule = (value: string) => {
+    roster = { issuer, subjects: { [sub]: revision, [subject]: value } };
+    status = { ...active, sub: subject, revision: value };
+    return refreshPilot(db);
+  };
+  for (const bad of ["rule:24:0:abc:", rule + "extra", rule.slice(0, -1)])
+    await expect(updateRule(bad)).rejects.toThrow("Invalid IAM");
+  await updateRule(rule);
+  const attempt = async () => me(await login({ sub: subject }));
+  expect((await attempt()).status).toBe(401);
+  const invite = { target: plan.target, id: member.id, from: member.directoryId, subject, reviewed: true };
+  const link = await staffOperation("bundle-link", invite);
+  await staffOperation("bundle-link", invite, link.checksum);
+  expect((await attempt()).status).toBe(401);
+  await db.transaction((tx) => assignLocal(tx, null, member.id, { subject, role: "member", teams: [] }));
+  const cookie = await login({ sub: subject });
+  expect(await (await me(cookie)).json()).toMatchObject({ id: member.id, role: "member" });
+  await updateRule(rule + "5");
+  expect((await me(cookie)).status).toBe(401);
+  expect((await attempt()).status).toBe(401);
+  expect(await db.select().from(users).where(eq(users.id, owner.id))).toMatchObject([{ role: "superadmin" }]);
+  expect(await db.select().from(users)).toHaveLength(2);
 });
 
 it("checks the verified browser and roster before applying a local role and caps it from auth_time", async () => {
