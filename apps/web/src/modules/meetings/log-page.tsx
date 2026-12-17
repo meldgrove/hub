@@ -323,6 +323,7 @@ function AddLine(props: {
         aria-label={props.label}
         value={text}
         maxLength={props.max}
+        readOnly={pending}
         onChange={(event) => setText(event.target.value)}
       />
       <Button type="submit" variant="outline" disabled={pending || !text.trim()}>

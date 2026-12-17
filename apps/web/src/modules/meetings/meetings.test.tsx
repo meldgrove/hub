@@ -367,6 +367,23 @@ describe("a meeting log", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/logbook/new"));
   });
 
+  it("takes no text while a decision is being added", async () => {
+    let answer = (_: { status: number }) => {};
+    startServer({
+      [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true }) }),
+      [`POST /meetings/logs/${LOG}/decisions`]: () =>
+        new Promise<{ status: number }>((resolve) => (answer = resolve)),
+    });
+    openApp(`/meetings/${LOG}`);
+    const decision = await screen.findByRole("textbox", { name: "Decision" });
+    fireEvent.change(decision, { target: { value: "Book the venue" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add decision" }));
+    expect(decision).toHaveAttribute("readonly");
+    answer({ status: 502 });
+    await waitFor(() => expect(decision).not.toHaveAttribute("readonly"));
+    expect(decision).toHaveValue("Book the venue");
+  });
+
   it("does not ask about the notes of a log that was just deleted", async () => {
     startServer({
       [`GET /meetings/logs/${LOG}`]: () => ({ body: log({ canEdit: true, canDelete: true }) }),
