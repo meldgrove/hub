@@ -365,8 +365,26 @@ it("keeps the roster, each passkey and personal app access on independent deadli
   await expect(refreshPilot(db)).rejects.toThrow();
   expect((await me(cookie)).status).toBe(401);
   expect((await me(await login())).status).toBe(401);
-  expect(await resolveBearer(db, access)).toBeNull();
-  await expect(renew()).rejects.toThrow("refresh token");
+  await expect(resolveBearer(db, access)).rejects.toMatchObject({ status: 401 });
+});
+
+it.each(["code", "refresh token"])("keeps the %s of an app while the roster cannot be read", async (kind) => {
+  const db = getDb();
+  await approve();
+  const { client, approveCode } = await authorization(await login());
+  let use = await approveCode();
+  if (kind === "refresh token") {
+    const tokens = await use();
+    use = () => refreshTokens(db, client, { refresh_token: tokens.refresh_token });
+  }
+  await db
+    .update(settings)
+    .set({ updatedAt: sql`now() - interval '15 minutes'` })
+    .where(eq(settings.key, PILOT_ROSTER));
+  for (status of ["offline", active])
+    await expect(use()).rejects.toMatchObject({ status: 503, error: "temporarily_unavailable" });
+  await refreshPilot(db);
+  expect(await resolveBearer(db, (await use()).access_token)).toBeTruthy();
 });
 
 it.each(["roster", "status"])("rejects grant replacement when %s observes a new revision", async (source) => {
