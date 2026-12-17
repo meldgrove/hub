@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agendaItemSchema } from "./agenda";
 import { sourceStateSchema } from "./overview";
 import { nullableText } from "./common";
 
@@ -113,6 +114,8 @@ export const briefPointSchema = z.object({
   endsAt: z.iso.datetime({ offset: true }).optional(),
   /** Distinguish the original email from a later reply with the same conversation link. */
   receivedAt: z.iso.datetime().optional(),
+  /** The agenda item a task is about: one page can have several steps, one after the other. */
+  item: agendaItemSchema.pick({ source: true, id: true }).optional(),
 });
 export type BriefPoint = z.infer<typeof briefPointSchema>;
 

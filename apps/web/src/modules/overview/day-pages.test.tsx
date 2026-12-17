@@ -7,6 +7,7 @@ import type { Me } from "@hub/shared/api/users";
 import { ThemeProvider } from "@/lib/theme";
 import { createAppRouter } from "@/router";
 import { routeFetch } from "@/test-utils";
+import { refreshAgenda } from "./agenda-api";
 
 const today = "2026-12-14";
 const meeting = (time: string) => ({
@@ -54,6 +55,7 @@ function openHub(
       url: "https://example.org",
     },
   ];
+  const steps: object[] = [];
   const dismiss = { status: 204 };
   const inbox = { revision: "initial" };
   const brief: BriefState = {
@@ -105,7 +107,7 @@ function openHub(
     "GET /api/v1/overview/emails/revision": { body: inbox },
     "POST /api/v1/overview/emails/dismiss": dismiss,
     "GET /api/v1/agenda/calendar": { body: { ...empty, source: "calendar" } },
-    "GET /api/v1/agenda/logbook": { body: { ...empty, source: "logbook" } },
+    "GET /api/v1/agenda/logbook": { body: { ...empty, source: "logbook", items: steps } },
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter({
@@ -119,7 +121,7 @@ function openHub(
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return { fetch, client, router, mail, dismiss, inbox, brief, unmount };
+  return { fetch, client, router, mail, steps, dismiss, inbox, brief, unmount };
 }
 
 beforeEach(() => {
@@ -247,6 +249,60 @@ describe("Morning brief on Overview", () => {
     await waitFor(() => expect(screen.queryByText("Confirm the invitation.")).toBeNull());
     expect(screen.getByText("See the new policy.")).toBeInTheDocument();
     expect(screen.getByText(/Could not read all the data from Notion/)).toBeInTheDocument();
+  });
+
+  it("drops tasks that no longer need the person today", async () => {
+    const { client, brief, steps } = openHub("/", ["connections", "brief", "logbook"]);
+    const url = "/logbook/LB-1";
+    const step = { source: "logbook", kind: "step", title: "Team budget", due: null, url };
+    steps.push({ ...step, id: "1:feedback", action: "feedback" });
+    brief.brief!.points = [
+      { kind: "task", text: "Comment on the budget.", url, item: { source: "logbook", id: "1:feedback" } },
+      { kind: "task", text: "Order them.", url: null, item: { source: "notion", id: "Order chairs" } },
+      {
+        kind: "task",
+        text: "Moved to later.",
+        url: null,
+        item: { source: "notion", id: "Tomorrow in Berlin" },
+      },
+      // Not readable here, and from a brief that did not keep the item.
+      { kind: "task", text: "Check the suggestion.", url: null, item: { source: "handbook", id: "change" } },
+      { kind: "task", text: "Written before.", url: "/logbook/LB-9" },
+    ];
+    await screen.findByText("Order chairs");
+    expect(await screen.findByText("Comment on the budget.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Moved to later.")).toBeNull());
+    expect(screen.queryByText(/Plan the review/)).toBeNull();
+
+    // The person gave feedback; the same proposal now waits for another step.
+    steps[0] = { ...step, id: "1:answer", action: "answer" };
+    await act(() => refreshAgenda(client, "logbook"));
+    await waitFor(() => expect(screen.queryByText("Comment on the budget.")).toBeNull());
+    for (const text of ["Order them.", "Check the suggestion.", "Written before."])
+      expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("reads an older list again before it drops a task of a new brief", async () => {
+    const { client, fetch } = openHub("/", ["connections", "brief"]);
+    client.setQueryData(
+      ["overview", "agenda", "notion", 7],
+      { today, source: "notion", state: "ok", items: [], rest: 0 },
+      { updatedAt: Date.now() - 60_000 },
+    );
+    const text = "Order them.";
+    const item = { source: "notion", id: "Order chairs" } as const;
+    await screen.findByText("Confirm the invitation.");
+    client.setQueryData<BriefState>(["overview", "brief"], (state) => ({
+      ...state!,
+      brief: {
+        ...state!.brief!,
+        createdAt: new Date().toISOString(),
+        points: [{ kind: "task", text, url: null, item }],
+      },
+    }));
+    await screen.findByText("Order chairs");
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.includes("/agenda/notion"))).toHaveLength(1);
   });
 });
 

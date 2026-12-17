@@ -1,5 +1,10 @@
 import { useQueries, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
-import type { AgendaItem, AgendaPart as AgendaPartData, AgendaSourceId } from "@hub/shared/api/agenda";
+import {
+  AGENDA_SOURCES,
+  type AgendaItem,
+  type AgendaPart as AgendaPartData,
+  type AgendaSourceId,
+} from "@hub/shared/api/agenda";
 import { useModules, type AgendaPart } from "@/app/modules";
 import { api } from "@/lib/api";
 
@@ -13,8 +18,10 @@ export const AGENDA_DAYS = 7;
 const sourceKey = (source: AgendaSourceId) => ["overview", "agenda", source] as const;
 
 /** Follow the same rows as Needs you today without starting another read or timer. */
-export function useOverviewAgendaPart(source: AgendaSourceId) {
-  return useAgenda([{ source }], AGENDA_DAYS, { enabled: false })[0]!;
+export function useOverviewAgenda() {
+  const parts = AGENDA_SOURCES.map((source) => ({ source }));
+  const results = useAgenda(parts, AGENDA_DAYS, { enabled: false });
+  return (source: AgendaSourceId) => results[AGENDA_SOURCES.indexOf(source)]!;
 }
 
 /** For other modules: reads one source's part of the agenda again, for every range of days. */

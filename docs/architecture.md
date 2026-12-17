@@ -274,11 +274,15 @@ and maps the IDs in the reply back to the items' links, so links never come
 from the model. Every new point must identify one of the supplied items.
 Overview keeps the full calendar for comparing open time. The Meetings card
 and brief generation both use `remainingMeetings` to skip ended events.
-The displayed brief follows the existing Calendar and Gmail queries. It
-matches links, uses meeting end times and distinguishes replies in one
-conversation by arrival time. It hides the summary if any point drops out.
-The stored brief stays intact. If a new brief mentions mail missing from
-an older inbox read, Overview refreshes Gmail once.
+The displayed brief (`current.ts` in the web module) follows the calendar
+and agenda that Overview already loaded. It matches links, uses meeting end
+times and distinguishes replies in one conversation by arrival time. A
+task's point keeps its agenda item (`item`: source and ID), because one
+proposal can wait for several steps in turn. A point drops out only when
+its source could be read for that day and no longer lists the item under
+**Needs you today**. It hides the summary if any point drops out.
+The stored brief stays intact. If a new brief mentions an item missing from
+an older read, Overview reads that source once more.
 
 `store.ts` claims a person's brief for a day with one
 insert on the unique (person, date) index, so the worker and the **Write it
