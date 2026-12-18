@@ -56,7 +56,7 @@ function useFirstVisitDefaults() {
 /** The Hub's page someone last saw, for the way back from the administration. */
 let lastHubPage: { pathname: string; search: Record<string, unknown> } = { pathname: "/", search: {} };
 
-/** The signed-in Hub: its sidebar, and for admins the way into the administration at the right of the header. */
+/** The signed-in Hub, with administration links in the header and user menu for admins. */
 export function AppLayout() {
   return <HubFrame area="hub" />;
 }
@@ -142,13 +142,14 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
     finishSignOut(result.data);
   };
 
+  const adminHref = area === "hub" && hasRole(me.role, "admin") ? "/admin" : undefined;
   const headerEnd =
     area === "admin" ? (
       <HeaderLink label={t("closeAdmin")} to={lastHubPage.pathname} search={lastHubPage.search}>
         <X />
       </HeaderLink>
-    ) : hasRole(me.role, "admin") ? (
-      <HeaderLink label={t("openAdmin")} to="/admin">
+    ) : adminHref ? (
+      <HeaderLink label={t("openAdmin")} to={adminHref}>
         <ShieldCheck />
       </HeaderLink>
     ) : undefined;
@@ -186,6 +187,7 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
       theme={theme}
       onThemeChange={setTheme}
       settingsHref="/settings"
+      adminMenuHref={adminHref}
       onSignOut={() => askToLeave(() => void signOut())}
       breadcrumbs={area === "admin" ? [{ label: appName, href: "/" }, ...breadcrumbs] : breadcrumbs}
       headerEnd={

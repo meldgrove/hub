@@ -31,6 +31,11 @@ test("members find people and their teams in search; the admin pages stay closed
   await expect(sidebar(page).getByRole("link", { name: "Access" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open the administration" })).toHaveCount(0);
 
+  await page.getByRole("button", { name: /^Oscar Operations/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   // Ada is in the admins group, Fiona in a subgroup of Engineering and in Finance. The directory
   // sync at start adds them before their first sign-in; the search asks only once per query.
   await expect
@@ -130,8 +135,14 @@ test("the administration header returns to the last Hub page with its filters", 
   const page = await signIn(browser, "ada");
   await expect(page.getByRole("link", { name: "Open the administration" })).toBeVisible();
   await page.goto("/search?q=planning");
-  await page.getByRole("link", { name: "Open the administration" }).click();
+  await page.getByRole("button", { name: /^Ada Admin/ }).click();
+  await page.getByRole("menuitem", { name: "Administration" }).click();
   await sidebar(page).getByRole("link", { name: "Modules" }).click();
+
+  await page.getByRole("button", { name: /^Ada Admin/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   const header = page.getByRole("banner");
   const back = header.getByRole("link", { name: "Back to Hub" });

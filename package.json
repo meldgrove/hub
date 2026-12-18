@@ -29,7 +29,7 @@
     "test:e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
-    "@meldgrove/ui": "0.2.4",
+    "@meldgrove/ui": "0.2.5",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
     "oxlint": "1.97.0",
