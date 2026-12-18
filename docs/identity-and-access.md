@@ -232,6 +232,7 @@ other systems blocked. The commands contact the target IAM over HTTPS.
    Verify a separate recovery superadmin with an independent passkey.
    For a new backup identity, approve Hub in IAM and follow
    [local assignments](#local-assignments-directorylocal) after transfer.
+   If Sentry is enabled, [check the worker's monitors](deployment.md#worker-check-ins-during-maintenance).
    Switch traffic only after these checks. Keep the original stopped.
 
 Before traffic switches, stop and isolate the copy. Reconcile any access

@@ -317,14 +317,32 @@ repository has the Sentry secret ([Contributing](../CONTRIBUTING.md)).
 - **Performance:** set `SENTRY_TRACES_SAMPLE_RATE` (e.g. `0.2`) to trace
   that share of requests and page loads.
 - **Logs:** warnings and errors of the server.
-- **Cron monitors:** the directory sync (`hub-directory-sync`), the index
-  for search (`hub-knowledge-index`) and the cleanup of AI apps' tokens and
-  the activity log (`hub-agents-prune`) check in, so Sentry raises an alert when one stops
-  running or keeps failing.
+- **Cron monitors:** the worker reports the start and outcome of scheduled
+  jobs. Two consecutive failures or missed check-ins open an issue. One
+  successful run clears it.
 
 Reports never contain names, email addresses, request data or variables;
 error messages are left out because database errors can quote values. There
 are no session replays.
+
+### Worker check-ins during maintenance
+
+If several jobs miss check-ins together, check whether the worker stopped.
+Sentry keeps expecting runs during planned downtime. After restarting,
+check for a successful run in the right Sentry environment. Even hourly
+jobs start within the first minute.
+
+- Every worker runs `hub-knowledge-index`, `hub-agents-prune`,
+  `hub-handbook-git-sync`, `hub-handbook-prune`, `hub-logbook-readiness`,
+  `hub-morning-briefs` and `hub-meetings-retention`. A disabled module
+  still checks in and skips its work.
+- Only `DIRECTORY=keycloak` runs `hub-directory-sync`. Native and bundled
+  IAM run `hub-iam-status` every two minutes. The five-second roster poll
+  has no cron monitor.
+
+After a directory change, verify the new check-ins. Disable the old monitor
+in Sentry only if no other installation uses it. Re-enable it before a
+rollback.
 
 ## Logs
 
