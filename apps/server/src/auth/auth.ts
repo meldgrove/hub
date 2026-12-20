@@ -181,18 +181,18 @@ function createAuth() {
               : null;
             if (typeof bundled === "string") throw new APIError("FORBIDDEN", { code: bundled });
             if (settings.IAM_BUNDLED && !bundled) return false;
-            let unavailable = false;
+            let failure = "access_denied";
             const role = await directory().admit(session.userId, {
               ...tokens,
               bundled,
-              onUnavailable: () => {
-                unavailable = true;
+              onFailure: (reason) => {
+                failure = reason;
               },
             });
-            if (!role)
-              throw new APIError("FORBIDDEN", { code: unavailable ? "unavailable" : "access_denied" });
+            if (!role) throw new APIError("FORBIDDEN", { code: failure });
             if (settings.iamSessions) {
               const native = bundled ?? nativeSession(tokens.idToken, identity.claims);
+              if (native === "expired") throw new APIError("FORBIDDEN", { code: native });
               if (!native || !tokens.idToken) return false;
               return {
                 data: {

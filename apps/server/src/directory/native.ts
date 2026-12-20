@@ -125,7 +125,8 @@ export function nativeSession(token: string | null | undefined, payload: Record<
   const { auth_time, sid, mg_rev, groups: paths } = parsed.data;
   const now = Date.now();
   const expiresAt = new Date(Math.min(auth_time * 1000, now) + NATIVE_SESSION_MS);
-  if (auth_time * 1000 > now + 30_000 || !(expiresAt.getTime() > now)) return null;
+  if (auth_time * 1000 > now + 30_000) return null;
+  if (!(expiresAt.getTime() > now)) return "expired" as const;
   return {
     sid,
     expiresAt,

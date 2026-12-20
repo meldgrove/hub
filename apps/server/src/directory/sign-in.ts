@@ -11,7 +11,7 @@ import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
 import { type bundledSession, nativeSession, nativeStatus } from "./native";
 
 export type SignInTokens = {
-  onUnavailable?: () => void;
+  onFailure?: (reason: "expired" | "unavailable") => void;
   idToken?: string | null;
   accessToken?: string | null;
   bundled?: Exclude<Awaited<ReturnType<typeof bundledSession>>, string>;
@@ -71,20 +71,24 @@ export async function admit(
   if (config().IAM_BUNDLED && bundled?.sub !== subject) return null;
   const checkedAt = bundled?.checkedAt ?? new Date();
   const native = config().IAM_NATIVE ? nativeSession(tokens.idToken, claims) : null;
+  if (native === "expired") {
+    tokens.onFailure?.(native);
+    return null;
+  }
   const browser = native ?? bundled;
   let memberOf: string[] = [];
   let keycloakTeams: { id: string; name: string }[] | undefined;
   if (config().IAM_NATIVE) {
     if (!native || !roleFromGroups(native.paths)) return null;
     const status = await nativeStatus(subject, native.rights, native.sid);
-    if (status === "unavailable") tokens.onUnavailable?.();
+    if (status === "unavailable") tokens.onFailure?.("unavailable");
     if (status !== "active") return null;
     memberOf = native.paths;
   } else if (groups) {
     try {
       ({ paths: memberOf, teams: keycloakTeams } = await groups.read(claims, subject, tokens));
     } catch {
-      tokens.onUnavailable?.();
+      tokens.onFailure?.("unavailable");
       logger.warn({ userId }, "could not read the groups at sign-in");
       return null;
     }
