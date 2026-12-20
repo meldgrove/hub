@@ -102,7 +102,7 @@ export function createApp() {
     headers.set(CLIENT_IP_HEADER, clientIp(c) ?? "unknown");
     const body = c.req.method === "GET" ? undefined : c.req.raw.body;
     try {
-      return await auth().handler(
+      return await auth(c.req.path === "/api/auth/sign-in/social").handler(
         new Request(c.req.raw.url, {
           method: c.req.method,
           headers,

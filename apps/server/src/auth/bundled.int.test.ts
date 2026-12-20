@@ -108,7 +108,7 @@ beforeEach(async () => {
   await refreshPilot(getDb());
 });
 
-async function login(extra: Record<string, unknown> = {}) {
+async function login(extra: Record<string, unknown> = {}, expectedError?: string) {
   const start = await app.request(origin + "/api/auth/sign-in/social", {
     method: "POST",
     headers,
@@ -143,10 +143,21 @@ async function login(extra: Record<string, unknown> = {}) {
     .sign(keys.privateKey);
   const end = await app.request(callback.href, { headers: { cookie: cookies(start) } });
   expect(end.status).toBe(302);
+  if (expectedError)
+    expect(new URL(end.headers.get("location")!, origin).searchParams.get("error")).toBe(expectedError);
   return cookies(end);
 }
 
 const me = (cookie: string) => app.request(origin + "/api/v1/me", { headers: { cookie } });
+
+it("distinguishes IAM downtime, an inactive session and expired authentication", async () => {
+  status = "offline";
+  expect((await me(await login({}, "unavailable"))).status).toBe(401);
+  status = { active: false };
+  expect((await me(await login({}, "access_denied"))).status).toBe(401);
+  status = active;
+  expect((await me(await login({ auth_time: now() - 86400 }, "expired"))).status).toBe(401);
+});
 
 async function approve() {
   expect((await me(await login())).status).toBe(401);

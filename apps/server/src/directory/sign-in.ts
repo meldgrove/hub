@@ -11,9 +11,10 @@ import { setClaimTeams, setUserTeams, upsertTeam } from "./teams";
 import { type bundledSession, nativeSession, nativeStatus } from "./native";
 
 export type SignInTokens = {
+  onUnavailable?: () => void;
   idToken?: string | null;
   accessToken?: string | null;
-  bundled?: Awaited<ReturnType<typeof bundledSession>>;
+  bundled?: Exclude<Awaited<ReturnType<typeof bundledSession>>, string>;
 };
 
 export type SignInGroups = {
@@ -74,17 +75,16 @@ export async function admit(
   let memberOf: string[] = [];
   let keycloakTeams: { id: string; name: string }[] | undefined;
   if (config().IAM_NATIVE) {
-    if (
-      !native ||
-      !roleFromGroups(native.paths) ||
-      (await nativeStatus(subject, native.rights, native.sid)) !== "active"
-    )
-      return null;
+    if (!native || !roleFromGroups(native.paths)) return null;
+    const status = await nativeStatus(subject, native.rights, native.sid);
+    if (status === "unavailable") tokens.onUnavailable?.();
+    if (status !== "active") return null;
     memberOf = native.paths;
   } else if (groups) {
     try {
       ({ paths: memberOf, teams: keycloakTeams } = await groups.read(claims, subject, tokens));
     } catch {
+      tokens.onUnavailable?.();
       logger.warn({ userId }, "could not read the groups at sign-in");
       return null;
     }

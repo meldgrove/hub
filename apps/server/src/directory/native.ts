@@ -96,10 +96,12 @@ export async function bundledSession(token: string | null | undefined, payload: 
   const checkedAt = new Date();
   const now = checkedAt.getTime();
   const expiresAt = new Date(Math.min(auth_time * 1000, now) + NATIVE_SESSION_MS);
-  if (auth_time > iat || iat * 1000 > now + 30_000 || exp * 1000 <= now || expiresAt <= checkedAt)
-    return null;
+  if (auth_time > iat || iat * 1000 > now + 30_000) return null;
+  if (exp * 1000 <= now || expiresAt <= checkedAt) return "expired" as const;
   const status = await bundledStatus(sub, sid);
-  if (typeof status === "string" || expiresAt.getTime() <= Date.now()) return null;
+  if (typeof status === "string")
+    return status === "inactive" ? ("access_denied" as const) : ("unavailable" as const);
+  if (expiresAt.getTime() <= Date.now()) return "expired" as const;
   return { sub, sid, expiresAt, checkedAt, protected: status.protected, rights: status.revision };
 }
 
