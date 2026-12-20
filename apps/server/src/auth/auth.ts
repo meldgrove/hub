@@ -179,11 +179,20 @@ function createAuth() {
             const bundled = settings.IAM_BUNDLED
               ? await bundledSession(tokens.idToken, identity.claims)
               : null;
+            if (typeof bundled === "string") throw new APIError("FORBIDDEN", { code: bundled });
             if (settings.IAM_BUNDLED && !bundled) return false;
-            const role = await directory().admit(session.userId, { ...tokens, bundled });
-            if (!role) return false;
+            let failure = "access_denied";
+            const role = await directory().admit(session.userId, {
+              ...tokens,
+              bundled,
+              onFailure: (reason) => {
+                failure = reason;
+              },
+            });
+            if (!role) throw new APIError("FORBIDDEN", { code: failure });
             if (settings.iamSessions) {
               const native = bundled ?? nativeSession(tokens.idToken, identity.claims);
+              if (native === "expired") throw new APIError("FORBIDDEN", { code: native });
               if (!native || !tokens.idToken) return false;
               return {
                 data: {
@@ -215,8 +224,14 @@ function createAuth() {
 export type Auth = ReturnType<typeof createAuth>;
 let instance: Auth | undefined;
 
-/** The authentication library instance (created on first use, after configuration loads). */
-export function auth(): Auth {
-  instance ??= createAuth();
+// Better Auth discovers the issuer only at initialization. Recheck on a new
+// sign-in after ten seconds, even if discovery previously found no provider.
+// Ordinary session checks and callbacks share the existing instance.
+let refreshAfter = 0;
+export function auth(startingSignIn = false): Auth {
+  if (!instance || (startingSignIn && Date.now() >= refreshAfter)) {
+    instance = createAuth();
+    refreshAfter = Date.now() + 10_000;
+  }
   return instance;
 }

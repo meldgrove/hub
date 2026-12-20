@@ -21,6 +21,9 @@ const messages = defineMessages({
     signInSso: "Sign in",
     noAccess: "This account has no access. Ask an admin to check your sign-in and role.",
     failed: "Sign-in failed. Try again.",
+    unavailable: "The sign-in service is temporarily unavailable. Try again in a moment.",
+    expired: "This sign-in attempt expired or is no longer valid. Start again.",
+    retry: "Try again",
     logout: "Signed out of Hub. Sign out of IAM too before leaving this browser.",
   },
   de: {
@@ -29,6 +32,9 @@ const messages = defineMessages({
     signInSso: "Anmelden",
     noAccess: "Dieses Konto hat keinen Zugriff. Bitte einen Admin, deine Anmeldung und Rolle zu prüfen.",
     failed: "Die Anmeldung ist fehlgeschlagen. Versuche es noch einmal.",
+    unavailable: "Der Anmeldedienst ist vorübergehend nicht erreichbar. Versuche es gleich noch einmal.",
+    expired: "Dieser Anmeldeversuch ist abgelaufen oder ungültig. Starte die Anmeldung erneut.",
+    retry: "Erneut versuchen",
     logout: "Du bist von Hub abgemeldet. Melde dich auch von IAM ab, bevor du den Browser verlässt.",
   },
 });
@@ -46,27 +52,48 @@ export function safeRedirect(target: string | undefined): string {
   return new URL(target, origin).origin === origin ? target : "/";
 }
 
+/** Display only known messages. A failed callback alone says nothing about access. */
+export function signInIssue(error?: string) {
+  if (!error) return null;
+  if (error === "logout") return "logout";
+  if (["state_not_found", "state_mismatch", "state_invalid", "login_required", "expired"].includes(error))
+    return "expired";
+  if (
+    [
+      "temporarily_unavailable",
+      "server_error",
+      "oauth_provider_not_found",
+      "internal_server_error",
+      "unavailable",
+    ].includes(error)
+  )
+    return "unavailable";
+  if (error === "access_denied" || error === "iam_membership_required") return "noAccess";
+  return "failed";
+}
+
 function SignInPage() {
   const t = useT(messages);
   const config = useAuthConfig();
   const search = signInRoute.useSearch();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const issue = failed ? "unavailable" : signInIssue(search.error);
 
   const signIn = async () => {
     setPending(true);
-    setFailed(false);
-    // Better Auth 1.7 serves generic OAuth providers through the social sign-in.
-    const result = await authClient.signIn.social({
-      provider: "oidc",
-      callbackURL: safeRedirect(search.redirect),
-      errorCallbackURL: "/sign-in",
-    });
-    // On success the browser leaves for the identity provider.
-    if (result.error) {
-      setPending(false);
-      setFailed(true);
+    try {
+      const result = await authClient.signIn.social({
+        provider: "oidc",
+        callbackURL: safeRedirect(search.redirect),
+        errorCallbackURL: "/sign-in",
+      });
+      if (!result.error) return; // The browser is leaving for the provider.
+    } catch {
+      // A network failure has no response. Keep the retry button usable.
     }
+    setPending(false);
+    setFailed(true);
   };
 
   return (
@@ -75,19 +102,18 @@ function SignInPage() {
       tagline={t("description")}
       repositoryUrl={REPOSITORY_URL}
     >
-      {search.error ? (
+      {issue ? (
         <Alert variant="destructive">
-          <AlertDescription>{t(search.error === "logout" ? "logout" : "noAccess")}</AlertDescription>
-        </Alert>
-      ) : null}
-      {failed ? (
-        <Alert variant="destructive">
-          <AlertDescription>{t("failed")}</AlertDescription>
+          <AlertDescription>{t(issue)}</AlertDescription>
         </Alert>
       ) : null}
       <Button type="button" onClick={() => void signIn()} disabled={pending}>
         {pending ? <Spinner /> : <LogIn />}
-        {config ? t("signInWith", { name: config.providerName }) : t("signInSso")}
+        {issue && issue !== "noAccess" && issue !== "logout"
+          ? t("retry")
+          : config
+            ? t("signInWith", { name: config.providerName })
+            : t("signInSso")}
       </Button>
     </SignInLayout>
   );

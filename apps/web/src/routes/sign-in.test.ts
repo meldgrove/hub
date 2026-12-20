@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeRedirect } from "./sign-in";
+import { safeRedirect, signInIssue } from "./sign-in";
 
 describe("safeRedirect", () => {
   it("keeps paths of the app", () => {
@@ -18,5 +18,19 @@ describe("safeRedirect", () => {
     ]) {
       expect(safeRedirect(target)).toBe("/");
     }
+  });
+});
+
+describe("sign-in errors", () => {
+  it.each([
+    ["access_denied", "noAccess"],
+    ["state_not_found", "expired"],
+    ["state_mismatch", "expired"],
+    ["temporarily_unavailable", "unavailable"],
+    ["oauth_provider_not_found", "unavailable"],
+    ["unexpected provider details", "failed"],
+    ["logout", "logout"],
+  ])("recognizes %s without echoing provider text", (error, message) => {
+    expect(signInIssue(error)).toBe(message);
   });
 });

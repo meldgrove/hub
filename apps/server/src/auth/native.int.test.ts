@@ -174,14 +174,14 @@ it("uses the verified code exchange, binds an ordinary member and caps the brows
   expect(await stale.json()).toMatchObject({ error: { code: "verification_required" } });
 });
 
+it("reports expired authentication without creating a session", async () => {
+  const { location, cookie } = await signIn("expired", { auth_time: now() - 12 * 3600 });
+  expect(new URL(location!, origin).searchParams.get("error")).toBe("expired");
+  expect((await me(cookie)).status).toBe(401);
+});
+
 it("refuses a second subject using the same email, missing approval and stale or incomplete claims", async () => {
-  for (const bad of [
-    { groups: ["/hub-admins"] },
-    { auth_time: now() - 12 * 3600 },
-    { auth_time: now() + 120 },
-    { sid: "" },
-    { mg_rev: "" },
-  ]) {
+  for (const bad of [{ groups: ["/hub-admins"] }, { auth_time: now() + 120 }, { sid: "" }, { mg_rev: "" }]) {
     const { cookie } = await signIn("rejected", bad);
     expect((await me(cookie)).status).toBe(401);
   }
