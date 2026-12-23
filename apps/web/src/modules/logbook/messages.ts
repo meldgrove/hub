@@ -125,7 +125,7 @@ export const messages = defineMessages({
     changeNote: "What changed",
     newVersion: "New version",
     newVersionHint: "Everyone sees the new version. On a one-way proposal, every Go must be given again.",
-    versionAdded: "Version {number} added",
+    versionAdded: "New version added",
     deadlines: "Deadlines",
     feedbackDeadline: "Feedback deadline",
     objectionDeadline: "Objection deadline",
@@ -165,6 +165,8 @@ export const messages = defineMessages({
     goOn: "Give your Go on version {number}",
     newVersionWhileOpen:
       "Version {number} was added while this dialog was open. Close it and read the new version first.",
+    newVersionWhileDeciding:
+      "Version {number} was added while you were writing. Copy your text, then open this page again to decide on the new version.",
     goComment: "Comment (optional)",
     goGiven: "Go given",
     withdrawGo: "Withdraw my Go",
@@ -520,7 +522,7 @@ export const messages = defineMessages({
     newVersion: "Neue Version",
     newVersionHint:
       "Alle sehen die neue Version. Bei einem Einweg-Vorschlag muss jedes Go neu gegeben werden.",
-    versionAdded: "Version {number} hinzugefügt",
+    versionAdded: "Neue Version hinzugefügt",
     deadlines: "Fristen",
     feedbackDeadline: "Feedback-Frist",
     objectionDeadline: "Einwand-Frist",
@@ -560,6 +562,8 @@ export const messages = defineMessages({
     goOn: "Go auf Version {number} geben",
     newVersionWhileOpen:
       "Version {number} kam hinzu, während dieser Dialog offen war. Schließe ihn und lies zuerst die neue Version.",
+    newVersionWhileDeciding:
+      "Version {number} kam hinzu, während du geschrieben hast. Kopiere deinen Text und öffne die Seite neu, um über die neue Version zu entscheiden.",
     goComment: "Kommentar (optional)",
     goGiven: "Go gegeben",
     withdrawGo: "Mein Go zurückziehen",

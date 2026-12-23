@@ -393,11 +393,14 @@ export function EditProposalPage({ entryRef }: { entryRef: string }) {
   const draft = useDraftValues(entryRef, entry.data?.status === "draft");
   const defaults = useProposalDefaults();
   const choices = useChoices();
+  // Once open, the form stays with the typed text, also when the draft was submitted in another tab.
+  const [opened, setOpened] = useState(false);
   const failed = loadError(entry, draft, defaults);
   if (failed) return <ErrorState error={failed} />;
-  if (entry.data && entry.data.status !== "draft")
+  if (!opened && entry.data && entry.data.status !== "draft")
     return <Navigate to="/logbook/$ref" params={{ ref: entryRef }} />;
   if (!entry.data || !draft.data || !defaults.data || !choices.loaded) return <LoadingState />;
+  if (!opened) setOpened(true);
   const ref = formatEntryRef(entry.data.number);
   return (
     <Page className="max-w-3xl">

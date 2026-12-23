@@ -595,6 +595,15 @@ fails, the page keeps what it has: it shows its error only while there is
 nothing to show (`loadError` in `lib/query.ts`), so an open form never
 disappears with the text typed in it.
 
+A read can also bring news: someone else moved a proposal on, so the person
+may no longer do what they write a text for. The Logbook keeps the text then
+too. `FormDialogs` (`logbook/form-dialog.tsx`) holds a page's open dialog
+above everything that is read again; a `FormDialog` only has its button, its
+first values, its fields and its request at its place in the page. The dialog
+keeps what it was opened with, such as the version read, and the server says
+whether the action is still possible. The decide page and the draft's editor
+stay once they are open.
+
 A form whose text is not saved yet says so with `useUnsavedInput`
 (`app/unsaved-input.tsx`): the Handbook's editors, change set comments and
 space settings, the Logbook's forms and dialogs, and a meeting's notes,

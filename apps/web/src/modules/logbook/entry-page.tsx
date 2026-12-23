@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, History, Pencil, Plus } from "lucide-react";
 import { formatEntryRef, IMPACTS, type Impact } from "@hub/shared/api/logbook";
@@ -15,7 +14,7 @@ import { useCalmDetails } from "@/components/calm-details";
 import { useT } from "@/i18n";
 import { useFormatter } from "@/lib/format";
 import { useAct, useEntry } from "./api";
-import { FormDialog, TextField } from "./form-dialog";
+import { FormDialog, FormDialogs, TextField } from "./form-dialog";
 import { messages } from "./messages";
 import {
   EntryLink,
@@ -32,8 +31,6 @@ import { ProposalPanel } from "./proposal-panel";
 function AddAddendum({ entry }: { entry: EntryDetail }) {
   const t = useT(messages);
   const act = useAct();
-  const [text, setText] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   return (
     <FormDialog
       trigger={
@@ -46,18 +43,21 @@ function AddAddendum({ entry }: { entry: EntryDetail }) {
       description={t("addendumHint")}
       submitLabel={t("addAddendum")}
       done={t("addendumAdded")}
-      onOpen={() => {
-        setText("");
-        setConfirmed(false);
-      }}
-      onSubmit={() => act("post", `/entries/${entry.id}/addenda`, { text, personalDataConfirmed: confirmed })}
+      initial={{ text: "", personalDataConfirmed: false }}
+      onSubmit={(values) => act("post", `/entries/${entry.id}/addenda`, values)}
     >
-      {(problem) => (
+      {({ values, set, problem }) => (
         <>
-          <TextField label={t("addenda")} value={text} onChange={setText} required error={problem("text")} />
+          <TextField
+            label={t("addenda")}
+            value={values.text}
+            onChange={(text) => set({ text })}
+            required
+            error={problem("text")}
+          />
           <PersonalDataCheckbox
-            checked={confirmed}
-            onChange={setConfirmed}
+            checked={values.personalDataConfirmed}
+            onChange={(personalDataConfirmed) => set({ personalDataConfirmed })}
             error={problem("personalDataConfirmed")}
           />
         </>
@@ -69,7 +69,6 @@ function AddAddendum({ entry }: { entry: EntryDetail }) {
 function ChangeImpact({ entry }: { entry: EntryDetail }) {
   const t = useT(messages);
   const act = useAct();
-  const [impact, setImpact] = useState<Impact>(entry.impact ?? "medium");
   return (
     <FormDialog
       trigger={
@@ -81,17 +80,17 @@ function ChangeImpact({ entry }: { entry: EntryDetail }) {
       title={t("changeImpact")}
       submitLabel={t("changeImpact")}
       done={t("impactChanged")}
-      onOpen={() => setImpact(entry.impact ?? "medium")}
-      onSubmit={() => act("put", `/entries/${entry.id}/impact`, { impact })}
+      initial={{ impact: entry.impact ?? "medium" }}
+      onSubmit={(values) => act("put", `/entries/${entry.id}/impact`, values)}
     >
-      {() => (
+      {({ values, set }) => (
         <Field>
           <FieldLabel htmlFor="logbook-impact">{t("impact")}</FieldLabel>
           <NativeSelect
             id="logbook-impact"
             wrapperClassName="w-full"
-            value={impact}
-            onChange={(event) => setImpact(event.target.value as Impact)}
+            value={values.impact}
+            onChange={(event) => set({ impact: event.target.value as Impact })}
           >
             {IMPACTS.map((value) => (
               <NativeSelectOption key={value} value={value}>
@@ -99,7 +98,7 @@ function ChangeImpact({ entry }: { entry: EntryDetail }) {
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <FieldDescription>{t(`impactHint_${impact}`)}</FieldDescription>
+          <FieldDescription>{t(`impactHint_${values.impact}`)}</FieldDescription>
         </Field>
       )}
     </FormDialog>
@@ -345,5 +344,9 @@ export function EntryPage({ entryRef }: { entryRef: string }) {
   const query = useEntry(entryRef);
   if (query.isPending) return <LoadingState />;
   if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-  return <EntryView entry={query.data} />;
+  return (
+    <FormDialogs>
+      <EntryView entry={query.data} />
+    </FormDialogs>
+  );
 }
