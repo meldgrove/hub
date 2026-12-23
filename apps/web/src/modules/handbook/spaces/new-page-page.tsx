@@ -155,13 +155,12 @@ function NewPageForm(props: {
     defaultTitle: title ? t("suggestNewTitle", { title }) : undefined,
     put: async (number) => {
       try {
-        // Only as a new page: never over one that someone else added there meanwhile.
-        const input = { path, markdown: file, itemVersion: null };
+        const input = { path, markdown: file, createOnly: true };
         const saved = await api.put<ChangeSet>(`/change-sets/${number}/pages`, input);
         keepOwnChange(queryClient, saved, (item) => item.path === path);
         return true;
       } catch (error) {
-        if (!(error instanceof ApiError && error.code === "item_changed")) throw error;
+        if (!(error instanceof ApiError && error.code === "path_taken")) throw error;
         sayPathTaken();
         return false;
       }
@@ -171,19 +170,16 @@ function NewPageForm(props: {
   });
   const saving = working || suggestion.saving;
 
-  /** A suggestion at the path of a live page would replace that page: refuse it, as saving live does. */
+  /** Whether a page is at the path now, to say so before a change set is created for the new one. */
   const pathTaken = async () => {
-    const taken = await api
+    const found = await api
       .get<Page>(`/spaces/${encodeURIComponent(props.space.slug)}/pages/by-path`, { path })
-      .then(
-        () => true,
-        (error: unknown) => {
-          if (error instanceof ApiError && error.status === 404) return false;
-          throw error;
-        },
-      );
-    if (taken) sayPathTaken();
-    return taken;
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      });
+    // The old address of a moved page answers with that page, and is free.
+    return found?.path === path;
   };
 
   const save = async () => {
@@ -195,7 +191,7 @@ function NewPageForm(props: {
     // From here on the text stays as it is: this is what gets saved.
     setWorking(true);
     try {
-      if (await pathTaken()) return;
+      if (suggestion.number === null && (await pathTaken())) return sayPathTaken();
       await suggestion.save();
     } catch (error) {
       toast.error(errorMessage(error));

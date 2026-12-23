@@ -181,8 +181,18 @@ export const changeSetPutPageSchema = z
      * when that is no longer so. Without it, the file replaces what is there.
      */
     itemVersion: z.string().min(1).max(100).nullable().optional(),
+    /**
+     * Only as a new page: the save fails with `path_taken` when the change
+     * set or the space has a page at `path`. A page that the change set or a
+     * live move took away from there is no obstacle.
+     */
+    createOnly: z.boolean().optional(),
   })
-  .refine((value) => value.pageId || value.path, { message: "Give pageId or path", path: ["path"] });
+  .refine((value) => value.pageId || value.path, { message: "Give pageId or path", path: ["path"] })
+  .refine((value) => !value.createOnly || !value.pageId, {
+    message: "A new page has no pageId",
+    path: ["pageId"],
+  });
 
 /**
  * 409 `item_changed`: someone else changed the page in the change set since

@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { unzipSync } from "fflate";
 import { pageUrl } from "@hub/shared/handbook/paths";
 import { config } from "../../../config";
@@ -10,6 +10,7 @@ import { saveUpload } from "../files";
 import type { Principal } from "../principal";
 import { pages } from "../schema";
 import { requireAbility, spaceContext } from "../spaces/access";
+import { spaceVisibility } from "../spaces/visibility";
 import {
   convertNotionExport,
   exportFiles,
@@ -147,13 +148,14 @@ export async function importNotionExport(
   const planned = convertNotionExport(input.entries, { space, schema: context.schema, fileUrls: new Map() });
   if (planned.pages.length === 0) throw badRequest("The export has no pages to import");
 
+  // Said before anything is uploaded, as far as the person sees the pages. Each page is checked again when it is put in.
   const taken = await db
     .select({ path: pages.path })
     .from(pages)
     .where(
       and(
         eq(pages.spaceId, context.space.id),
-        isNull(pages.deletedAt),
+        spaceVisibility(context).livePages(),
         inArray(
           pages.path,
           planned.pages.map((page) => page.path),
@@ -201,7 +203,11 @@ export async function importNotionExport(
   });
   try {
     for (const page of conversion.pages) {
-      await putPage(db, principal, changeSet.number, { path: page.path, markdown: page.markdown });
+      await putPage(db, principal, changeSet.number, {
+        path: page.path,
+        markdown: page.markdown,
+        createOnly: true,
+      });
     }
     if (input.submit !== false) await submitChangeSet(db, principal, changeSet.number);
   } catch (error) {

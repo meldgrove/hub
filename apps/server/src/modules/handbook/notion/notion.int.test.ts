@@ -6,7 +6,14 @@ import { asc, eq } from "drizzle-orm";
 import { zipSync } from "fflate";
 import { getDb } from "../../../db/client";
 import { enableModule } from "../../../core/modules";
-import { createTeam, createUser, mergeChangeSet, request, resetDatabase } from "../../../test/handbook";
+import {
+  createPage,
+  createTeam,
+  createUser,
+  mergeChangeSet,
+  request,
+  resetDatabase,
+} from "../../../test/handbook";
 import { runCli } from "../../../cli";
 import { changeSetItems, changeSets, files, pages, spaceMembers, spaces, spaceTeams } from "../schema";
 
@@ -214,6 +221,49 @@ describe("moving a Notion export into a space with the commands", () => {
     ).toBe(1);
     expect(errors.join("")).toContain("No such space");
     expect(await getDb().select().from(changeSets)).toHaveLength(1);
+  });
+
+  it("changes no page that appears at one of its paths while it runs", async () => {
+    await setUp();
+    const [space] = await getDb().select().from(spaces).where(eq(spaces.slug, "money"));
+    // Someone adds the page after the import has looked for taken paths.
+    const service = await import("../changes/service");
+    const { createChangeSet } = service;
+    vi.spyOn(service, "createChangeSet").mockImplementation(async (...args) => {
+      await createPage(space!, { title: "Policy" });
+      return createChangeSet(...args);
+    });
+    const code = await runCli([
+      "handbook",
+      "import-notion",
+      zipFile,
+      "--space",
+      "money",
+      "--as",
+      "owner@example.org",
+    ]);
+    expect(code).toBe(1);
+    expect(errors.join("")).toContain("A page with the path “policy” exists already");
+    expect(await getDb().select().from(changeSets)).toMatchObject([{ status: "closed" }]);
+    expect(await getDb().select().from(changeSetItems)).toMatchObject([{ path: "home", action: "create" }]);
+  });
+
+  it("does not name a draft that the person may not see", async () => {
+    await setUp();
+    const [space] = await getDb().select().from(spaces).where(eq(spaces.slug, "money"));
+    await createPage(space!, { title: "Policy", markdown: "---\ntitle: Policy\nstatus: draft\n---\n" });
+    const code = await runCli([
+      "handbook",
+      "import-notion",
+      zipFile,
+      "--space",
+      "money",
+      "--as",
+      "reader@example.org",
+      "--dry-run",
+    ]);
+    expect(errors).toEqual([]);
+    expect(code).toBe(0);
   });
 
   it("refuses its commands while the Handbook is off", async () => {

@@ -149,6 +149,7 @@ describe("MCP server", () => {
       markdown: "---\ntitle: X\n---\n",
     });
     expect(duplicate.isError).toBe(true);
+    expect(duplicate.content[0]!.text).toContain("use write_page or edit_page");
 
     const read = await data(token, "read_page", { page: "it/laptop", change_set: number });
     expect(read).toMatchObject({ inChangeSet: false, revision: 1 });

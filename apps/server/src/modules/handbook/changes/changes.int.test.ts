@@ -12,7 +12,7 @@ import {
   request,
   resetDatabase,
 } from "../../../test/handbook";
-import { lockPage, saveLivePage } from "../pages/core";
+import { lockPage, moveLivePage, saveLivePage } from "../pages/core";
 
 vi.mock("../../../auth/resolve", () => import("../../../test/resolve-mock"));
 
@@ -841,6 +841,92 @@ describe("change sets", () => {
     const rows = await getDb().select({ id: pages.id, path: pages.path }).from(pages);
     expect(rows.find((row) => row.id === laptop.id)?.path).toBe("archive/laptop");
     expect(rows.map((row) => row.path).sort()).toEqual(["archive", "archive/laptop", "laptop"]);
+  });
+
+  describe("a page put in only as a new one", () => {
+    /** A change set of the reader, and what someone who writes a new page sends. */
+    async function started() {
+      const people = await setup();
+      const created = await request("POST", "/api/v1/handbook/change-sets", {
+        userId: people.reader.id,
+        body: { space: "it", title: "New page" },
+      });
+      const url = `/api/v1/handbook/change-sets/${created.body.number as number}`;
+      const create = (path: string) =>
+        request("PUT", `${url}/pages`, {
+          userId: people.reader.id,
+          body: { path, markdown: file("New", "new\n"), createOnly: true },
+        });
+      const items = async () => (await request("GET", url, { userId: people.reader.id })).body.items;
+      return { ...people, url, create, items };
+    }
+
+    it("never changes a live page, nor one the change set adds, changes or deletes", async () => {
+      const { reader, laptop, url, create, items } = await started();
+      const taken = { code: "path_taken", message: "A page with the path “laptop” exists already" };
+      const onLive = await create("laptop");
+      expect(onLive.status).toBe(409);
+      expect(onLive.body.error).toEqual(taken);
+      expect(await items()).toEqual([]);
+
+      expect((await create("guide")).body.items).toMatchObject([{ path: "guide", action: "create" }]);
+      expect((await create("guide")).body.error.code).toBe("path_taken");
+
+      const body = { pageId: laptop.id, markdown: laptop.markdown.replace("one", "ONE") };
+      expect((await request("PUT", `${url}/pages`, { userId: reader.id, body })).status).toBe(200);
+      const changed = await items();
+      expect((await create("laptop")).body.error).toEqual(taken);
+      expect(await items()).toEqual(changed);
+
+      const removed = await request("POST", `${url}/pages/${laptop.id}/delete`, { userId: reader.id });
+      expect(removed.status).toBe(200);
+      const deleted = await items();
+      expect((await create("laptop")).body.error).toEqual(taken);
+      expect(await items()).toEqual(deleted);
+    });
+
+    it("takes a path that a page left, in the change set or live", async () => {
+      const { reader, space, laptop, url, create } = await started();
+      const phone = await createPage(space, { title: "Phone" });
+      const move = { userId: reader.id, body: { path: "notebook" } };
+      expect((await request("POST", `${url}/pages/${laptop.id}/move`, move)).status).toBe(200);
+      expect((await create("laptop")).status).toBe(200);
+
+      await getDb().transaction(async (tx) => {
+        const page = await lockPage(tx, phone.id);
+        const author = { userId: null, via: "web" as const, clientName: null };
+        await moveLivePage(tx, { space, page, newPath: "mobile", author });
+      });
+      // The old address leads to the moved page until a new one takes it.
+      const redirected = await request("GET", "/api/v1/handbook/spaces/it/pages/by-path?path=phone", {
+        userId: reader.id,
+      });
+      expect(redirected.body.path).toBe("mobile");
+      expect((await create("phone")).status).toBe(200);
+    });
+
+    it("says no more about a draft than a save without it does", async () => {
+      const { reader, space, url, create } = await started();
+      await createPage(space, { title: "Plan", markdown: "---\ntitle: Plan\nstatus: draft\n---\n" });
+      for (const [path, status] of [
+        ["plan", 404],
+        ["plan/part", 422],
+      ] as const) {
+        const only = await create(path);
+        const usual = await request("PUT", `${url}/pages`, {
+          userId: reader.id,
+          body: { path, markdown: file("New") },
+        });
+        expect(only.status).toBe(status);
+        expect(only.body).toEqual(usual.body);
+      }
+    });
+
+    it("needs a path and no page", async () => {
+      const { reader, laptop, url } = await started();
+      const body = { pageId: laptop.id, path: "guide", markdown: file("New"), createOnly: true };
+      expect((await request("PUT", `${url}/pages`, { userId: reader.id, body })).status).toBe(422);
+    });
   });
 
   it("finds an item by the path its page was moved to live", async () => {
