@@ -423,6 +423,20 @@ describe("Logbook forms", () => {
       expect(await within(dialog).findByText(fields.personalDataConfirmed)).toBeVisible();
     });
 
+    it("names people that are loaded only after the dialog opened", async () => {
+      const choices = { ...proposal.choices, consentGiversForOneWay: [sam.id] };
+      const server = serve(at({ reversibility: "two_way", choices }, { changeReversibility: true }));
+      let load = () => {};
+      server.routes["GET /logbook/options"] = () =>
+        new Promise((resolve) => (load = () => resolve({ body: { ...options, people: [sam] } })));
+      openApp("/logbook/LB-7");
+      const { dialog } = await open("Make one-way");
+      load();
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      await user.click(within(dialog).getByRole("combobox"));
+      expect(await screen.findByText("Sam Example")).toBeInTheDocument();
+    });
+
     it("keeps a rejection when the proposer withdraws, and asks before leaving", async () => {
       const server = serve(at({}, { reject: true }));
       const app = openApp("/logbook/LB-7");

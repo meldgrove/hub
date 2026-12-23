@@ -407,6 +407,13 @@ function Deadlines({ entry, proposal }: Props) {
   );
 }
 
+/** People as options of a picker; read inside the dialog, which may open before they are loaded. */
+function usePeopleOptions(ids: string[]) {
+  const people = useOptions().data?.people ?? [];
+  const names = new Map(people.map((person) => [person.id, person.name]));
+  return ids.map((id) => ({ value: id, label: names.get(id) ?? id }));
+}
+
 function PersonPicker(props: {
   label: string;
   ids: string[];
@@ -415,13 +422,12 @@ function PersonPicker(props: {
   error?: string;
 }) {
   const t = useT(messages);
-  const people = useOptions().data?.people ?? [];
-  const names = new Map(people.map((person) => [person.id, person.name]));
+  const options = usePeopleOptions(props.ids);
   return (
     <Field data-invalid={props.error ? true : undefined}>
       <FieldLabel>{props.label}</FieldLabel>
       <OptionPicker
-        options={props.ids.map((id) => ({ value: id, label: names.get(id) ?? id }))}
+        options={options}
         value={props.value ? [props.value] : []}
         onChange={(value) => props.onChange(value[0] ?? "")}
         placeholder={t("choose")}
@@ -434,11 +440,36 @@ function PersonPicker(props: {
   );
 }
 
+function ConsentGiversPicker(props: {
+  ids: string[];
+  value: string[];
+  onChange: (value: string[]) => void;
+  error?: string;
+}) {
+  const t = useT(messages);
+  const options = usePeopleOptions(props.ids);
+  return (
+    <Field data-invalid={props.error ? true : undefined}>
+      <FieldLabel>{t("consentGivers")}</FieldLabel>
+      <OptionPicker
+        multiple
+        options={options}
+        value={props.value}
+        onChange={props.onChange}
+        placeholder={t("choose")}
+        searchPlaceholder={t("searchPeople")}
+        emptyText={t("nothingFound")}
+        clearLabel={t("remove")}
+      />
+      <FieldDescription>{t("consentGiversHint")}</FieldDescription>
+      {props.error ? <FieldError>{props.error}</FieldError> : null}
+    </Field>
+  );
+}
+
 function People({ entry, proposal }: Props) {
   const t = useT(messages);
   const act = useAct();
-  const people = useOptions().data?.people ?? [];
-  const names = new Map(people.map((person) => [person.id, person.name]));
   const { permissions, choices } = proposal;
   const groups: { role: "consent_giver" | "feedback_giver"; title: string }[] = [
     ...(proposal.reversibility === "one_way"
@@ -668,26 +699,12 @@ function People({ entry, proposal }: Props) {
                         required
                         error={form.problem("reversibilityReason")}
                       />
-                      <Field data-invalid={form.problem("consentGiverIds") ? true : undefined}>
-                        <FieldLabel>{t("consentGivers")}</FieldLabel>
-                        <OptionPicker
-                          multiple
-                          options={choices.consentGiversForOneWay.map((id) => ({
-                            value: id,
-                            label: names.get(id) ?? id,
-                          }))}
-                          value={form.values.consentGiverIds}
-                          onChange={(consentGiverIds) => form.set({ consentGiverIds })}
-                          placeholder={t("choose")}
-                          searchPlaceholder={t("searchPeople")}
-                          emptyText={t("nothingFound")}
-                          clearLabel={t("remove")}
-                        />
-                        <FieldDescription>{t("consentGiversHint")}</FieldDescription>
-                        {form.problem("consentGiverIds") ? (
-                          <FieldError>{form.problem("consentGiverIds")}</FieldError>
-                        ) : null}
-                      </Field>
+                      <ConsentGiversPicker
+                        ids={choices.consentGiversForOneWay}
+                        value={form.values.consentGiverIds}
+                        onChange={(consentGiverIds) => form.set({ consentGiverIds })}
+                        error={form.problem("consentGiverIds")}
+                      />
                     </>
                   ) : null}
                   {confirmation(form)}
