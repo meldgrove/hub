@@ -46,7 +46,7 @@ function When({ iso }: { iso: string }) {
 }
 
 /** The personal-data confirmation of a dialog. */
-function Confirmation({ form }: { form: DialogForm<{ personalDataConfirmed: boolean }> }) {
+function confirmation(form: DialogForm<{ personalDataConfirmed: boolean }>) {
   return (
     <PersonalDataCheckbox
       checked={form.values.personalDataConfirmed}
@@ -57,26 +57,28 @@ function Confirmation({ form }: { form: DialogForm<{ personalDataConfirmed: bool
 }
 
 /** The reason a change of the people needs, with the confirmation. */
-function Reason(props: {
-  form: DialogForm<{ reason: string; personalDataConfirmed: boolean }>;
-  required?: boolean;
-}) {
-  const t = useT(messages);
-  const { form } = props;
+function reason(form: DialogForm<{ reason: string; personalDataConfirmed: boolean }>, required = false) {
   return (
     <>
-      <TextField
-        label={t("reason")}
-        description={t("reasonRequired")}
+      <ReasonField
         value={form.values.reason}
-        onChange={(reason) => form.set({ reason })}
-        rows={2}
-        required={props.required}
+        onChange={(value) => form.set({ reason: value })}
+        required={required}
         error={form.problem("reason")}
       />
-      <Confirmation form={form} />
+      {confirmation(form)}
     </>
   );
+}
+
+function ReasonField(props: {
+  value: string;
+  onChange: (value: string) => void;
+  required: boolean;
+  error?: string;
+}) {
+  const t = useT(messages);
+  return <TextField label={t("reason")} description={t("reasonRequired")} rows={2} {...props} />;
 }
 
 /** A dialog asking for a text, with the personal-data confirmation. */
@@ -118,7 +120,7 @@ function TextDialog(props: {
               form.problem("note")
             }
           />
-          <Confirmation form={form} />
+          {confirmation(form)}
         </>
       )}
     </FormDialog>
@@ -196,7 +198,7 @@ function Draft({ entry, proposal }: Props) {
             initial={{ personalDataConfirmed: false }}
             onSubmit={(values) => act("post", `/proposals/${entry.id}/submit`, values)}
           >
-            {(form) => <Confirmation form={form} />}
+            {(form) => confirmation(form)}
           </FormDialog>
           <Button variant="ghost" size="sm" onClick={() => setDiscarding(true)}>
             <Trash2 />
@@ -486,7 +488,7 @@ function People({ entry, proposal }: Props) {
                       onChange={(deciderId) => form.set({ deciderId })}
                       error={form.problem("deciderId")}
                     />
-                    {proposal.deciderChange.reasonRequired ? <Reason form={form} /> : null}
+                    {proposal.deciderChange.reasonRequired ? reason(form) : null}
                   </>
                 )}
               </FormDialog>
@@ -537,7 +539,7 @@ function People({ entry, proposal }: Props) {
                             })
                           }
                         >
-                          {(form) => (participant.removal.reasonRequired ? <Reason form={form} /> : null)}
+                          {(form) => (participant.removal.reasonRequired ? reason(form) : null)}
                         </FormDialog>
                       ) : null}
                       {participant.replacements.length > 0 ? (
@@ -567,7 +569,7 @@ function People({ entry, proposal }: Props) {
                                 onChange={(replacementId) => form.set({ replacementId })}
                                 error={form.problem("replacementId")}
                               />
-                              <Reason form={form} required />
+                              {reason(form, true)}
                             </>
                           )}
                         </FormDialog>
@@ -688,7 +690,7 @@ function People({ entry, proposal }: Props) {
                       </Field>
                     </>
                   ) : null}
-                  <Confirmation form={form} />
+                  {confirmation(form)}
                 </>
               )}
             </FormDialog>
@@ -750,7 +752,7 @@ function Responses({ entry, proposal }: Props) {
                     rows={2}
                     error={form.problem("text")}
                   />
-                  {form.values.text ? <Confirmation form={form} /> : null}
+                  {form.values.text ? confirmation(form) : null}
                 </>
               )}
             </FormDialog>
@@ -984,7 +986,7 @@ function Versions({ entry, proposal }: Props) {
             title={t("newVersion")}
             description={t("newVersionHint")}
             submitLabel={t("newVersion")}
-            done={t("versionAdded", { number: proposal.currentVersion + 1 })}
+            done={t("versionAdded")}
             initial={{ proposalText: current?.text ?? "", changeNote: "", personalDataConfirmed: false }}
             onSubmit={(values) =>
               act("post", `/proposals/${entry.id}/versions`, {
@@ -1010,7 +1012,7 @@ function Versions({ entry, proposal }: Props) {
                   rows={2}
                   error={form.problem("changeNote")}
                 />
-                <Confirmation form={form} />
+                {confirmation(form)}
               </>
             )}
           </FormDialog>

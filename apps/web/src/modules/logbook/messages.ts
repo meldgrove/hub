@@ -125,7 +125,7 @@ export const messages = defineMessages({
     changeNote: "What changed",
     newVersion: "New version",
     newVersionHint: "Everyone sees the new version. On a one-way proposal, every Go must be given again.",
-    versionAdded: "Version {number} added",
+    versionAdded: "New version added",
     deadlines: "Deadlines",
     feedbackDeadline: "Feedback deadline",
     objectionDeadline: "Objection deadline",
@@ -522,7 +522,7 @@ export const messages = defineMessages({
     newVersion: "Neue Version",
     newVersionHint:
       "Alle sehen die neue Version. Bei einem Einweg-Vorschlag muss jedes Go neu gegeben werden.",
-    versionAdded: "Version {number} hinzugefügt",
+    versionAdded: "Neue Version hinzugefügt",
     deadlines: "Fristen",
     feedbackDeadline: "Feedback-Frist",
     objectionDeadline: "Einwand-Frist",

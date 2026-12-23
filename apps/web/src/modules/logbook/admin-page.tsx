@@ -31,18 +31,31 @@ import { FormDialog, FormDialogs, type DialogForm } from "./form-dialog";
 import { problemOf, SelectField, TextInputField } from "./form-fields";
 import { messages } from "./messages";
 
-function TagName({ form }: { form: DialogForm<{ name: string }> }) {
+function tagName(form: DialogForm<{ name: string }>) {
+  return (
+    <TagName value={form.values.name} onChange={(name) => form.set({ name })} error={form.problem("name")} />
+  );
+}
+
+function TagName({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
   const t = useT(messages);
-  const error = form.problem("name");
   return (
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor="logbook-tag-name">{t("tagName")}</FieldLabel>
       <Input
         id="logbook-tag-name"
-        value={form.values.name}
+        value={value}
         required
         maxLength={40}
-        onChange={(event) => form.set({ name: event.target.value })}
+        onChange={(event) => onChange(event.target.value)}
       />
       {error ? <FieldError>{error}</FieldError> : null}
     </Field>
@@ -80,7 +93,7 @@ function TagsCard({ tags }: { tags: TagList["items"] }) {
             initial={{ name: "" }}
             onSubmit={(values) => act("post", "/admin/tags", values)}
           >
-            {(form) => <TagName form={form} />}
+            {tagName}
           </FormDialog>
         </div>
         {tags.length === 0 ? (
@@ -120,7 +133,7 @@ function TagsCard({ tags }: { tags: TagList["items"] }) {
                       initial={{ name: tag.name }}
                       onSubmit={(values) => act("patch", `/admin/tags/${tag.id}`, values)}
                     >
-                      {(form) => <TagName form={form} />}
+                      {tagName}
                     </FormDialog>
                     <Button size="sm" variant="ghost" onClick={() => void toggle(tag.id, !tag.active)}>
                       {tag.active ? t("deactivate") : t("activate")}

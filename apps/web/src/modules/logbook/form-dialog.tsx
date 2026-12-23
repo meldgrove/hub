@@ -44,7 +44,11 @@ function problemsOf(error: unknown): Problems {
 export type DialogForm<V> = {
   values: V;
   set: (change: Partial<V>) => void;
-  /** The message about a field; one nobody asks for shows above the buttons. */
+  /**
+   * The message about a field; one nobody asks for shows above the buttons.
+   * Ask while rendering the dialog's children, not in a component of them:
+   * that renders later, and the message would show in both places.
+   */
   problem: (field: string) => string | undefined;
 };
 

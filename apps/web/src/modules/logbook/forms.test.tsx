@@ -408,6 +408,21 @@ describe("Logbook forms", () => {
       expect(within(dialog).getByRole("textbox")).toHaveValue("Typed for an hour");
     });
 
+    it("a dialog says once what is wrong with a field", async () => {
+      const server = serve(at({ status: "feedback" }, { giveFeedback: true }));
+      const fields = { personalDataConfirmed: "Confirm that the text has no personal data" };
+      server.routes[`POST /logbook/proposals/${ENTRY}/responses`] = () => ({
+        status: 422,
+        body: { error: { code: "validation_error", message: "Check the highlighted fields", fields } },
+      });
+      openApp("/logbook/LB-7");
+      const { dialog } = await open("Give feedback");
+      write(dialog);
+      fireEvent.submit(dialog.querySelector("form")!);
+      // In one place only: a second one makes findByText fail.
+      expect(await within(dialog).findByText(fields.personalDataConfirmed)).toBeVisible();
+    });
+
     it("keeps a rejection when the proposer withdraws, and asks before leaving", async () => {
       const server = serve(at({}, { reject: true }));
       const app = openApp("/logbook/LB-7");
@@ -487,8 +502,11 @@ describe("Logbook forms", () => {
       server.routes["GET /logbook/entries/LB-7"] = () => ({ body: at({ status: "feedback" }) });
       later(61_000);
       await returnToTab(app.client);
-      // The redirect would come a moment after the read.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      await waitFor(() =>
+        expect(app.client.getQueryData<EntryDetail>(["logbook", "entry", "LB-7"])?.status).toBe("feedback"),
+      );
+      // The redirect would come with the next render.
+      await act(() => Promise.resolve());
       expect(app.router.state.location.pathname).toBe("/logbook/LB-7/edit");
       expect(screen.getByLabelText(/^Title/)).toHaveValue("Typed for an hour");
     });
