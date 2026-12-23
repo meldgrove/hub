@@ -35,7 +35,9 @@ type Values = {
   personalDataConfirmed: boolean;
 };
 
-function DecideForm({ entry, proposal }: { entry: EntryDetail; proposal: ProposalView }) {
+/** `version`: the one the decision is written on. The server refuses it once there is a newer one. */
+function DecideForm(props: { entry: EntryDetail; proposal: ProposalView; version: number }) {
+  const { entry, proposal, version } = props;
   const t = useT(messages);
   const tc = useT(common);
   const act = useAct();
@@ -51,7 +53,7 @@ function DecideForm({ entry, proposal }: { entry: EntryDetail; proposal: Proposa
       rationale: entry.rationale,
       objectionHandling: "",
       effectiveDate: "",
-      version: proposal.currentVersion,
+      version,
       personalDataConfirmed: false,
     },
   });
@@ -113,6 +115,13 @@ function DecideForm({ entry, proposal }: { entry: EntryDetail; proposal: Proposa
         description={t("effectiveDateHint")}
       />
       <PersonalDataField form={form} />
+      {proposal.currentVersion !== version ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {t("newVersionWhileDeciding", { number: proposal.currentVersion })}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {problem ? (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
@@ -138,11 +147,15 @@ function DecideView({ entry }: { entry: EntryDetail }) {
   const tc = useT(common);
   const ref = formatEntryRef(entry.number);
   const proposal = entry.proposal;
+  // Once open, the form stays, whatever is read later: a new version or another decider never
+  // takes the typed text away.
+  const [version, setVersion] = useState<number | null>(null);
+  if (version === null && proposal?.permissions.publish) setVersion(proposal.currentVersion);
   return (
     <Page className="max-w-3xl">
       <PageHeader
         title={t("decideTitle", { ref })}
-        description={t("decideHint", { number: proposal?.currentVersion ?? 1 })}
+        description={t("decideHint", { number: version ?? proposal?.currentVersion ?? 1 })}
         actions={
           <Button asChild variant="outline" size="sm">
             <Link to="/logbook/$ref" params={{ ref }}>
@@ -158,8 +171,8 @@ function DecideView({ entry }: { entry: EntryDetail }) {
           {proposal ? <PlainText text={proposal.question} /> : null}
         </CardContent>
       </Card>
-      {proposal && proposal.permissions.publish ? (
-        <DecideForm entry={entry} proposal={proposal} />
+      {proposal && version !== null ? (
+        <DecideForm entry={entry} proposal={proposal} version={version} />
       ) : (
         <Alert>
           <AlertDescription>{t("notReadyToDecide")}</AlertDescription>

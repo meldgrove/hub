@@ -27,22 +27,24 @@ import { loadError } from "@/lib/query";
 import { useSchemaResolver } from "@/lib/validation";
 import { timeZones } from "@/lib/time-zones";
 import { useAct, useAdminTags, useProcessSettings } from "./api";
-import { FormDialog } from "./form-dialog";
+import { FormDialog, FormDialogs, type DialogForm } from "./form-dialog";
 import { problemOf, SelectField, TextInputField } from "./form-fields";
 import { messages } from "./messages";
 
-function TagName(props: { label: string; value: string; onChange: (value: string) => void; error?: string }) {
+function TagName({ form }: { form: DialogForm<{ name: string }> }) {
+  const t = useT(messages);
+  const error = form.problem("name");
   return (
-    <Field data-invalid={props.error ? true : undefined}>
-      <FieldLabel htmlFor="logbook-tag-name">{props.label}</FieldLabel>
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor="logbook-tag-name">{t("tagName")}</FieldLabel>
       <Input
         id="logbook-tag-name"
-        value={props.value}
+        value={form.values.name}
         required
         maxLength={40}
-        onChange={(event) => props.onChange(event.target.value)}
+        onChange={(event) => form.set({ name: event.target.value })}
       />
-      {props.error ? <FieldError>{props.error}</FieldError> : null}
+      {error ? <FieldError>{error}</FieldError> : null}
     </Field>
   );
 }
@@ -50,7 +52,6 @@ function TagName(props: { label: string; value: string; onChange: (value: string
 function TagsCard({ tags }: { tags: TagList["items"] }) {
   const t = useT(messages);
   const act = useAct();
-  const [name, setName] = useState("");
   const toggle = (id: string, active: boolean) =>
     act("patch", `/admin/tags/${id}`, { active }).then(
       () => toast.success(t("tagSaved")),
@@ -76,12 +77,10 @@ function TagsCard({ tags }: { tags: TagList["items"] }) {
             title={t("newTag")}
             submitLabel={t("addTag")}
             done={t("tagSaved")}
-            onOpen={() => setName("")}
-            onSubmit={() => act("post", "/admin/tags", { name })}
+            initial={{ name: "" }}
+            onSubmit={(values) => act("post", "/admin/tags", values)}
           >
-            {(problem) => (
-              <TagName label={t("tagName")} value={name} onChange={setName} error={problem("name")} />
-            )}
+            {(form) => <TagName form={form} />}
           </FormDialog>
         </div>
         {tags.length === 0 ? (
@@ -118,17 +117,10 @@ function TagsCard({ tags }: { tags: TagList["items"] }) {
                       title={t("rename")}
                       submitLabel={t("rename")}
                       done={t("tagSaved")}
-                      onOpen={() => setName(tag.name)}
-                      onSubmit={() => act("patch", `/admin/tags/${tag.id}`, { name })}
+                      initial={{ name: tag.name }}
+                      onSubmit={(values) => act("patch", `/admin/tags/${tag.id}`, values)}
                     >
-                      {(problem) => (
-                        <TagName
-                          label={t("tagName")}
-                          value={name}
-                          onChange={setName}
-                          error={problem("name")}
-                        />
-                      )}
+                      {(form) => <TagName form={form} />}
                     </FormDialog>
                     <Button size="sm" variant="ghost" onClick={() => void toggle(tag.id, !tag.active)}>
                       {tag.active ? t("deactivate") : t("activate")}
@@ -243,7 +235,9 @@ export function LogbookAdminPage() {
       ) : !tags.data ? (
         <LoadingState />
       ) : (
-        <TagsCard tags={tags.data.items} />
+        <FormDialogs>
+          <TagsCard tags={tags.data.items} />
+        </FormDialogs>
       )}
     </Page>
   );

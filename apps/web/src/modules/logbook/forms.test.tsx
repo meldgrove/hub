@@ -363,4 +363,158 @@ describe("Logbook forms", () => {
     expect(field).toBeInTheDocument();
     expect(field).toHaveValue("Typed for an hour");
   });
+
+  describe("when someone else moves the proposal on", () => {
+    const at = (change: Partial<ProposalView>, may: Partial<ProposalPermissions> = {}) => {
+      const next = { ...proposal, ...change, permissions: { ...permissions, publish: false, ...may } };
+      return entry({ type: "decision", status: next.status, isProposal: true, proposal: next });
+    };
+    /** The page reads the entry again; resolves when it shows `sign` of the new state. */
+    const readAgain = async (app: ReturnType<typeof openApp>, server: Server, detail: EntryDetail) => {
+      server.routes["GET /logbook/entries/LB-7"] = () => ({ body: detail });
+      later(61_000);
+      await returnToTab(app.client);
+      await waitFor(() => expect(document.body).toHaveTextContent(NEW_STATE));
+    };
+    type Server = ReturnType<typeof serve>;
+    const NEW_STATE = "The new question";
+    const question = NEW_STATE;
+    const open = async (button: string) => {
+      const trigger = await screen.findByRole("button", { name: button });
+      fireEvent.click(trigger);
+      const dialog = await screen.findByRole("dialog");
+      return { trigger, dialog };
+    };
+    const write = (dialog: HTMLElement) =>
+      fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Typed for an hour" } });
+    const sam = { id: "0f1e2d3c-4b5a-4c6d-8e7f-9a0b1c2d3e4f", name: "Sam Example" };
+
+    it("keeps feedback when the objection round starts, also once the server refused it", async () => {
+      const server = serve(at({ status: "feedback" }, { giveFeedback: true }));
+      const app = openApp("/logbook/LB-7");
+      const { trigger, dialog } = await open("Give feedback");
+      write(dialog);
+      await readAgain(app, server, at({ question }));
+      expect(trigger).not.toBeInTheDocument();
+      expect(within(dialog).getByRole("textbox")).toHaveValue("Typed for an hour");
+
+      const message = "Feedback is possible in the feedback phase";
+      server.routes[`POST /logbook/proposals/${ENTRY}/responses`] = () => ({
+        status: 403,
+        body: { error: { code: "forbidden", message } },
+      });
+      fireEvent.submit(dialog.querySelector("form")!);
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+      expect(within(dialog).getByRole("textbox")).toHaveValue("Typed for an hour");
+    });
+
+    it("keeps a rejection when the proposer withdraws, and asks before leaving", async () => {
+      const server = serve(at({}, { reject: true }));
+      const app = openApp("/logbook/LB-7");
+      const { dialog } = await open("Reject");
+      write(dialog);
+      await readAgain(app, server, at({ question, status: "withdrawn" }));
+      expect(within(dialog).getByRole("textbox")).toHaveValue("Typed for an hour");
+      act(() => void app.router.navigate({ to: "/tasks" }));
+      expect(await screen.findByRole("alertdialog", { name: "Leave without saving?" })).toBeInTheDocument();
+    });
+
+    it("keeps the reason to remove somebody who is gone from the list, and still names them", async () => {
+      const participants: ProposalView["participants"] = [
+        {
+          person: sam,
+          role: "consent_giver",
+          hasAccess: true,
+          state: "waiting",
+          removal: { ok: true, code: null, reasonRequired: true },
+          replacements: [],
+        },
+      ];
+      const server = serve(at({ reversibility: "one_way", participants }));
+      const app = openApp("/logbook/LB-7");
+      const { dialog } = await open("Remove");
+      write(dialog);
+      await readAgain(app, server, at({ question, reversibility: "one_way" }));
+      fireEvent.click(within(dialog).getByRole("checkbox"));
+      fireEvent.submit(dialog.querySelector("form")!);
+      await waitFor(() =>
+        expect(server.requests).toContainEqual({
+          method: "POST",
+          path: `/logbook/proposals/${ENTRY}/participants/remove`,
+          body: {
+            personId: sam.id,
+            role: "consent_giver",
+            reason: "Typed for an hour",
+            personalDataConfirmed: true,
+          },
+        }),
+      );
+    });
+
+    it("gives the Go on the version that was read, and says that there is a new one", async () => {
+      const server = serve(at({}, { go: true }));
+      const app = openApp("/logbook/LB-7");
+      const { dialog } = await open("Give your Go");
+      await readAgain(app, server, at({ question, currentVersion: 2 }, { go: true }));
+      expect(within(dialog).getByRole("alert")).toHaveTextContent("Version 2 was added");
+      fireEvent.submit(dialog.querySelector("form")!);
+      await waitFor(() =>
+        expect(server.requests).toContainEqual(
+          expect.objectContaining({
+            path: `/logbook/proposals/${ENTRY}/go`,
+            body: { version: 1, text: null, personalDataConfirmed: false },
+          }),
+        ),
+      );
+    });
+
+    it("keeps a decision when a new version arrives, and says so", async () => {
+      const server = serve(at({}, { publish: true }));
+      const app = openApp("/logbook/LB-7/decide");
+      fireEvent.change(await screen.findByLabelText(/^Rationale/), {
+        target: { value: "Typed for an hour" },
+      });
+      await readAgain(app, server, at({ question, currentVersion: 2 }));
+      expect(screen.getByLabelText(/^Rationale/)).toHaveValue("Typed for an hour");
+      expect(screen.getByRole("alert")).toHaveTextContent("Version 2 was added");
+      expect(screen.getByText(/Publish the decision on version 1/)).toBeInTheDocument();
+    });
+
+    it("keeps a draft's text when it was submitted in another tab", async () => {
+      const server = serve(at({ status: "draft" }));
+      const app = openApp("/logbook/LB-7/edit");
+      fireEvent.change(await screen.findByLabelText(/^Title/), { target: { value: "Typed for an hour" } });
+      server.routes["GET /logbook/entries/LB-7"] = () => ({ body: at({ status: "feedback" }) });
+      later(61_000);
+      await returnToTab(app.client);
+      // The redirect would come a moment after the read.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(app.router.state.location.pathname).toBe("/logbook/LB-7/edit");
+      expect(screen.getByLabelText(/^Title/)).toHaveValue("Typed for an hour");
+    });
+  });
+
+  it("a dialog starts empty each time, takes no text while sending, and gives the focus back", async () => {
+    const server = serve(entry({}));
+    let answer = (_: { body: unknown }) => {};
+    server.routes[`POST /logbook/entries/${ENTRY}/addenda`] = () =>
+      new Promise<{ body: unknown }>((resolve) => (answer = resolve));
+    openApp("/logbook/LB-7");
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const button = await screen.findByRole("button", { name: "Add an addendum" });
+    await user.click(button);
+    await user.type(within(screen.getByRole("dialog")).getByRole("textbox"), "Typed");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(button).toHaveFocus();
+
+    await user.click(button);
+    const field = within(screen.getByRole("dialog")).getByRole("textbox");
+    expect(field).toHaveValue("");
+    await user.type(field, "Typed again");
+    fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    await waitFor(() => expect(field).toBeDisabled());
+    answer({ body: {} });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 });

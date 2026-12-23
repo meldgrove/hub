@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api";
-import { FormDialog } from "./form-dialog";
+import { FormDialog, FormDialogs } from "./form-dialog";
 import { problemOf } from "./form-fields";
 
 const newVersion = "Version 2 was added after you opened the page. Reload the page and read it, then decide.";
@@ -23,13 +23,16 @@ describe("refusals of fields without a control", () => {
       deciderId: "The decider no longer has access",
     });
     render(
-      <FormDialog
-        trigger={<button type="button">Submit</button>}
-        title="Submit"
-        submitLabel="Send"
-        done="Sent"
-        onSubmit={() => Promise.reject(refusal)}
-      />,
+      <FormDialogs>
+        <FormDialog
+          trigger={<button type="button">Submit</button>}
+          title="Submit"
+          submitLabel="Send"
+          done="Sent"
+          initial={{}}
+          onSubmit={() => Promise.reject(refusal)}
+        />
+      </FormDialogs>,
     );
     await user.click(screen.getByRole("button", { name: "Submit" }));
     await user.click(screen.getByRole("button", { name: "Send" }));
