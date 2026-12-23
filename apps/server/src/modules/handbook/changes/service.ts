@@ -144,6 +144,8 @@ async function checkPathVisible(tx: DbOrTx, access: ChangeSetAccess, path: strin
   throw validationError({ path: message }, message);
 }
 
+const pathTaken = (path: string) => conflict(`A page with the path “${path}” exists already`, "path_taken");
+
 /** 409 when another page has `path` after this change set (another item, or an untouched live page). */
 async function checkPathFree(tx: DbOrTx, changeSet: ChangeSetRow, pageId: string, path: string) {
   const items = await itemsOf(tx, changeSet.id);
@@ -160,7 +162,7 @@ async function checkPathFree(tx: DbOrTx, changeSet: ChangeSetRow, pageId: string
     .from(pages)
     .where(and(eq(pages.spaceId, changeSet.spaceId), eq(pages.path, path), sql`${pages.deletedAt} is null`));
   if (live && live.id !== pageId && !items.some((item) => item.pageId === live.id)) {
-    throw conflict(`A page with the path “${path}” exists already`, "path_taken");
+    throw pathTaken(path);
   }
 }
 
@@ -250,6 +252,7 @@ export async function putPage(
     markdown: string;
     baseRevision?: number;
     itemVersion?: string | null;
+    createOnly?: boolean;
   },
 ): Promise<ItemRow | null> {
   return db.transaction(async (tx) => {
@@ -269,6 +272,7 @@ export async function putPage(
       if (target.live && !(await visibleLive(tx, access, target.live))) {
         throw notFound("No such page in this space");
       }
+      if (input.createOnly && (target.item || target.live)) throw pathTaken(input.path!);
     }
     const { item, live } = target;
     await checkItemVersion(tx, target, input.itemVersion);

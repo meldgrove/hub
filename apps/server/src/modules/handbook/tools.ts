@@ -573,24 +573,12 @@ function registerTools(server: McpServer, context: ToolContext) {
             `Change set #${change_set} belongs to the space “${changeSet.space.slug}”`,
           );
         }
-        if (await inChangeSet(api, change_set, ref)) {
-          throw new ToolInputError(
-            "This change set has a page at that path already; use write_page or edit_page",
-          );
-        }
-        const exists = await livePage(api, ref).then(
-          () => true,
-          (error: unknown) => {
-            if (error instanceof ApiCallError && error.status === 404) return false;
-            throw error;
-          },
-        );
-        if (exists) throw new ToolInputError("A page with that path exists; use write_page or edit_page");
-        const result = await api.put<ChangeSet>(`/change-sets/${change_set}/pages`, {
-          path: ref.path,
-          markdown,
-          itemVersion: null,
-        });
+        const result = await api
+          .put<ChangeSet>(`/change-sets/${change_set}/pages`, { path: ref.path, markdown, createOnly: true })
+          .catch((error: unknown) => {
+            if (!(error instanceof ApiCallError && error.code === "path_taken")) throw error;
+            throw new ToolInputError(`${error.message}; use write_page or edit_page`);
+          });
         const item = result.items.find((candidate) => candidate.path === ref.path);
         return itemResult(result, item?.pageId ?? null);
       }),
