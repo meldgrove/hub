@@ -23,7 +23,7 @@
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "fflate": "0.8.3",
-    "hono": "4.13.23",
+    "hono": "4.13.26",
     "ipaddr.js": "2.5.0",
     "jose": "6.2.19",
     "mdast-util-to-string": "4.0.0",
