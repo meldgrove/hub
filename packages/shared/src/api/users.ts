@@ -25,7 +25,7 @@ export const meSchema = z.object({
 });
 export type Me = z.infer<typeof meSchema>;
 
-/** Sent only for native IAM, via a form POST to keep the hint out of URLs. */
+/** Sent via a form POST to keep the hint out of URLs. */
 export const nativeLogoutSchema = z.object({
   url: z.url(),
   id_token_hint: z.string().min(1),

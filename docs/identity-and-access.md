@@ -8,6 +8,19 @@ uses explicit Hub assignments. A failed group check never switches modes.
 A new installation records the issuer, client ID and mode before accepting
 sign-ins. Existing installations must [review staff identities](#review-staff-identities).
 
+Opening a protected page without a local session checks the shared
+login once. With an active login and access to Hub, the requested
+page opens directly. Otherwise sign in or check the error shown.
+The app switcher, bookmarks and direct links work the same way.
+
+For Keycloak or another external provider, register `<APP_URL>/` as
+the exact post-logout redirect URI, including the final slash. **Sign
+out** ends the app session and sends this browser to the provider's
+end-session endpoint on the issuer origin. If the app cannot start
+shared sign-out, including for sessions created before the upgrade,
+sign out at the provider too. Other apps can keep their own sessions
+until notified or until those sessions expire.
+
 ## Roles
 
 | Role       | May                                                                                                                                                                                  |

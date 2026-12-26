@@ -23,6 +23,9 @@ describe("safeRedirect", () => {
 
 describe("sign-in errors", () => {
   it.each([
+    ["login_required", null],
+    ["interaction_required", null],
+    ["consent_required", null],
     ["access_denied", "noAccess"],
     ["state_not_found", "expired"],
     ["state_mismatch", "expired"],

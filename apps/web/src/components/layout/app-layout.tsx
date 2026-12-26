@@ -16,7 +16,7 @@ import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
 import { authClient, finishSignOut } from "@/lib/auth-client";
 import { useAuthConfig } from "@/lib/auth-config";
-import { queryClient } from "@/lib/query";
+import { clearForSignOut } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
 import { useModules } from "@/app/modules";
 import { adminNavigationFor, breadcrumbsFor, navigationFor, navMessages } from "@/app/navigation";
@@ -136,9 +136,9 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
   };
 
   const signOut = async () => {
-    const result = await authClient.signOut();
+    const result = await authClient.signOut({ disableRedirect: true });
     clearCalmMode();
-    queryClient.clear();
+    clearForSignOut();
     finishSignOut(result.data);
   };
 

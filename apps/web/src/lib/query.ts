@@ -37,3 +37,12 @@ export function forgetPreviousPerson(client: QueryClient) {
     person = id;
   });
 }
+
+// Clearing the cache can refetch /me. Its 401 must not start a sign-in
+// while the browser is still waiting for the provider to sign out.
+export let signingOut = false;
+
+export function clearForSignOut() {
+  signingOut = true;
+  queryClient.clear();
+}

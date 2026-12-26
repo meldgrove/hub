@@ -38,7 +38,7 @@ export function createApp() {
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...errorReportingSources()],
-        formAction: config().iamSessions ? ["'self'", config().OIDC_ISSUER] : ["'self'"],
+        formAction: ["'self'", new URL(config().OIDC_ISSUER).origin],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
@@ -124,8 +124,7 @@ export function createApp() {
   // provider-token endpoints that the Hub does not use.
   app.on(["GET", "POST"], "/api/auth/callback/oidc", jsonLimit, authHandler);
   app.post("/api/auth/sign-in/social", jsonLimit, authHandler);
-  if (config().iamSessions) app.post("/api/auth/sign-out", jsonLimit, sameOrigin, nativeLogout, authHandler);
-  else app.post("/api/auth/sign-out", jsonLimit, authHandler);
+  app.post("/api/auth/sign-out", jsonLimit, sameOrigin, nativeLogout, authHandler);
 
   // The provider ends sessions server to server (no browser, no origin).
   app.post("/api/auth/backchannel-logout", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
