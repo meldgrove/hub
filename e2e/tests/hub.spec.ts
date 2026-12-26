@@ -7,6 +7,26 @@ import { apiCall, keycloakAdmin, sidebar, signIn } from "./helpers";
  * pages, and sign-out at Keycloak ending the Hub's session.
  */
 
+test("a new Hub session reuses Keycloak and Sign out ends that login", async ({ browser }) => {
+  const page = await signIn(browser, "ada");
+  await expect(sidebar(page)).toBeVisible();
+  await page.context().clearCookies({ name: /^hub\./ });
+  const attempts: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/protocol/openid-connect/auth"))
+      attempts.push(url.searchParams.get("prompt") ?? "");
+  });
+  await page.goto("/settings?from=link#connections");
+  await expect(page.getByRole("heading", { name: "My settings" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\?from=link#connections$/);
+  expect(attempts).toEqual(["none"]);
+  await page.getByRole("button", { name: "Ada Admin", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in with Keycloak" })).toBeVisible();
+  await page.context().close();
+});
+
 test("someone in none of the groups cannot sign in", async ({ browser }) => {
   const page = await signIn(browser, "nora");
   await expect(page).toHaveURL(/\/sign-in/);

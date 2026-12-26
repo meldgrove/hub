@@ -59,10 +59,10 @@ export function watchSession(client: QueryClient, router: AnyRouter) {
     if (covered) return;
     if (hasUnsavedInput()) return setCovered({ personId: client.getQueryData<Me>(meQuery.queryKey)?.id });
     clearCalmMode();
-    const { pathname, search } = router.history.location;
+    const { pathname, search, hash } = router.history.location;
     if (!pathname.startsWith("/sign-in")) {
       client.clear();
-      void router.navigate({ to: "/sign-in", search: { redirect: pathname + search } });
+      void router.navigate({ to: "/sign-in", search: { redirect: pathname + search + hash } });
     }
   });
 }

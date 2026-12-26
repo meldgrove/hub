@@ -206,7 +206,13 @@ function createAuth() {
               };
             }
             const sid = identity.claims.sid;
-            return { data: { ...session, oidcSid: typeof sid === "string" && sid ? sid : null } };
+            return {
+              data: {
+                ...session,
+                oidcSid: typeof sid === "string" && sid ? sid : null,
+                nativeLogoutHint: tokens.idToken ? encryptSecret(tokens.idToken) : null,
+              },
+            };
           },
           after: async (session) => {
             await getDb()
