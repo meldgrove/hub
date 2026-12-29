@@ -32,9 +32,9 @@
     "@meldgrove/ui": "0.2.5",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
-    "oxlint": "1.98.0",
+    "oxlint": "1.99.0",
     "prettier": "3.10.3",
-    "sentry": "4.8.0",
+    "sentry": "4.9.0",
     "typescript": "7.1.2"
   },
   "overrides": {
