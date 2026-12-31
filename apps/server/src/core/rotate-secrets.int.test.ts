@@ -127,7 +127,12 @@ describe("rotate-secrets", () => {
     const sealed = envelope(FORMATS, "v2").encrypt(parseKeys(OLD), "ai key");
     await putSetting(getDb(), "ai", { model: "v1:ops:eu:team", apiKey: "" });
     expect(await rotate()).toMatchObject({ code: 0 });
-    for (const apiKey of ["v9:later", `${sealed.slice(0, 30)}\n${sealed.slice(30)}`, sealed.slice(1)]) {
+    for (const apiKey of [
+      "v9:later",
+      "https://example.org",
+      `${sealed.slice(0, 30)}\n${sealed.slice(30)}`,
+      sealed.slice(1),
+    ]) {
       await putSetting(getDb(), "ai", { model: "v1:ops:eu:team", apiKey });
       expect(await rotate()).toMatchObject({
         code: 1,
