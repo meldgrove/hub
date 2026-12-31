@@ -13,7 +13,7 @@ export type Rotation = {
   renewed: number;
   /** Values that already had the current key and format. */
   current: number;
-  /** Values no configured key opens, per column (`table.column`). */
+  /** Values no configured key opens or no format reads, per column (`table.column`). */
   unreadable: Record<string, number>;
   /** Rows in use or changed at the same moment; the next run takes them. */
   busy: number;
@@ -53,7 +53,8 @@ export async function rotateSecrets(db: Pool, columns: SecretColumn[], cipher: C
       for (const { id, value } of rows) {
         let changed = 0;
         const renew = (text: string) => {
-          if (!cipher.isSealed(text)) return text;
+          // Other text, such as a setting without a secret. A format this release does not know is not.
+          if (!cipher.isSealed(text) && !/^v\d+:\S*$/.test(text)) return text;
           let next: string;
           try {
             next = cipher.renew(text);
@@ -90,7 +91,7 @@ export function describeRotation({ renewed, current, unreadable, busy }: Rotatio
   const lines = [`Encrypted again: ${renewed}. Already current: ${current}.`];
   for (const [place, count] of lost)
     lines.push(
-      `No key in ENCRYPTION_KEY opens ${count} in ${place}: add its key, or enter the secret again.`,
+      `Cannot be read: ${count} in ${place}. Add the key to ENCRYPTION_KEY, or enter the secret again.`,
     );
   if (busy) lines.push(`In use or changed meanwhile: ${busy}. Run the command again.`);
   const done = lost.length === 0 && busy === 0;

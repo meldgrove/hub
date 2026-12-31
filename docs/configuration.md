@@ -24,11 +24,12 @@ The app refuses to start with the example values of `AUTH_SECRET` and
 encrypts, all of them decrypt.
 
 1. Create a key: `openssl rand -base64 32`.
-2. Set `ENCRYPTION_KEY=<new>,<old>` and restart the Hub.
+2. Set `ENCRYPTION_KEY=<new>,<old>` in `.env` and run `docker compose up -d`.
+   `docker compose restart` would keep the old value.
 3. Run `docker compose exec web node apps/server/dist/cli.mjs rotate-secrets`.
    It encrypts every stored credential again. Repeat it until it reports
-   `Encrypted again: 0`.
-4. Set `ENCRYPTION_KEY=<new>` and restart. Keep the old key for as long as you
+   `Encrypted again: 0` and nothing else to do.
+4. Set `ENCRYPTION_KEY=<new>` and run `docker compose up -d` again. Keep the old key for as long as you
    keep backups made with it.
 
 The command names what no key can open: enter that secret again, or let the

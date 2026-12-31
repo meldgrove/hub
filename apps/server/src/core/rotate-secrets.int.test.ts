@@ -56,6 +56,11 @@ async function seed() {
     `INSERT INTO switcher_pairs (id, origin, peer, issuer, proof) VALUES ('crm', 'o', 'p', 'i', $1)`,
     [encryptSecret("proof")],
   );
+  await getPool().query(
+    `INSERT INTO app_switch_links (session_id, kind, origin, peer, digest, expires_at, proof)
+     SELECT id, kind, 'o', 'p', kind, now(), proof FROM sessions, (VALUES ('a', $1), ('b', 'plain challenge')) AS links (kind, proof)`,
+    [encryptSecret("link")],
+  );
 }
 
 async function rotate() {
@@ -76,13 +81,13 @@ describe("rotate-secrets", () => {
   it("moves every stored credential to the first key, so the old one can go", async () => {
     await seed();
     const before = await sealedValues();
-    expect(before).toHaveLength(7);
+    expect(before).toHaveLength(8);
     useKeys(`${NEW},${OLD}`);
-    expect(await rotate()).toMatchObject({ code: 0, output: expect.stringContaining("Encrypted again: 7.") });
+    expect(await rotate()).toMatchObject({ code: 0, output: expect.stringContaining("Encrypted again: 8.") });
     expect(await rotate()).toMatchObject({ code: 0, output: expect.stringContaining("Encrypted again: 0.") });
     useKeys(NEW);
     const after = await sealedValues();
-    expect(after).toHaveLength(7);
+    expect(after).toHaveLength(8);
     for (const line of after) expect(() => decryptSecret(line.split(" ")[1]!)).not.toThrow();
     const setting = await getSetting(getDb(), "ai");
     expect(setting).toMatchObject({ model: "example", nested: [{ limit: 5 }] });
@@ -104,8 +109,16 @@ describe("rotate-secrets", () => {
     useKeys(NEW);
     const { code, output } = await rotate();
     expect(code).toBe(1);
-    expect(output).toContain("opens 1 in settings.value");
+    expect(output).toContain("Cannot be read: 1 in settings.value.");
     expect(await sealedValues()).toEqual(before);
+  });
+
+  it("reports a format it does not know", async () => {
+    await putSetting(getDb(), "ai", { apiKey: "v9:from-a-later-release" });
+    expect(await rotate()).toMatchObject({
+      code: 1,
+      output: expect.stringContaining("Cannot be read: 1 in settings.value."),
+    });
   });
 
   it("leaves a refresh token alone while its exchange runs", async () => {

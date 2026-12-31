@@ -64,5 +64,9 @@ export const switcherModule: ServerModule = {
   core: true,
   api,
   hooks,
-  secrets: [{ table: "switcher_pairs", column: "proof" }],
+  secrets: [
+    { table: "switcher_pairs", column: "proof" },
+    // Links of earlier releases, together with plain challenges.
+    { table: "app_switch_links", column: "proof" },
+  ],
 };
