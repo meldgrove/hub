@@ -98,9 +98,18 @@ describe("rotate-secrets", () => {
     await seed();
     const [key] = parseKeys(OLD);
     const next = envelope(FORMATS, "v2");
-    await putSetting(getDb(), "ai", { apiKey: next.encrypt([key!], "ai key") });
+    const value = JSON.stringify({ apiKey: next.encrypt([key!], "ai key") });
+    await getPool().query("UPDATE settings SET value = $1 WHERE key = 'ai'", [value]);
     expect((await rotate()).output).toContain("Encrypted again: 1.");
     expect(decryptSecret(String((await getSetting(getDb(), "ai"))!.apiKey))).toBe("ai key");
+  });
+
+  it("saves a kept credential with the first key", async () => {
+    const kept = { apiKey: encryptSecret("kept") };
+    useKeys(`${NEW},${OLD}`);
+    await putSetting(getDb(), "ai", kept);
+    useKeys(NEW);
+    expect(decryptSecret(String((await getSetting(getDb(), "ai"))!.apiKey))).toBe("kept");
   });
 
   it("names what no key opens, and leaves it", async () => {
