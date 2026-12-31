@@ -119,15 +119,21 @@ describe("rotate-secrets", () => {
     const { code, output } = await rotate();
     expect(code).toBe(1);
     expect(output).toContain("Cannot be read: 1 in settings.value.");
+    expect(output).not.toContain("sessions");
     expect(await sealedValues()).toEqual(before);
   });
 
-  it("reports a format it does not know", async () => {
-    await putSetting(getDb(), "ai", { apiKey: "v9:from-a-later-release" });
-    expect(await rotate()).toMatchObject({
-      code: 1,
-      output: expect.stringContaining("Cannot be read: 1 in settings.value."),
-    });
+  it("reports a damaged credential and an unknown format, but no other text", async () => {
+    const sealed = envelope(FORMATS, "v2").encrypt(parseKeys(OLD), "ai key");
+    await putSetting(getDb(), "ai", { model: "v1:ops:eu:team", apiKey: "" });
+    expect(await rotate()).toMatchObject({ code: 0 });
+    for (const apiKey of ["v9:later", `${sealed.slice(0, 30)}\n${sealed.slice(30)}`, sealed.slice(1)]) {
+      await putSetting(getDb(), "ai", { model: "v1:ops:eu:team", apiKey });
+      expect(await rotate()).toMatchObject({
+        code: 1,
+        output: expect.stringContaining("Cannot be read: 1 in settings.value."),
+      });
+    }
   });
 
   it("leaves a refresh token alone while its exchange runs", async () => {

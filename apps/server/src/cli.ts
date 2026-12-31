@@ -19,8 +19,8 @@ import { MODULES } from "./modules";
 
 /** The core's columns with stored credentials; modules name theirs (`ServerModule.secrets`). */
 const CORE_SECRETS: SecretColumn[] = [
-  { table: "settings", column: "value" },
-  { table: "sessions", column: "native_logout_hint" },
+  { table: "settings", column: "value", fields: ["apiKey"] },
+  { table: "sessions", column: "native_logout_hint", expires: true },
 ];
 
 const print = (line: string) => process.stdout.write(`${line}\n`);

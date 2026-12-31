@@ -67,6 +67,6 @@ export const switcherModule: ServerModule = {
   secrets: [
     { table: "switcher_pairs", column: "proof" },
     // Links of earlier releases, together with plain challenges.
-    { table: "app_switch_links", column: "proof" },
+    { table: "app_switch_links", column: "proof", expires: true },
   ],
 };
