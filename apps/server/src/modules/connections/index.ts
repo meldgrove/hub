@@ -17,6 +17,12 @@ export const connectionsModule: ServerModule = {
   api: routes,
   mcp: crmTools,
   commands: [crmCommand],
+  secrets: [
+    { table: "connections", column: "access_token" },
+    // A running refresh finds its row by the stored refresh token (refresh.ts).
+    { table: "connections", column: "refresh_token", inUse: "refreshing_until > now()" },
+    { table: "connection_requests", column: "code_verifier" },
+  ],
   agenda: [notionAgenda, gmailAgenda, calendarAgenda],
 };
 

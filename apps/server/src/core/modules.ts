@@ -12,6 +12,7 @@ import type { AppEnv } from "../http/env";
 import type { AgendaSource } from "../agenda/source";
 import type { KnowledgeSource } from "../knowledge/source";
 import type { ModuleTools } from "../agents/mcp/tools";
+import type { SecretColumn } from "./rotate-secrets";
 import { getSetting, putSetting } from "./settings";
 
 /** A job the worker repeats every `minutes`, first after `firstDelayMs`. */
@@ -68,6 +69,8 @@ type Parts = {
   mcp?: ModuleTools;
   /** Commands for operators; refused while the module is off. */
   commands?: Command[];
+  /** Columns with values of `encryptSecret`, for `rotate-secrets`; also while the module is off. */
+  secrets?: SecretColumn[];
 };
 
 /**

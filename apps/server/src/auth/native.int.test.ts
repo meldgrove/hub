@@ -37,6 +37,7 @@ const before = (minutes: number) => new Date(Date.now() - minutes * minute);
 let keys: Awaited<ReturnType<typeof generateKeyPair>>;
 let app: ReturnType<typeof createApp>;
 let idToken = "";
+let nextKey: CryptoKey;
 let status: unknown;
 let posted: URLSearchParams;
 const headers = { origin, "content-type": "application/json" };
@@ -54,6 +55,9 @@ beforeAll(async () => {
   resetConfigForTests();
   keys = await generateKeyPair("RS256");
   const key = { ...(await exportJWK(keys.publicKey)), alg: "RS256", kid: "one", use: "sig" };
+  const next = await generateKeyPair("ES256");
+  nextKey = next.privateKey;
+  const nextJwk = { ...(await exportJWK(next.publicKey)), alg: "ES256", kid: "two", use: "sig" };
   vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
     const req = new Request(input, init);
     if (req.url === issuer + "/.well-known/openid-configuration")
@@ -64,9 +68,9 @@ beforeAll(async () => {
         userinfo_endpoint: issuer + "/me",
         end_session_endpoint: issuer + "/logout",
         jwks_uri: issuer + "/keys",
-        id_token_signing_alg_values_supported: ["RS256"],
+        id_token_signing_alg_values_supported: ["RS256", "ES256"],
       });
-    if (req.url === issuer + "/keys") return Response.json({ keys: [key] });
+    if (req.url === issuer + "/keys") return Response.json({ keys: [key, nextJwk] });
     if (req.url === issuer + "/token") {
       posted = new URLSearchParams(await req.text());
       return Response.json({
@@ -100,7 +104,7 @@ beforeEach(async () => {
   status = active;
 });
 
-async function signIn(sid: string, extra: Record<string, unknown> = {}) {
+async function signIn(sid: string, extra: Record<string, unknown> = {}, next = false) {
   const start = await app.request(origin + "/api/auth/sign-in/social", {
     method: "POST",
     headers,
@@ -134,8 +138,8 @@ async function signIn(sid: string, extra: Record<string, unknown> = {}) {
     .setAudience("hub")
     .setIssuedAt()
     .setExpirationTime("10m")
-    .setProtectedHeader({ alg: "RS256", kid: "one" })
-    .sign(keys.privateKey);
+    .setProtectedHeader(next ? { alg: "ES256", kid: "two" } : { alg: "RS256", kid: "one" })
+    .sign(next ? nextKey : keys.privateKey);
   const end = await app.request(url.href, { headers: { cookie: cookies(start) } });
   expect(end.status).toBe(302);
   return { cookie: cookies(end), location: end.headers.get("location"), token: idToken };
@@ -245,7 +249,7 @@ it("signs out only the current browser with its own token, never the latest acco
   expect((await me(other.cookie)).status).toBe(200);
 });
 
-async function logoutToken(extra: Record<string, unknown>) {
+async function logoutToken(extra: Record<string, unknown>, next = false) {
   return new SignJWT({
     sub,
     exp: now() + 120,
@@ -256,9 +260,17 @@ async function logoutToken(extra: Record<string, unknown>) {
     .setAudience("hub")
     .setJti(crypto.randomUUID())
     .setIssuedAt()
-    .setProtectedHeader({ alg: "RS256", typ: "logout+jwt", kid: "one" })
-    .sign(keys.privateKey);
+    .setProtectedHeader({ alg: next ? "ES256" : "RS256", typ: "logout+jwt", kid: next ? "two" : "one" })
+    .sign(next ? nextKey : keys.privateKey);
 }
+
+it("signs in and out when IAM signs with another accepted algorithm", async () => {
+  const { cookie, location } = await signIn("next", {}, true);
+  expect(location).not.toContain("error");
+  expect((await me(cookie)).status).toBe(200);
+  expect(await notify(await logoutToken({ sid: "next" }, true))).toBe(200);
+  expect((await me(cookie)).status).toBe(401);
+});
 
 async function notify(token: string) {
   const response = await app.request(origin + "/api/auth/backchannel-logout", {

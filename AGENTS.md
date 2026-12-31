@@ -82,6 +82,10 @@ packages/shared/src/  contracts, roles, locale
   accounts. CRM lookup needs explicit consent for each AI client. Keep CRM
   names and queries out of shared search, logs, traces and briefs. Their tokens are stored with `encryptSecret`, never returned or
   logged, and only ever used for that person.
+- **Stored credentials:** only through `encryptSecret`. Name a new column with
+  them in the module's `secrets` (or `CORE_SECRETS` in `cli.ts`), or
+  `rotate-secrets` misses it. Keep `core/envelope.ts`, `core/rotate-secrets.ts`
+  and `core/envelope-vectors.json` the same as in the other Meldgrove apps.
 - **Errors:** throw `AppError` helpers (`http/errors.ts`) with short, plain
   messages.
 - **Logging:** `logger` with ids and codes; never email subjects, message

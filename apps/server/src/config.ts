@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseKeys } from "./core/envelope";
 
 /**
  * Settings from the environment. Read them only through `config()`; blank
@@ -71,6 +72,7 @@ const schema = z
     /** Signs sessions. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
     /** Encrypts stored tokens (connected accounts, AI provider keys). 32 bytes, base64. */
+    /** One key, or several separated by commas: the first encrypts, all decrypt (docs/configuration.md). */
     ENCRYPTION_KEY: z.string().min(1),
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
     /**
@@ -195,7 +197,8 @@ const schema = z
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" || !isLocalAppUrl(value.APP_URL)) {
       for (const name of ["AUTH_SECRET", "ENCRYPTION_KEY"] as const) {
-        if ((EXAMPLE_SECRETS[name] as readonly string[]).includes(value[name].trim())) {
+        const values = name === "ENCRYPTION_KEY" ? value[name].split(",") : [value[name]];
+        if (values.some((item) => (EXAMPLE_SECRETS[name] as readonly string[]).includes(item.trim()))) {
           ctx.addIssue({
             code: "custom",
             path: [name],
@@ -216,8 +219,9 @@ const schema = z
         message: "Connecting CRM needs an HTTPS Hub origin without a path",
       });
     }
-    const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
-    if (key.length !== 32) {
+    try {
+      parseKeys(value.ENCRYPTION_KEY);
+    } catch {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
     const issuer = URL.parse(value.OIDC_ISSUER);

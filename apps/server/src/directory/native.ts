@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt, lt, or, sql, type SQL } from "drizzle-orm";
-import { decodeProtectedHeader } from "jose";
 import { z } from "zod";
 import { config } from "../config";
+import { acceptedAlgorithm } from "../core/signing";
 import type { DbOrTx, Tx } from "../db/client";
 import { sessions, users } from "../db/schema";
 import { assignedStaff, revokeStaff } from "./access";
@@ -85,11 +85,7 @@ async function bundledStatus(sub: string, sid?: string) {
 
 /** Bind the verified ZITADEL identity to the matching IAM roster revision, never to token groups. */
 export async function bundledSession(token: string | null | undefined, payload: Record<string, unknown>) {
-  try {
-    if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
-  } catch {
-    return null;
-  }
+  if (!token || !acceptedAlgorithm(token)) return null;
   const parsed = bundledClaims.safeParse(payload);
   if (!parsed.success) return null;
   const { sub, sid, auth_time, iat, exp } = parsed.data;
@@ -115,11 +111,7 @@ function fingerprint(revision: string, paths: string[], protectedRecovery: boole
 
 /** Additional checks on the issuer, audience and nonce verified by Better Auth at callback. */
 export function nativeSession(token: string | null | undefined, payload: Record<string, unknown>) {
-  try {
-    if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
-  } catch {
-    return null;
-  }
+  if (!token || !acceptedAlgorithm(token)) return null;
   const parsed = claims.safeParse(payload);
   if (!parsed.success) return null;
   const { auth_time, sid, mg_rev, groups: paths } = parsed.data;

@@ -4,19 +4,39 @@ Every environment variable. Blank values count as unset.
 
 ## Required
 
-| Variable             | Description                                                              |
-| -------------------- | ------------------------------------------------------------------------ |
-| `DATABASE_URL`       | PostgreSQL connection, e.g. `postgres://hub:secret@db:5432/hub`.         |
-| `APP_URL`            | The public address, e.g. `https://hub.example.org`.                      |
-| `AUTH_SECRET`        | Signs sessions; at least 32 characters (`openssl rand -base64 32`).      |
-| `ENCRYPTION_KEY`     | Encrypts stored tokens; 32 bytes, base64 (`openssl rand -base64 32`).    |
-| `OIDC_ISSUER`        | The exact HTTPS issuer URL, e.g. `https://auth.example.org/realms/acme`. |
-| `OIDC_CLIENT_ID`     | The client registered there.                                             |
-| `OIDC_CLIENT_SECRET` | Its secret.                                                              |
+| Variable             | Description                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | PostgreSQL connection, e.g. `postgres://hub:secret@db:5432/hub`.                                               |
+| `APP_URL`            | The public address, e.g. `https://hub.example.org`.                                                            |
+| `AUTH_SECRET`        | Signs sessions; at least 32 characters (`openssl rand -base64 32`).                                            |
+| `ENCRYPTION_KEY`     | Encrypts stored tokens; 32 bytes, base64 (`openssl rand -base64 32`). [Changing it](#changing-encryption_key). |
+| `OIDC_ISSUER`        | The exact HTTPS issuer URL, e.g. `https://auth.example.org/realms/acme`.                                       |
+| `OIDC_CLIENT_ID`     | The client registered there.                                                                                   |
+| `OIDC_CLIENT_SECRET` | Its secret.                                                                                                    |
 
 The app refuses to start with the example values of `AUTH_SECRET` and
 `ENCRYPTION_KEY` from `.env.example` unless `APP_URL` is on `localhost`
 (and `NODE_ENV` is not `production`).
+
+### Changing ENCRYPTION_KEY
+
+`ENCRYPTION_KEY` takes several keys, separated by commas. The first one
+encrypts, all of them decrypt.
+
+1. Create a key: `openssl rand -base64 32`.
+2. Set `ENCRYPTION_KEY=<new>,<old>` and restart the Hub.
+3. Run `docker compose exec web node apps/server/dist/cli.mjs rotate-secrets`.
+   It encrypts every stored credential again. Repeat it until it reports
+   `Encrypted again: 0`.
+4. Set `ENCRYPTION_KEY=<new>` and restart. Keep the old key for as long as you
+   keep backups made with it.
+
+The command names what no key can open: enter that secret again, or let the
+person connect their account again. Until then, keep the old key.
+
+Stored credentials name the format they were encrypted in
+(`apps/server/src/core/envelope.ts`). When a release changes the algorithm,
+its notes say so; the same command then moves the stored credentials to it.
 
 ## Sign-in, roles and teams
 
