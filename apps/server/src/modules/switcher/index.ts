@@ -59,4 +59,14 @@ hooks.post("/", bodyLimit({ maxSize: 2048 }), async (c) => {
   return c.json(result);
 });
 
-export const switcherModule: ServerModule = { id: "switcher", core: true, api, hooks };
+export const switcherModule: ServerModule = {
+  id: "switcher",
+  core: true,
+  api,
+  hooks,
+  secrets: [
+    { table: "switcher_pairs", column: "proof" },
+    // Links of earlier releases, together with plain challenges.
+    { table: "app_switch_links", column: "proof", expires: true },
+  ],
+};

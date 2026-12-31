@@ -30,7 +30,16 @@ settings, as a separate entry point (`apps/server/src/cli.ts`, built to
 `docker compose exec web node apps/server/dist/cli.mjs handbook
 import-notion …`. Without arguments it lists them. Each acts as the person
 its `--as` names, with that person's rights; a module that is off refuses
-its commands.
+its commands. `rotate-secrets` belongs to no module: it encrypts the stored
+credentials of all modules again
+([Changing ENCRYPTION_KEY](configuration.md#changing-encryption_key)).
+
+**Stored credentials** go through `encryptSecret` (`core/crypto.ts`). Each value
+names its format, and each format is one fixed algorithm
+(`core/envelope.ts`, the same file in every Meldgrove server app). To change
+the algorithm, add a format and its examples; write it only in a later
+release, so a rollback can still read what is stored. A module names its
+columns with credentials in `ServerModule.secrets`.
 
 ## Modules
 

@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { and, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
+import { SIGNING_ALGORITHMS } from "../core/signing";
 import type { DbOrTx } from "../db/client";
 import { nativeLogouts, sessions, users } from "../db/schema";
 import { NATIVE_SESSION_MS, revokeNative } from "../directory/native";
@@ -62,7 +63,7 @@ export async function verifyLogoutToken(token: string, keys?: JWTVerifyGetKey): 
       issuer: settings.OIDC_ISSUER,
       audience: settings.OIDC_CLIENT_ID,
       requiredClaims: settings.iamSessions ? ["iat", "exp", "jti", "sub"] : ["iat", "jti"],
-      ...(settings.iamSessions && { algorithms: ["RS256"] }),
+      ...(settings.iamSessions && { algorithms: SIGNING_ALGORITHMS }),
       ...(settings.IAM_NATIVE && { typ: "logout+jwt" }),
       // jose adds clock tolerance to the age limit. Keep the five-minute ceiling.
       maxTokenAge: settings.IAM_BUNDLED ? 295 : settings.IAM_NATIVE ? "2m" : "10m",
