@@ -167,7 +167,7 @@ it("uses the verified code exchange, binds an ordinary member and caps the brows
   expect(profile.nativeAccountUrl).toBe(issuer + "/account");
   const [record] = await getDb().select().from(sessions);
   expect(record?.expiresAt.getTime()).toBe((authTime + 12 * 3600) * 1000);
-  expect(record?.nativeLogoutHint).toMatch(/^v1:/);
+  expect(record?.nativeLogoutHint).toMatch(/^v2:/);
   expect((await getDb().select().from(accounts))[0]).toMatchObject({ idToken: null, accessToken: null });
   const stale = await app.request(origin + "/api/v1/connections/google/start", {
     method: "POST",

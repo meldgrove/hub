@@ -94,11 +94,11 @@ describe("rotate-secrets", () => {
     expect(decryptSecret(String(setting!.apiKey))).toBe("ai key");
   });
 
-  it("reads the next format and can return from it", async () => {
+  it("moves a credential of an earlier format to the one written now", async () => {
     await seed();
     const [key] = parseKeys(OLD);
-    const next = envelope(FORMATS, "v2");
-    const value = JSON.stringify({ apiKey: next.encrypt([key!], "ai key") });
+    const earlier = envelope(FORMATS, "v1");
+    const value = JSON.stringify({ apiKey: earlier.encrypt([key!], "ai key") });
     await getPool().query("UPDATE settings SET value = $1 WHERE key = 'ai'", [value]);
     expect((await rotate()).output).toContain("Encrypted again: 1.");
     expect(decryptSecret(String((await getSetting(getDb(), "ai"))!.apiKey))).toBe("ai key");
