@@ -16,9 +16,10 @@ export async function loadCode(components: readonly object[]) {
 
 /**
  * A route's `loader`: loads the code of its page before it shows, also when a link is hovered.
- * A loader that reads data too does so only without `preload`: on hover, an ended session would
- * cover the page, an open form could read its values again, and data would be kept for a page
- * that the next person to sign in might open.
+ * Data is read in `beforeLoad`, after the access checks: a click takes over a loader that a hover
+ * started. Only without `preload`: on hover, an ended session would cover the page, an open form
+ * could read its values again, and data would be kept for a page that the next person to sign in
+ * might open.
  */
 export const code =
   (...components: object[]) =>

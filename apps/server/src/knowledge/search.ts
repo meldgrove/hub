@@ -204,10 +204,12 @@ async function byWords(
   // The summary, unless only the whole text has the words (an answer deep in a page).
   const inSummary = sql`(${textVector(sql`${knowledgeDocuments.title} || ' ' || ${knowledgeDocuments.summary}`)}) @@ ${any}`;
   // The body's words in the index (weight C): splitting every body into words again took most of a
-  // search. A phrase needs their places in the body, which the index does not keep in full.
-  const inBody = query.includes('"')
-    ? sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`
-    : sql`ts_filter(${vector}, '{c}') @@ ${any}`;
+  // search. Only single words: a phrase, which a query without `words` may hold, needs their places
+  // in the body, which the index does not keep in full.
+  const inBody =
+    words.length === 0
+      ? sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`
+      : sql`ts_filter(${vector}, '{c}') @@ ${any}`;
   const text = sql`case when ${knowledgeDocuments.summary} = '' or (not ${inSummary} and ${inBody}) then ${knowledgeDocuments.body} else ${knowledgeDocuments.summary} end`;
   return db.transaction(async (tx) => {
     // PostgreSQL does not count what reading the search data of every document

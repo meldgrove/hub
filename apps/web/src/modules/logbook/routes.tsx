@@ -4,7 +4,7 @@ import { z } from "zod";
 import { timelineQuerySchema, type TimelineQuery } from "@hub/shared/api/logbook";
 import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireRole } from "@/routes/app";
-import { code, lazyComponent, loadCode } from "@/lib/lazy";
+import { code, lazyComponent } from "@/lib/lazy";
 import { entryQuery, timelineQuery } from "./api";
 
 // Every page loads on demand, in its own file (`lib/lazy.ts`).
@@ -99,11 +99,11 @@ const tasksRoute = createRoute({
 const entryRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/$ref",
-  beforeLoad: requireRole("member"),
-  loader: ({ context, params, preload }) => {
+  beforeLoad: async ({ context, params, preload }) => {
+    await requireRole("member")({ context });
     if (!preload) void context.queryClient.prefetchQuery(entryQuery(params.ref));
-    return loadCode([EntryPage]);
   },
+  loader: code(EntryPage),
   component: function EntryRoute() {
     const { ref } = entryRoute.useParams();
     return <EntryPage key={ref} entryRef={ref} />;

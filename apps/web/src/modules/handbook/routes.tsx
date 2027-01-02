@@ -5,7 +5,7 @@ import { z } from "zod";
 import { meQuery } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
 import { useAuthConfig } from "@/lib/auth-config";
-import { code, lazyComponent, loadCode } from "@/lib/lazy";
+import { code, lazyComponent } from "@/lib/lazy";
 import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireModule } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
@@ -151,13 +151,13 @@ const tagRoute = createRoute({
 const spaceRoute = createRoute({
   getParentRoute: () => framedRoute,
   path: "/handbook/$space/",
-  loader: ({ context, params, preload }) => {
-    if (!preload) {
-      void context.queryClient.prefetchQuery(spaceQuery(params.space));
-      void context.queryClient.prefetchQuery(treeQuery(params.space));
-    }
-    return loadCode([SpacePage]);
+  // Reads the space while the page's code loads (never on hover, see `lib/lazy.ts`).
+  beforeLoad: ({ context, params, preload }) => {
+    if (preload) return;
+    void context.queryClient.prefetchQuery(spaceQuery(params.space));
+    void context.queryClient.prefetchQuery(treeQuery(params.space));
   },
+  loader: code(SpacePage),
   component: function SpaceRoute() {
     const { space } = spaceRoute.useParams();
     return <SpacePage key={space} space={space} />;
@@ -192,13 +192,12 @@ const pageRoute = createRoute({
   getParentRoute: () => framedRoute,
   path: "/handbook/$space/$",
   // Reads the page while its code loads.
-  loader: ({ context, params, preload }) => {
-    if (!preload) {
-      void context.queryClient.prefetchQuery(spaceQuery(params.space));
-      void context.queryClient.prefetchQuery(pageByPathQuery(params.space, pagePath(params)));
-    }
-    return loadCode([PageView]);
+  beforeLoad: ({ context, params, preload }) => {
+    if (preload) return;
+    void context.queryClient.prefetchQuery(spaceQuery(params.space));
+    void context.queryClient.prefetchQuery(pageByPathQuery(params.space, pagePath(params)));
   },
+  loader: code(PageView),
   component: function PageRoute() {
     const params = pageRoute.useParams();
     const path = pagePath(params);

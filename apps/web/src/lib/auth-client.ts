@@ -9,14 +9,3 @@ import { createAuthClient } from "better-auth/react";
  * Import this file on demand (`await import`): few visits need the library.
  */
 export const authClient = createAuthClient({ basePath: "/api/auth" });
-
-/** Return to the same page. Never replay a privileged mutation automatically. */
-export async function verifyPasskey() {
-  const { pathname, search, hash } = window.location;
-  await authClient.signIn.social({
-    provider: "oidc",
-    callbackURL: pathname + search + hash,
-    errorCallbackURL: "/sign-in",
-    additionalParams: { prompt: "login", max_age: "0" },
-  });
-}

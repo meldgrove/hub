@@ -1,4 +1,5 @@
 import type { ErrorBody } from "@hub/shared/api/common";
+import { verifyPasskey } from "./session";
 
 /** An error response of the API, with its status, code and field messages. */
 export class ApiError extends Error {
@@ -66,7 +67,6 @@ export async function parse<T>(response: Response): Promise<T> {
     const error = body?.error;
     const details = error as Partial<ErrorBody["error"]> | undefined;
     if (response.status === 403 && details?.code === "verification_required") {
-      const { verifyPasskey } = await import("./auth-client");
       await verifyPasskey();
     }
     throw new ApiError(

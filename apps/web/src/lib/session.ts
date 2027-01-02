@@ -4,18 +4,32 @@ import { nativeLogoutSchema } from "@hub/shared/api/users";
 export const startOver = () => window.location.reload();
 
 /**
- * Ends the session at the server; what it answers is for `finishSignOut`.
- * Without the sign-in library: its file may be gone after an update, and
- * signing out must always work.
+ * A request to /api/auth without the sign-in library (`auth-client.ts`): its
+ * file may be gone after an update, and these must always work.
  */
-export async function endSession(): Promise<unknown> {
-  const response = await fetch("/api/auth/sign-out", {
+async function postAuth(path: string, body: object): Promise<unknown> {
+  const response = await fetch(`/api/auth${path}`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ disableRedirect: true }),
+    body: JSON.stringify(body),
   });
   return response.ok ? response.json() : null;
+}
+
+/** Ends the session at the server; what it answers is for `finishSignOut`. */
+export const endSession = () => postAuth("/sign-out", { disableRedirect: true });
+
+/** Signs in again and returns to the same page. Never replay a privileged mutation automatically. */
+export async function verifyPasskey() {
+  const { pathname, search, hash } = window.location;
+  const answer = (await postAuth("/sign-in/social", {
+    provider: "oidc",
+    callbackURL: pathname + search + hash,
+    errorCallbackURL: "/sign-in",
+    additionalParams: { prompt: "login", max_age: "0" },
+  })) as { url?: string } | null;
+  if (answer?.url) window.location.assign(answer.url);
 }
 
 /** Leave other browsers alone and send the ID token in the form body only. */

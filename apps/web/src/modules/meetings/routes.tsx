@@ -1,7 +1,7 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireRole } from "@/routes/app";
-import { code, lazyComponent, loadCode } from "@/lib/lazy";
+import { code, lazyComponent } from "@/lib/lazy";
 import { logQuery, logsQuery } from "./api";
 
 // Every page loads on demand, in its own file (`lib/lazy.ts`).
@@ -16,12 +16,12 @@ const meetingsRoute = moduleRoute("meetings");
 const listRoute = createRoute({
   getParentRoute: () => meetingsRoute,
   path: "/meetings",
-  beforeLoad: requireRole("member"),
-  // Reads the logs while the page's code loads.
-  loader: ({ context, preload }) => {
+  beforeLoad: async ({ context, preload }) => {
+    await requireRole("member")({ context });
+    // Reads the logs while the page's code loads (never on hover, see `lib/lazy.ts`).
     if (!preload) void context.queryClient.prefetchInfiniteQuery(logsQuery);
-    return loadCode([MeetingsPage]);
   },
+  loader: code(MeetingsPage),
   component: MeetingsPage,
 });
 
@@ -36,11 +36,11 @@ const newRoute = createRoute({
 const logRoute = createRoute({
   getParentRoute: () => meetingsRoute,
   path: "/meetings/$id",
-  beforeLoad: requireRole("member"),
-  loader: ({ context, params, preload }) => {
+  beforeLoad: async ({ context, params, preload }) => {
+    await requireRole("member")({ context });
     if (!preload) void context.queryClient.prefetchQuery(logQuery(params.id));
-    return loadCode([LogPage]);
   },
+  loader: code(LogPage),
   component: function LogRoute() {
     const { id } = logRoute.useParams();
     return <LogPage key={id} id={id} />;
