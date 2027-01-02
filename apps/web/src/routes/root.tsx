@@ -10,8 +10,10 @@ import { CalmSessionProvider } from "@/app/calm-mode";
 import { SessionEndedCover, useSessionEnded } from "@/app/session-ended";
 import { UnsavedInputGuard } from "@/app/unsaved-input";
 import { useLoadedMe } from "@/hooks/use-me";
+import type { WebModule } from "@/app/modules";
 
-export type RouterContext = { queryClient: QueryClient };
+/** `modules`: every module, for pages that load the code of their parts (`loadParts`). */
+export type RouterContext = { queryClient: QueryClient; modules: readonly WebModule[] };
 
 function NotFound() {
   const t = useT(common);

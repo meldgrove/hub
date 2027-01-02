@@ -6,6 +6,13 @@ import tailwindcss from "@tailwindcss/vite";
 const server = process.env.HUB_SERVER_URL ?? "http://localhost:3000";
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 
+/**
+ * Small files that several pages share: icons, components, and our own code
+ * without the Handbook's and the forms, which bring large libraries.
+ */
+const SMALL_SHARED =
+  /^(?!.*(handbook|form|editor|markdown)).*(lucide-react|@meldgrove[\\/]ui|apps[\\/]web[\\/]src|packages[\\/]shared)/;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Separate caches let several dev servers of this project run at once.
@@ -31,6 +38,12 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rolldownOptions: {
       output: {
+        // Pages load on demand. Without this, each icon, button or list of
+        // messages that two pages share becomes a file of its own, and a page
+        // waits for dozens of them one after another.
+        codeSplitting: {
+          groups: [{ name: "common", minShareCount: 3, maxModuleSize: 20_000, test: SMALL_SHARED }],
+        },
         // Source paths from the repository root (app:///apps/web/src/…), the
         // same on every host, so that error reports link to the code (Sentry
         // code mapping app:/// → repository root).

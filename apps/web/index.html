@@ -5,6 +5,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Meldgrove Hub</title>
+    <!-- Every page asks who is signed in first (meQuery): this starts while the code still loads. -->
+    <link rel="preload" href="/api/v1/me" as="fetch" crossorigin="anonymous" />
   </head>
   <body>
     <div id="root"></div>

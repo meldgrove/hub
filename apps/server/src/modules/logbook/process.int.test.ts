@@ -44,7 +44,7 @@ import {
 } from "./process";
 import { readiness, type Actor } from "./rules";
 import { putProcessSettings } from "./settings";
-import { loadProposal } from "./snapshot";
+import { loadProposal, loadProposals } from "./snapshot";
 import { getEntryHistory } from "./queries";
 import { getMyTasks, getProposalView } from "./view";
 
@@ -635,6 +635,18 @@ describe("people", () => {
 });
 
 describe("questions, deadlines and versions", () => {
+  it("keeps the answers of several proposals apart in My tasks", async () => {
+    const asked = await submitted(draftInput());
+    const quiet = await submitted(draftInput());
+    await postResponse(db, amy, asked.id, respond("question", "Which day off?"), WEDNESDAY);
+    const questions = (await getMyTasks(db, ada.personId, WEDNESDAY)).filter((t) => t.kind === "questions");
+    expect(questions.map((t) => [t.key, t.count])).toEqual([[`${asked.id}:questions`, 1]]);
+    const loaded = await loadProposals(db, [quiet.id, asked.id, "00000000-0000-4000-8000-000000000000"]);
+    expect([...loaded.keys()].sort()).toEqual([asked.id, quiet.id].sort());
+    expect(loaded.get(asked.id)).toEqual(await loadProposal(db, asked.id));
+    expect(loaded.get(quiet.id)).toEqual(await loadProposal(db, quiet.id));
+  });
+
   it("lets the proposer answer each question once", async () => {
     const draft = await submitted(draftInput());
     const question = await postResponse(db, amy, draft.id, respond("question", "Which day off?"), WEDNESDAY);

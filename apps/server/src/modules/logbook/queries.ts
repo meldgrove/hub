@@ -193,6 +193,17 @@ export async function listTimeline(db: DbOrTx, filters: TimelineQuery): Promise<
   const page = filters.page ?? 1;
   const author = alias(users, "author");
   const decider = alias(users, "decider");
+  // Only the entries of this page get the joins for what it shows.
+  const shown = db
+    .select({ id: logbookEntries.id, pinned: pinned.as("pinned") })
+    .from(logbookEntries)
+    .leftJoin(logbookOutcomes, eq(logbookOutcomes.entryId, logbookEntries.id))
+    .leftJoin(logbookDecisions, eq(logbookDecisions.entryId, logbookEntries.id))
+    .where(and(...conditions))
+    .orderBy(desc(pinned), desc(logbookEntries.publishedAt), desc(logbookEntries.number))
+    .limit(TIMELINE_PAGE_SIZE + 1)
+    .offset((page - 1) * TIMELINE_PAGE_SIZE)
+    .as("shown");
   const rows = await db
     .select({
       id: logbookEntries.id,
@@ -202,7 +213,7 @@ export async function listTimeline(db: DbOrTx, filters: TimelineQuery): Promise<
       title: logbookEntries.title,
       summary: logbookEntries.summary,
       impact: logbookEntries.impact,
-      pinned,
+      pinned: shown.pinned,
       publishedAt: logbookEntries.publishedAt,
       editedAt: logbookEntries.editedAt,
       supersededById: logbookEntries.supersededById,
@@ -216,17 +227,15 @@ export async function listTimeline(db: DbOrTx, filters: TimelineQuery): Promise<
       feedbackDeadline: logbookProposals.feedbackDeadline,
       objectionDeadline: logbookProposals.objectionDeadline,
     })
-    .from(logbookEntries)
+    .from(shown)
+    .innerJoin(logbookEntries, eq(logbookEntries.id, shown.id))
     .leftJoin(teams, eq(teams.id, logbookEntries.teamId))
     .innerJoin(author, eq(author.id, logbookEntries.authorId))
     .leftJoin(logbookOutcomes, eq(logbookOutcomes.entryId, logbookEntries.id))
     .leftJoin(logbookDecisions, eq(logbookDecisions.entryId, logbookEntries.id))
     .leftJoin(decider, eq(decider.id, logbookDecisions.deciderId))
     .leftJoin(logbookProposals, eq(logbookProposals.entryId, logbookEntries.id))
-    .where(and(...conditions))
-    .orderBy(desc(pinned), desc(logbookEntries.publishedAt), desc(logbookEntries.number))
-    .limit(TIMELINE_PAGE_SIZE + 1)
-    .offset((page - 1) * TIMELINE_PAGE_SIZE);
+    .orderBy(desc(shown.pinned), desc(logbookEntries.publishedAt), desc(logbookEntries.number));
 
   const items = rows.slice(0, TIMELINE_PAGE_SIZE);
   const ids = items.map((item) => item.id);

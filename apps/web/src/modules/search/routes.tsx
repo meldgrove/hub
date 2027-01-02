@@ -3,7 +3,10 @@ import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { searchFiltersSchema } from "@hub/shared/api/search";
 import { appRoute, requireRole } from "@/routes/app";
-import { SearchPage, type SearchParams } from "./search-page";
+import { code, lazyComponent } from "@/lib/lazy";
+import type { SearchParams } from "./search-page";
+
+const SearchPage = lazyComponent(() => import("./search-page"), "SearchPage");
 
 const shape = searchFiltersSchema.shape;
 const searchRoute = createRoute({
@@ -18,6 +21,7 @@ const searchRoute = createRoute({
     from: shape.from.catch(undefined),
     to: shape.to.catch(undefined),
   }),
+  loader: code(SearchPage),
   component: function SearchRoute() {
     const query = searchRoute.useSearch();
     const navigate = searchRoute.useNavigate();

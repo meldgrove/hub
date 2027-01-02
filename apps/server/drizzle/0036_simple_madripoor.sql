@@ -1,0 +1,1 @@
+CREATE INDEX "knowledge_documents_ref_idx" ON "knowledge_documents" USING btree (upper("ref"));

@@ -1,7 +1,10 @@
 import { Scale } from "lucide-react";
 import type { WebModule } from "@/app/modules";
+import { lazyComponent } from "@/lib/lazy";
 import { adminRoutes, routes } from "./routes";
-import { LogbookTasks, StepTitle } from "./tasks-page";
+
+const LogbookTasks = lazyComponent(() => import("./tasks-page"), "LogbookTasks");
+const StepTitle = lazyComponent(() => import("./tasks-page"), "StepTitle");
 
 /** Updates, decisions and learnings, and the consent process. */
 export const logbookModule: WebModule = {

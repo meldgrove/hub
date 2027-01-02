@@ -90,6 +90,7 @@ export const knowledgeDocuments = pgTable(
   (table) => [
     uniqueIndex("knowledge_documents_source_key_idx").on(table.source, table.key),
     index("knowledge_documents_search_idx").using("gin", table.searchVector),
+    index("knowledge_documents_ref_idx").on(sql`upper(${table.ref})`),
     index("knowledge_documents_readers_idx").using("gin", table.readers),
     index("knowledge_documents_vectors_due_idx")
       .on(table.updatedAt)

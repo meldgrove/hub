@@ -4,7 +4,6 @@ import type { DbOrTx } from "../../db/client";
 import {
   logbookDecisions,
   logbookEntries,
-  logbookParticipants,
   logbookProposals,
   logbookResponses,
   logbookVersions,
@@ -35,7 +34,7 @@ import {
   type Check,
 } from "./rules";
 import { getProcessSettings, processToday } from "./settings";
-import { loadProposal } from "./snapshot";
+import { loadProposal, loadProposals } from "./snapshot";
 
 const checkResult = (check: Check) => ({ ok: check.ok, code: check.ok ? null : (check.code ?? null) });
 
@@ -212,7 +211,7 @@ export async function getProposalView(
 export async function getMyTasks(db: DbOrTx, personId: string, now = new Date()): Promise<Task[]> {
   const [candidates, today] = await Promise.all([
     db
-      .selectDistinct({
+      .select({
         id: logbookEntries.id,
         number: logbookEntries.number,
         title: logbookEntries.title,
@@ -221,10 +220,6 @@ export async function getMyTasks(db: DbOrTx, personId: string, now = new Date())
       .from(logbookEntries)
       .innerJoin(logbookProposals, eq(logbookProposals.entryId, logbookEntries.id))
       .innerJoin(logbookDecisions, eq(logbookDecisions.entryId, logbookEntries.id))
-      .leftJoin(
-        logbookParticipants,
-        and(eq(logbookParticipants.entryId, logbookEntries.id), isNull(logbookParticipants.removedAt)),
-      )
       .where(
         or(
           and(eq(logbookEntries.status, "draft"), eq(logbookEntries.authorId, personId)),
@@ -233,7 +228,7 @@ export async function getMyTasks(db: DbOrTx, personId: string, now = new Date())
             or(
               eq(logbookEntries.authorId, personId),
               eq(logbookDecisions.deciderId, personId),
-              eq(logbookParticipants.userId, personId),
+              sql`exists (select 1 from logbook_participants p where p.entry_id = ${logbookEntries.id} and p.user_id = ${personId} and p.removed_at is null)`,
             ),
           ),
         ),
@@ -256,12 +251,16 @@ export async function getMyTasks(db: DbOrTx, personId: string, now = new Date())
     due: extra.due ?? null,
   });
 
+  const proposals = await loadProposals(
+    db,
+    candidates.flatMap(({ id, status }) => (status === "draft" ? [] : [id])),
+  );
   for (const candidate of candidates) {
     if (candidate.status === "draft") {
       tasks.push(task(candidate, "draft"));
       continue;
     }
-    const loaded = await loadProposal(db, candidate.id);
+    const loaded = proposals.get(candidate.id);
     if (!loaded) continue;
     const s = loaded.snapshot;
 

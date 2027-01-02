@@ -1,21 +1,16 @@
 import { useEffect } from "react";
-import {
-  createRoute,
-  lazyRouteComponent,
-  notFound,
-  Outlet,
-  redirect,
-  type AnyRoute,
-} from "@tanstack/react-router";
+import { createRoute, notFound, Outlet, redirect, type AnyRoute } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { meQuery } from "@/hooks/use-me";
 import { ApiError } from "@/lib/api";
 import { useAuthConfig } from "@/lib/auth-config";
+import { code, lazyComponent } from "@/lib/lazy";
 import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireModule } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
 import { TooltipProvider } from "@meldgrove/ui/tooltip";
+import { pageByPathQuery, spaceQuery, treeQuery } from "./page/queries";
 
 /*
  * The Handbook's pages. Every page component loads on demand (its own
@@ -33,28 +28,21 @@ import { TooltipProvider } from "@meldgrove/ui/tooltip";
  *   /s/<space>/<path>                  old links from the Handbook app: redirected
  */
 
-const HomePage = lazyRouteComponent(() => import("./home/home-page"), "HomePage");
-const ChangeSetsPage = lazyRouteComponent(() => import("./changes/change-sets-page"), "ChangeSetsPage");
-const ChangeSetPage = lazyRouteComponent(() => import("./changes/change-set-page"), "ChangeSetPage");
-const TagsPage = lazyRouteComponent(() => import("./tags/tags-page"), "TagsPage");
-const TagPage = lazyRouteComponent(() => import("./tags/tags-page"), "TagPage");
-const SpacePage = lazyRouteComponent(() => import("./spaces/space-page"), "SpacePage");
-const SettingsPage = lazyRouteComponent(() => import("./spaces/settings-page"), "SettingsPage");
-const TrashPage = lazyRouteComponent(() => import("./spaces/trash-page"), "TrashPage");
-const NewPagePage = lazyRouteComponent(() => import("./spaces/new-page-page"), "NewPagePage");
-const PageView = lazyRouteComponent(() => import("./pages/page-view"), "PageView");
-const EditPage = lazyRouteComponent(() => import("./pages/edit-page"), "EditPage");
-const HistoryPage = lazyRouteComponent(() => import("./pages/history-page"), "HistoryPage");
-const RevisionPage = lazyRouteComponent(() => import("./pages/revision-page"), "RevisionPage");
-const AdminSpacesPage = lazyRouteComponent(() => import("./admin/spaces-page"), "AdminSpacesPage");
-const HandbookCrumbs = lazyRouteComponent(() => import("./crumbs"), "HandbookCrumbs");
-
-/** Loads the code of these pages before the route shows. */
-const code =
-  (...components: { preload?: () => Promise<void> | undefined }[]) =>
-  async () => {
-    await Promise.all(components.map((component) => component.preload?.()));
-  };
+const HomePage = lazyComponent(() => import("./home/home-page"), "HomePage");
+const ChangeSetsPage = lazyComponent(() => import("./changes/change-sets-page"), "ChangeSetsPage");
+const ChangeSetPage = lazyComponent(() => import("./changes/change-set-page"), "ChangeSetPage");
+const TagsPage = lazyComponent(() => import("./tags/tags-page"), "TagsPage");
+const TagPage = lazyComponent(() => import("./tags/tags-page"), "TagPage");
+const SpacePage = lazyComponent(() => import("./spaces/space-page"), "SpacePage");
+const SettingsPage = lazyComponent(() => import("./spaces/settings-page"), "SettingsPage");
+const TrashPage = lazyComponent(() => import("./spaces/trash-page"), "TrashPage");
+const NewPagePage = lazyComponent(() => import("./spaces/new-page-page"), "NewPagePage");
+const PageView = lazyComponent(() => import("./pages/page-view"), "PageView");
+const EditPage = lazyComponent(() => import("./pages/edit-page"), "EditPage");
+const HistoryPage = lazyComponent(() => import("./pages/history-page"), "HistoryPage");
+const RevisionPage = lazyComponent(() => import("./pages/revision-page"), "RevisionPage");
+const AdminSpacesPage = lazyComponent(() => import("./admin/spaces-page"), "AdminSpacesPage");
+const HandbookCrumbs = lazyComponent(() => import("./crumbs"), "HandbookCrumbs");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const checkId = ({ params }: { params: { id: string } }) => {
@@ -163,6 +151,12 @@ const tagRoute = createRoute({
 const spaceRoute = createRoute({
   getParentRoute: () => framedRoute,
   path: "/handbook/$space/",
+  // Reads the space while the page's code loads (never on hover, see `lib/lazy.ts`).
+  beforeLoad: ({ context, params, preload }) => {
+    if (preload) return;
+    void context.queryClient.prefetchQuery(spaceQuery(params.space));
+    void context.queryClient.prefetchQuery(treeQuery(params.space));
+  },
   loader: code(SpacePage),
   component: function SpaceRoute() {
     const { space } = spaceRoute.useParams();
@@ -190,14 +184,23 @@ const trashRoute = createRoute({
   },
 });
 
+/** The path of a page, from the address. */
+const pagePath = (params: { _splat?: string }) => (params._splat ?? "").replace(/\/+$/, "");
+
 /** A page of a space; the space's own screens use /handbook/<space>/-/…, which no page path can start with. */
 const pageRoute = createRoute({
   getParentRoute: () => framedRoute,
   path: "/handbook/$space/$",
+  // Reads the page while its code loads.
+  beforeLoad: ({ context, params, preload }) => {
+    if (preload) return;
+    void context.queryClient.prefetchQuery(spaceQuery(params.space));
+    void context.queryClient.prefetchQuery(pageByPathQuery(params.space, pagePath(params)));
+  },
   loader: code(PageView),
   component: function PageRoute() {
     const params = pageRoute.useParams();
-    const path = (params._splat ?? "").replace(/\/+$/, "");
+    const path = pagePath(params);
     return <PageView key={`${params.space}/${path}`} space={params.space} path={path} />;
   },
 });

@@ -1,6 +1,6 @@
 import { createRoute } from "@tanstack/react-router";
 import type { ModuleId } from "@hub/shared/api/modules";
-import { AdminLayout } from "@/components/layout/app-layout";
+import { AdminLayout, loadFrame } from "@/components/layout/app-layout";
 import { requireModule, requireRole, requireSignIn } from "./app";
 import { rootRoute } from "./root";
 
@@ -16,6 +16,7 @@ export const adminRoute = createRoute({
     await requireSignIn(options);
     await requireRole("admin")(options);
   },
+  loader: loadFrame,
   component: AdminLayout,
 });
 

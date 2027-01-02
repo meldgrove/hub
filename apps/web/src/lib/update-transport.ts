@@ -1,5 +1,5 @@
 import { fetchTransport, type UpdatesTransport } from "@meldgrove/ui/updates/core";
-import { verifyPasskey } from "./auth-client";
+import { verifyPasskey } from "./session";
 
 const http = fetchTransport({ url: "/api/v1/admin/updates" });
 

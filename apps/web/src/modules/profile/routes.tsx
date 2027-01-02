@@ -3,8 +3,11 @@ import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { CONNECT_RESULTS, PROVIDERS } from "@hub/shared/api/connections";
 import { appRoute, requireRole } from "@/routes/app";
-import { useConnectResult } from "@/modules/connections";
-import { SettingsPage } from "./settings-page";
+import { loadParts } from "@/app/modules";
+import { meQuery } from "@/hooks/use-me";
+import { lazyComponent, loadCode } from "@/lib/lazy";
+
+const SettingsPage = lazyComponent(() => import("./connected-settings"), "ConnectedSettingsPage");
 
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -18,6 +21,13 @@ const settingsRoute = createRoute({
       .catch(undefined),
     connection: z.enum(CONNECT_RESULTS).optional().catch(undefined),
   }),
+  loader: async ({ context }) => {
+    const { modules } = await context.queryClient.ensureQueryData(meQuery);
+    await Promise.all([
+      loadCode([SettingsPage]),
+      loadParts(context.modules, modules, ({ settings = [] }) => settings.map((part) => part.Component)),
+    ]);
+  },
   component: function SettingsRoute() {
     const search = settingsRoute.useSearch();
     const navigate = settingsRoute.useNavigate();
@@ -25,8 +35,7 @@ const settingsRoute = createRoute({
       () => void navigate({ search: {}, replace: true, hash: "connections" }),
       [navigate],
     );
-    useConnectResult(search, clear);
-    return <SettingsPage />;
+    return <SettingsPage result={search} onShown={clear} />;
   },
 });
 

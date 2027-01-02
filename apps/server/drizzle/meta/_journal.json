@@ -253,6 +253,13 @@
       "when": 1797393996660,
       "tag": "0035_handbook_published_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798827246135,
+      "tag": "0036_simple_madripoor",
+      "breakpoints": true
     }
   ]
 }

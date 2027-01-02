@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { MODULES } from "@hub/shared/api/modules";
 import {
   HIGHLIGHT_END,
@@ -42,7 +42,9 @@ const LANGUAGES = ["english", "german", "simple"] as const;
 /** Most words of a query that count one by one, after the common ones went. */
 const MAX_WORDS = 12;
 
-type Row = typeof knowledgeDocuments.$inferSelect;
+/** The columns a search reads: not the search data, which is larger than the text it is made from. */
+const { searchVector: _searchVector, ...rowColumns } = getTableColumns(knowledgeDocuments);
+type Row = Omit<typeof knowledgeDocuments.$inferSelect, "searchVector">;
 
 /** The sources of modules that are off. */
 export async function hiddenSources(db: DbOrTx): Promise<string[]> {
@@ -172,9 +174,15 @@ type Found = { row: Row; snippet: string | null; precise: boolean };
  * Documents with some of the words count too, so that a question finds the
  * documents that answer it: an exact reference (`LB-12`) first, then
  * documents with every word (or the quoted phrase), then by how many of the
- * words they have, then `ts_rank`.
+ * words they have, then `ts_rank`. Without `snippets`, they come without a text to show.
  */
-async function byWords(db: DbOrTx, query: string, limit: number, scope: Scope): Promise<Found[]> {
+async function byWords(
+  db: DbOrTx,
+  query: string,
+  limit: number,
+  scope: Scope,
+  snippets = true,
+): Promise<Found[]> {
   const all = sql`(${tsQuery(query)})`;
   const words = await searchWords(db, query);
   const any = words.length > 0 ? sql`(${sql.join(words.map(wordQuery), sql` || `)})` : all;
@@ -187,25 +195,39 @@ async function byWords(db: DbOrTx, query: string, limit: number, scope: Scope): 
         )})`
       : sql`0`;
   const ref = query.trim().toUpperCase();
-  const isRef = sql`upper(coalesce(${knowledgeDocuments.ref}, '')) = ${ref}`;
+  // As in knowledge_documents_ref_idx; NULL for a document without a reference.
+  const isRef = sql`upper(${knowledgeDocuments.ref}) = ${ref}`;
   const headline = `StartSel=${HIGHLIGHT_START}, StopSel=${HIGHLIGHT_END}, MaxWords=35, MinWords=12, ShortWord=2, MaxFragments=1, FragmentDelimiter=" … "`;
   const score = sql<number>`(case when ${isRef} then 100 else 0 end)
     + (case when ${vector} @@ ${all} then 1 else 0 end) + ${matched}
     + ts_rank(${vector}, ${any})`;
   // The summary, unless only the whole text has the words (an answer deep in a page).
   const inSummary = sql`(${textVector(sql`${knowledgeDocuments.title} || ' ' || ${knowledgeDocuments.summary}`)}) @@ ${any}`;
-  const inBody = sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`;
+  // The body's words in the index (weight C): splitting every body into words again took most of a
+  // search. Only single words: a phrase, which a query without `words` may hold, needs their places
+  // in the body, which the index does not keep in full.
+  const inBody =
+    words.length === 0
+      ? sql`(${textVector(sql`${knowledgeDocuments.body}`)}) @@ ${any}`
+      : sql`ts_filter(${vector}, '{c}') @@ ${any}`;
   const text = sql`case when ${knowledgeDocuments.summary} = '' or (not ${inSummary} and ${inBody}) then ${knowledgeDocuments.body} else ${knowledgeDocuments.summary} end`;
-  return db
-    .select({
-      row: knowledgeDocuments,
-      snippet: sql<string | null>`ts_headline(${LANGUAGES[0]}::regconfig, ${text}, ${any}, ${headline})`,
-      precise: sql<boolean>`(${vector} @@ ${all} or ${isRef})`,
-    })
-    .from(knowledgeDocuments)
-    .where(and(sql`(${vector} @@ ${any} or ${vector} @@ ${all} or ${isRef})`, visible(scope)))
-    .orderBy(desc(score), desc(knowledgeDocuments.date))
-    .limit(limit);
+  return db.transaction(async (tx) => {
+    // PostgreSQL does not count what reading the search data of every document
+    // costs, so it would often read the whole table instead of the index.
+    await tx.execute(sql`set local random_page_cost = 1.1`);
+    return tx
+      .select({
+        row: rowColumns,
+        snippet: snippets
+          ? sql<string | null>`ts_headline(${LANGUAGES[0]}::regconfig, ${text}, ${any}, ${headline})`
+          : sql<string | null>`null`,
+        precise: sql<boolean>`coalesce(${vector} @@ ${all} or ${isRef}, false)`,
+      })
+      .from(knowledgeDocuments)
+      .where(and(sql`(${vector} @@ ${any} or ${vector} @@ ${all} or ${isRef})`, visible(scope)))
+      .orderBy(desc(score), desc(knowledgeDocuments.date))
+      .limit(limit);
+  });
 }
 
 /*
@@ -223,7 +245,7 @@ async function byMeaning(
   const matches = await semanticMatches(db, query, limit * 2, visible(scope), signal);
   if (matches.length === 0) return [];
   const rows = await db
-    .select()
+    .select(rowColumns)
     .from(knowledgeDocuments)
     .where(
       and(
@@ -396,7 +418,7 @@ export async function strongMatches<K extends string>(
   const [named, titled, words, meaning] = await Promise.all([
     refs.length || paths.length
       ? db
-          .select()
+          .select(rowColumns)
           .from(knowledgeDocuments)
           .where(
             and(
@@ -410,9 +432,11 @@ export async function strongMatches<K extends string>(
       : Promise.resolve([]),
     // Only the title's words, so that none of it reads as search syntax ("or", quotes).
     searchWords(db, text.title).then((titleWords) =>
-      titleWords.length >= 2 ? byWords(db, titleWords.join(" "), limit * 4 * wanted.length, scope) : [],
+      titleWords.length >= 2
+        ? byWords(db, titleWords.join(" "), limit * 4 * wanted.length, scope, false)
+        : [],
     ),
-    config().semantic ? byWords(db, whole, 20, scope) : Promise.resolve([]),
+    config().semantic ? byWords(db, whole, 20, scope, false) : Promise.resolve([]),
     semanticMatches(db, whole, 20, visible(scope), signal),
   ]);
   const near = new Set(meaning.map((match) => match.documentId));

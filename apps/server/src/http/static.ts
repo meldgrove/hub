@@ -16,8 +16,12 @@ export function webApp() {
     "/assets/*",
     serveStatic({
       root: relativeRoot,
+      // The .br and .gz copies the build wrote (scripts/compress-assets.mjs).
+      precompressed: true,
       onFound: (_path, c) => {
         c.header("cache-control", "public, max-age=31536000, immutable");
+        // Also without a copy to send: a shared cache must not give one client's answer to all.
+        c.header("vary", "Accept-Encoding");
       },
     }),
   );

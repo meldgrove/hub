@@ -10,7 +10,7 @@ import { discardUnsavedInput, hasUnsavedInput } from "@/app/unsaved-input";
 import { meQuery } from "@/hooks/use-me";
 import { defineMessages, useT } from "@/i18n";
 import { apiUrl, setUnauthorizedHandler, stopRequests } from "@/lib/api";
-import { startOver } from "@/lib/auth-client";
+import { startOver } from "@/lib/session";
 
 const messages = defineMessages({
   en: {

@@ -6,6 +6,7 @@ import type { SourceState } from "@hub/shared/api/overview";
 import type { Role } from "@hub/shared/roles";
 import type { Locale } from "@/i18n";
 import { useMe } from "@/hooks/use-me";
+import { loadCode } from "@/lib/lazy";
 
 /** A text in every language, for parts the frame shows (sidebars, administration). */
 export type Labels = Record<Locale, string>;
@@ -110,4 +111,19 @@ export function useModules(): WebModule[] {
   const all = useContext(ModulesContext);
   const { modules } = useMe();
   return all.filter((module) => module.core || modules.includes(module.id));
+}
+
+/**
+ * Loads the code of the cards and sections a page shows, from the active
+ * modules, all at once: a page's `loader` calls it, so they show together
+ * with the page. `active`: `modules` of `/me`.
+ */
+export function loadParts(
+  modules: readonly WebModule[],
+  active: readonly ModuleId[],
+  parts: (module: WebModule) => readonly object[],
+) {
+  return loadCode(
+    modules.filter((module) => module.core || active.includes(module.id)).flatMap((module) => parts(module)),
+  );
 }

@@ -1,9 +1,9 @@
 import { UpdatesController } from "@meldgrove/ui/updates/core";
 import { expect, it, vi } from "vitest";
-import { verifyPasskey } from "./auth-client";
+import { verifyPasskey } from "./session";
 import { updateTransport } from "./update-transport";
 
-vi.mock("./auth-client", () => ({ verifyPasskey: vi.fn() }));
+vi.mock("./session", () => ({ verifyPasskey: vi.fn() }));
 
 it.each([true, false])(
   "prompts once without replaying the install and stops on real access loss (verification starts: %s)",

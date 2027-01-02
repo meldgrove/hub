@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type {
   LogList,
@@ -41,21 +47,26 @@ export function useUnlogged() {
   });
 }
 
+export const logsQuery = infiniteQueryOptions({
+  queryKey: meetingKeys.logs,
+  queryFn: ({ signal, pageParam }) => api.get<LogList>("/meetings/logs", { page: pageParam }, signal),
+  initialPageParam: 1,
+  getNextPageParam: (last, pages) => (last.more ? pages.length + 1 : undefined),
+});
+
 export function useLogs() {
-  return useInfiniteQuery({
-    queryKey: meetingKeys.logs,
-    queryFn: ({ signal, pageParam }) => api.get<LogList>("/meetings/logs", { page: pageParam }, signal),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (last.more ? pages.length + 1 : undefined),
-  });
+  return useInfiniteQuery(logsQuery);
 }
 
-export function useLog(id: string) {
-  return useQuery({
+export const logQuery = (id: string) =>
+  queryOptions({
     queryKey: meetingKeys.log(id),
     queryFn: ({ signal }) =>
       api.get<MeetingLog>(`/meetings/logs/${encodeURIComponent(id)}`, { history: "omit" }, signal),
   });
+
+export function useLog(id: string) {
+  return useQuery(logQuery(id));
 }
 
 export function useLogHistory(id: string, enabled: boolean) {

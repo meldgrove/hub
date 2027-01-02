@@ -2,12 +2,13 @@ import { createBrowserHistory } from "@tanstack/react-router";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { authClient, finishSignOut } from "@/lib/auth-client";
+import { endSession, finishSignOut } from "@/lib/session";
 import { openApp, startServer } from "@/test-app";
 
-vi.mock("@/lib/auth-client", () => ({
-  authClient: { signOut: vi.fn(() => Promise.resolve({ data: null })) },
+vi.mock("@/lib/session", () => ({
+  endSession: vi.fn(() => Promise.resolve(null)),
   finishSignOut: vi.fn(),
+  startOver: vi.fn(),
 }));
 
 const options = { teams: [], tags: [], people: [], ownerTeamIds: [], today: "2026-12-15" };
@@ -56,9 +57,9 @@ it("asks before the person signs out", async () => {
     return screen.findByRole("alertdialog", { name: "Leave without saving?" });
   };
   await userEvent.click(within(await signOut()).getByRole("button", { name: "Cancel" }));
-  expect(authClient.signOut).not.toHaveBeenCalled();
+  expect(endSession).not.toHaveBeenCalled();
   expect(field).toHaveValue("Typed for an hour");
   await userEvent.click(within(await signOut()).getByRole("button", { name: "Leave" }));
   await waitFor(() => expect(finishSignOut).toHaveBeenCalled());
-  expect(authClient.signOut).toHaveBeenCalledTimes(1);
+  expect(endSession).toHaveBeenCalledTimes(1);
 });
