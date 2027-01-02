@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   EntryHistory,
   EntryRef,
@@ -29,20 +29,25 @@ export const logbookKeys = {
   settings: ["logbook", "admin", "settings"] as const,
 };
 
-export function useTimeline(query: TimelineQuery) {
-  return useQuery({
+export const timelineQuery = (query: TimelineQuery) =>
+  queryOptions({
     queryKey: logbookKeys.timeline(query),
     queryFn: ({ signal }) => api.get<Timeline>("/logbook/timeline", { ...query }, signal),
-    placeholderData: keepPreviousData,
   });
+
+export function useTimeline(query: TimelineQuery) {
+  return useQuery({ ...timelineQuery(query), placeholderData: keepPreviousData });
 }
 
-export function useEntry(ref: string) {
-  return useQuery({
+export const entryQuery = (ref: string) =>
+  queryOptions({
     queryKey: logbookKeys.entry(ref),
     queryFn: ({ signal }) =>
       api.get<EntryDetail>(`/logbook/entries/${encodeURIComponent(ref)}`, undefined, signal),
   });
+
+export function useEntry(ref: string) {
+  return useQuery(entryQuery(ref));
 }
 
 export function useHistory(ref: string) {

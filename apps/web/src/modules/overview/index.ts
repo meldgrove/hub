@@ -1,14 +1,29 @@
 import { createRoute } from "@tanstack/react-router";
-import type { WebModule } from "@/app/modules";
+import { loadParts, type WebModule } from "@/app/modules";
+import { meQuery } from "@/hooks/use-me";
+import { lazyComponent, loadCode } from "@/lib/lazy";
 import { appRoute } from "@/routes/app";
 import { CalmButton } from "./calm-button";
-import { OverviewPage } from "./overview-page";
-import { MyTasksPage } from "./tasks-page";
+
+const OverviewPage = lazyComponent(() => import("./overview-page"), "OverviewPage");
+const MyTasksPage = lazyComponent(() => import("./tasks-page"), "MyTasksPage");
 
 /** The start page: the day at a glance. */
 const homeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
+  loader: async ({ context }) => {
+    const { modules } = await context.queryClient.ensureQueryData(meQuery);
+    await Promise.all([
+      loadCode([OverviewPage]),
+      loadParts(context.modules, modules, ({ overview = [], agenda = [] }) => [
+        ...overview.map((part) => part.Component),
+        ...agenda.flatMap(({ Title, Action, State, Details }) =>
+          [Title, Action, State, Details].filter((part) => part !== undefined),
+        ),
+      ]),
+    ]);
+  },
   component: OverviewPage,
 });
 
@@ -16,6 +31,13 @@ const homeRoute = createRoute({
 const tasksRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/tasks",
+  loader: async ({ context }) => {
+    const { modules } = await context.queryClient.ensureQueryData(meQuery);
+    await Promise.all([
+      loadCode([MyTasksPage]),
+      loadParts(context.modules, modules, ({ tasks = [] }) => tasks.map((part) => part.Component)),
+    ]);
+  },
   component: MyTasksPage,
 });
 

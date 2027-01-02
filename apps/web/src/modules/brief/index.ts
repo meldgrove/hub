@@ -1,6 +1,8 @@
 import type { WebModule } from "@/app/modules";
-import { BriefCard } from "./brief-card";
-import { BriefSettingsCard } from "./brief-settings-card";
+import { lazyComponent } from "@/lib/lazy";
+
+const BriefCard = lazyComponent(() => import("./brief-card"), "BriefCard");
+const BriefSettingsCard = lazyComponent(() => import("./brief-settings-card"), "BriefSettingsCard");
 
 /** A short summary of each person's day by the installation's AI model. */
 export const briefModule: WebModule = {

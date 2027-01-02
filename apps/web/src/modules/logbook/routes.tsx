@@ -4,13 +4,18 @@ import { z } from "zod";
 import { timelineQuerySchema, type TimelineQuery } from "@hub/shared/api/logbook";
 import { adminModuleRoute } from "@/routes/admin";
 import { moduleRoute, requireRole } from "@/routes/app";
-import { LogbookAdminPage } from "./admin-page";
-import { DecidePage } from "./decide-page";
-import { EntryPage } from "./entry-page";
-import { HistoryPage } from "./history-page";
-import { EditEntryPage, NewEntryPage } from "./log-form";
-import { NewProposalPage } from "./proposal-form";
-import { TimelinePage } from "./timeline-page";
+import { code, lazyComponent, loadCode } from "@/lib/lazy";
+import { entryQuery, timelineQuery } from "./api";
+
+// Every page loads on demand, in its own file (`lib/lazy.ts`).
+const TimelinePage = lazyComponent(() => import("./timeline-page"), "TimelinePage");
+const NewEntryPage = lazyComponent(() => import("./log-form"), "NewEntryPage");
+const EditEntryPage = lazyComponent(() => import("./log-form"), "EditEntryPage");
+const NewProposalPage = lazyComponent(() => import("./proposal-form"), "NewProposalPage");
+const EntryPage = lazyComponent(() => import("./entry-page"), "EntryPage");
+const HistoryPage = lazyComponent(() => import("./history-page"), "HistoryPage");
+const DecidePage = lazyComponent(() => import("./decide-page"), "DecidePage");
+const LogbookAdminPage = lazyComponent(() => import("./admin-page"), "LogbookAdminPage");
 
 const shape = timelineQuerySchema.shape;
 
@@ -20,7 +25,6 @@ const logbookRoute = moduleRoute("logbook");
 const timelineRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook",
-  beforeLoad: requireRole("member"),
   // A bad value in the address drops that filter instead of failing the page.
   validateSearch: z.object({
     q: shape.q.catch(undefined),
@@ -37,6 +41,12 @@ const timelineRoute = createRoute({
     to: shape.to.catch(undefined),
     page: shape.page.catch(undefined),
   }),
+  beforeLoad: async ({ context, search, preload }) => {
+    await requireRole("member")({ context });
+    // Reads the entries while the page's code loads (never on hover, see `lib/lazy.ts`).
+    if (!preload) void context.queryClient.prefetchQuery(timelineQuery(search));
+  },
+  loader: code(TimelinePage),
   component: function TimelineRoute() {
     const query = timelineRoute.useSearch();
     const navigate = timelineRoute.useNavigate();
@@ -62,6 +72,7 @@ const newEntryRoute = createRoute({
       .optional()
       .catch(undefined),
   }),
+  loader: code(NewEntryPage),
   component: function NewEntryRoute() {
     const { type, title, decision, link } = newEntryRoute.useSearch();
     return <NewEntryPage type={type} prefill={{ title, decision, link }} />;
@@ -72,6 +83,7 @@ const proposeRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/propose",
   beforeLoad: requireRole("member"),
+  loader: code(NewProposalPage),
   component: NewProposalPage,
 });
 
@@ -88,6 +100,10 @@ const entryRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/$ref",
   beforeLoad: requireRole("member"),
+  loader: ({ context, params, preload }) => {
+    if (!preload) void context.queryClient.prefetchQuery(entryQuery(params.ref));
+    return loadCode([EntryPage]);
+  },
   component: function EntryRoute() {
     const { ref } = entryRoute.useParams();
     return <EntryPage key={ref} entryRef={ref} />;
@@ -98,6 +114,7 @@ const editRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/$ref/edit",
   beforeLoad: requireRole("member"),
+  loader: code(EditEntryPage),
   component: function EditRoute() {
     const { ref } = editRoute.useParams();
     return <EditEntryPage key={ref} entryRef={ref} />;
@@ -108,6 +125,7 @@ const historyRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/$ref/history",
   beforeLoad: requireRole("member"),
+  loader: code(HistoryPage),
   component: function HistoryRoute() {
     const { ref } = historyRoute.useParams();
     return <HistoryPage key={ref} entryRef={ref} />;
@@ -118,6 +136,7 @@ const decideRoute = createRoute({
   getParentRoute: () => logbookRoute,
   path: "/logbook/$ref/decide",
   beforeLoad: requireRole("member"),
+  loader: code(DecidePage),
   component: function DecideRoute() {
     const { ref } = decideRoute.useParams();
     return <DecidePage key={ref} entryRef={ref} />;
@@ -130,6 +149,7 @@ const logbookAdminRoute = adminModuleRoute("logbook");
 const settingsRoute = createRoute({
   getParentRoute: () => logbookAdminRoute,
   path: "/admin/logbook",
+  loader: code(LogbookAdminPage),
   component: LogbookAdminPage,
 });
 

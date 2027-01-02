@@ -4,7 +4,7 @@ import type { ModuleId } from "@hub/shared/api/modules";
 import { hasRole, type Role } from "@hub/shared/roles";
 import { ApiError } from "@/lib/api";
 import { meQuery } from "@/hooks/use-me";
-import { AppLayout } from "@/components/layout/app-layout";
+import { AppLayout, loadFrame } from "@/components/layout/app-layout";
 import { rootRoute } from "./root";
 
 /** `beforeLoad` of the signed-in areas: loads the signed-in person and sends everyone else to the sign-in page. */
@@ -34,6 +34,7 @@ export const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "app",
   beforeLoad: requireSignIn,
+  loader: loadFrame,
   component: AppLayout,
 });
 

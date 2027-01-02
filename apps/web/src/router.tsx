@@ -21,7 +21,7 @@ export function createAppRouter(options: { history?: RouterHistory; queryClient?
   return createRouter({
     routeTree,
     history: options.history,
-    context: { queryClient: options.queryClient ?? queryClient },
+    context: { queryClient: options.queryClient ?? queryClient, modules: MODULES },
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     defaultPendingComponent: () => <LoadingState />,

@@ -1,6 +1,8 @@
 import type { WebModule } from "@/app/modules";
-import { ConnectedAppsCard } from "./apps-card";
+import { lazyComponent } from "@/lib/lazy";
 import { activityRoute, consentRoute, serviceTokensRoute } from "./routes";
+
+const ConnectedAppsCard = lazyComponent(() => import("./apps-card"), "ConnectedAppsCard");
 
 /**
  * AI apps and bots (core): connecting Claude, Le Chat or ChatGPT (consent

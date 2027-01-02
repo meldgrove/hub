@@ -1,20 +1,21 @@
 import { appIcons } from "@/app-icons";
-import { updateTransport } from "@/lib/update-transport";
 import { useApplications } from "@/hooks/use-switcher";
+import type { QueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Search, ShieldCheck, X } from "lucide-react";
 import { hasRole } from "@hub/shared/roles";
 import { isExternalPath, type SearchResults } from "@hub/shared/api/search";
 import type { PeopleList } from "@hub/shared/api/users";
 import { AppFrame, type FrameLink, type NavGroup, type SearchResult } from "@meldgrove/ui/app-frame";
-import { UpdateButton, UpdatesProvider } from "@meldgrove/ui/updates";
+import { LoadingState } from "@meldgrove/ui/states";
 import { Button, buttonVariants } from "@meldgrove/ui/button";
 import { cn } from "@meldgrove/ui/utils";
-import { useMe } from "@/hooks/use-me";
+import { meQuery, useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
-import { authClient, finishSignOut } from "@/lib/auth-client";
+import { lazyComponent, loadCode } from "@/lib/lazy";
+import { endSession, finishSignOut } from "@/lib/session";
 import { useAuthConfig } from "@/lib/auth-config";
 import { clearForSignOut } from "@/lib/query";
 import { browserLocale, browserTimeZone, useLocale, useT } from "@/i18n";
@@ -28,6 +29,15 @@ import { useRoleLabel } from "@/lib/labels";
 import { useUpdateMe } from "@/hooks/use-update-me";
 
 const DEFAULT_APP_NAME = "Hub";
+
+const Updates = lazyComponent(() => import("./updates"), "Updates");
+const UpdateButton = lazyComponent(() => import("./updates"), "UpdateButton");
+
+/** Loads the code of the frame that only some people need: updates, for superadmins. */
+export async function loadFrame({ context }: { context: { queryClient: QueryClient } }) {
+  const me = await context.queryClient.ensureQueryData(meQuery);
+  if (hasRole(me.role, "superadmin")) await loadCode([Updates, UpdateButton]);
+}
 
 /** TanStack Router's link for the frame: every other prop goes on to the <a>. */
 // `exact`: otherwise TanStack marks every link the address starts with as the current page
@@ -136,10 +146,10 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
   };
 
   const signOut = async () => {
-    const result = await authClient.signOut({ disableRedirect: true });
+    const data = await endSession();
     clearCalmMode();
     clearForSignOut();
-    finishSignOut(result.data);
+    finishSignOut(data);
   };
 
   const adminHref = area === "hub" && hasRole(me.role, "admin") ? "/admin" : undefined;
@@ -218,15 +228,11 @@ function HubFrame({ area }: { area: "hub" | "admin" }) {
     </AppFrame>
   );
   return hasRole(me.role, "superadmin") ? (
-    <UpdatesProvider
-      appName={appName}
-      project="hub"
-      transport={updateTransport}
-      storageKey={"meldgrove.updates.hub." + me.id}
-      guideUrl="https://github.com/meldgrove/hub/blob/main/docs/deployment.md#automatic-updates"
-    >
-      {frame}
-    </UpdatesProvider>
+    <Suspense fallback={<LoadingState />}>
+      <Updates appName={appName} personId={me.id}>
+        {frame}
+      </Updates>
+    </Suspense>
   ) : (
     frame
   );

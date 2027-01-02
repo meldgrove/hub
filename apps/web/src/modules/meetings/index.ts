@@ -1,6 +1,8 @@
 import type { WebModule } from "@/app/modules";
-import { MeetingsCard } from "./meetings-card";
+import { lazyComponent } from "@/lib/lazy";
 import { adminRoutes, routes } from "./routes";
+
+const MeetingsCard = lazyComponent(() => import("./meetings-card"), "MeetingsCard");
 
 export { useMeetingsOverview } from "./api";
 

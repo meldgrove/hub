@@ -1,11 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startOver } from "@/lib/auth-client";
+import { startOver } from "@/lib/session";
 import { later, me, openApp, returnToTab, startServer } from "@/test-app";
 import { changeSet, page, PAGE_ID, space } from "@/modules/handbook/test-data";
 
-vi.mock("@/lib/auth-client", () => ({ startOver: vi.fn() }));
+vi.mock("@/lib/session", () => ({ startOver: vi.fn() }));
 vi.mock("@/modules/handbook/editor/rich-text/rich-text-editor", () => ({
   RichTextEditor: (props: { label: string; value: string; onChange: (value: string) => void }) => (
     <textarea

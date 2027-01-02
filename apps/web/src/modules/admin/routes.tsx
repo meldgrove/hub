@@ -1,13 +1,15 @@
 import { createRoute, redirect, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { UpdatesSettingsCard } from "@meldgrove/ui/updates";
-import { Page, PageHeader } from "@meldgrove/ui/page";
 import { requireRole } from "@/routes/app";
 import { adminRoute } from "@/routes/admin";
-import { AccessPage } from "./access-page";
-import { AiPage } from "./ai-page";
-import { AuditPage } from "./audit-page";
-import { ModulesPage } from "./modules-page";
+import { code, lazyComponent } from "@/lib/lazy";
+
+// Every page loads on demand, in its own file (`lib/lazy.ts`).
+const AccessPage = lazyComponent(() => import("./access-page"), "AccessPage");
+const AiPage = lazyComponent(() => import("./ai-page"), "AiPage");
+const AuditPage = lazyComponent(() => import("./audit-page"), "AuditPage");
+const ModulesPage = lazyComponent(() => import("./modules-page"), "ModulesPage");
+const UpdatesPage = lazyComponent(() => import("./updates-page"), "UpdatesPage");
 
 /** `/admin`, the header's way in, opens the first page. */
 const indexRoute = createRoute({
@@ -24,6 +26,7 @@ const accessRoute = createRoute({
   validateSearch: z.object({
     access: z.enum(["without", "all"]).optional().catch(undefined),
   }),
+  loader: code(AccessPage),
   component: function AccessRoute() {
     const { access } = accessRoute.useSearch();
     const navigate = accessRoute.useNavigate();
@@ -45,6 +48,7 @@ const auditRoute = createRoute({
   validateSearch: z.object({
     page: z.coerce.number().int().min(1).max(100_000).optional().catch(undefined),
   }),
+  loader: code(AuditPage),
   component: function AuditRoute() {
     const { page } = auditRoute.useSearch();
     const navigate = auditRoute.useNavigate();
@@ -61,12 +65,14 @@ const aiRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/ai",
   beforeLoad: requireRole("superadmin"),
+  loader: code(AiPage),
   component: AiPage,
 });
 
 const modulesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/modules",
+  loader: code(ModulesPage),
   component: ModulesPage,
 });
 
@@ -74,12 +80,8 @@ const updatesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/admin/updates",
   beforeLoad: requireRole("superadmin"),
-  component: () => (
-    <Page className="max-w-3xl">
-      <PageHeader title="Updates" />
-      <UpdatesSettingsCard repairCommand="sudo ./meldgrove repair hub" />
-    </Page>
-  ),
+  loader: code(UpdatesPage),
+  component: UpdatesPage,
 });
 export const adminRoutes: AnyRoute[] = [
   indexRoute,

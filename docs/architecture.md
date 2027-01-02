@@ -355,6 +355,10 @@ core searches it.
   full-text search in English, German and word for word. An exact reference
   (`LB-12`) comes first, then documents with every word, then by how many of
   the words they have. The words that matched are marked in the snippet.
+  The query runs in a short transaction with a lower `random_page_cost`:
+  PostgreSQL does not count the cost of reading every document's
+  `search_vector`, so it would often read the whole table instead of the
+  indexes (full text and `upper(ref)`).
 - **By meaning** (with `EMBEDDINGS_URL`, `knowledge/semantic/`): after the
   index job, the worker cuts each new or changed document into passages of
   about 1,200 characters (each with the title in front), has the embedding
@@ -567,11 +571,8 @@ session of the person with that `sub` (`users.directory_id`).
 `apps/web/src/modules/<id>` holds each module's pages, queries and texts
 (`overview` with My tasks, `profile`, `admin`, `connections`, `brief`,
 `logbook`, `meetings`, `handbook`); see [Modules](#modules).
-The Handbook's pages (`/handbook/<space>/<path>`, `/admin/handbook`) load
-lazily, so its editors (Tiptap, CodeMirror) and Markdown rendering stay out
-of the main bundle; its editors take the whole window (the module's
-`rootRoutes`, outside the frame), and old `/s/<space>/<path>` links
-redirect. The administration is an area of its own beside the Hub
+The Handbook's editors take the whole window (the module's `rootRoutes`,
+outside the frame), and old `/s/<space>/<path>` links redirect. The administration is an area of its own beside the Hub
 (`routes/admin.tsx`): its pages at `/admin/…` sit in their own frame with
 a sidebar of the modules' `admin` entries, and its route lets only admins
 in. Admins open it from the right of the Hub's header. The first
@@ -591,6 +592,19 @@ Hub defines navigation, the return link from administration and the
 searchable option picker. Texts come in English and
 German (`defineMessages`); `<UIProvider>` in the root route sets the
 person's language.
+
+The first visit loads only the frame and the page that is open. Every page,
+overview card and agenda part is a file of its own (`lazyComponent` in
+`lib/lazy.ts`), so name them that way in `routes.tsx` and `index.ts`; a
+normal import there puts the code, and large libraries such as the editors
+and Markdown, into the first download. A route's `loader` gets the code
+before the page shows (`code(Page)`), also when a link is hovered, and the
+main pages start reading their data at the same time (`prefetchQuery`),
+but never on hover.
+Small files that several pages share are in one file, `common`
+(`vite.config.ts`). The build stores a Brotli and a gzip copy of each file
+(`scripts/compress-assets.mjs`), which the server sends to browsers that
+accept it; answers of the API are not compressed.
 
 A change in the Handbook shows in many places (trees, recent changes, change
 sets, tags), so every write ends with `refreshHandbook` (`page/queries.ts`):

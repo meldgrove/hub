@@ -3,9 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/main.tsx",
+    "**/*.css"
+  ],
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node ../../scripts/inject-debug-ids.mjs dist",
+    "build": "vite build && node ../../scripts/inject-debug-ids.mjs dist && node ../../scripts/compress-assets.mjs dist/assets",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"

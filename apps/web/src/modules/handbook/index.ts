@@ -1,15 +1,10 @@
-import { createElement, lazy, Suspense } from "react";
 import { GitPullRequestArrow } from "lucide-react";
 import type { WebModule } from "@/app/modules";
-import { ReviewTitle } from "./agenda";
+import { lazyComponent } from "@/lib/lazy";
 import { adminRoutes, rootRoutes, routes } from "./routes";
 
-const LazyTasks = lazy(() => import("./tasks").then((module) => ({ default: module.HandbookTasks })));
-
-/** The section on My tasks, loaded on demand like the pages; nothing shows until it is there. */
-function HandbookTasks() {
-  return createElement(Suspense, { fallback: null }, createElement(LazyTasks));
-}
+const HandbookTasks = lazyComponent(() => import("./tasks"), "HandbookTasks");
+const ReviewTitle = lazyComponent(() => import("./agenda"), "ReviewTitle");
 
 /**
  * The Handbook: spaces of pages for everyone or for teams, their history,

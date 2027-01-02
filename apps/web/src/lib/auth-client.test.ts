@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { authClient, finishSignOut, verifyPasskey } from "./auth-client";
+import { authClient, verifyPasskey } from "./auth-client";
+import { finishSignOut } from "./session";
 
 vi.mock("better-auth/react", () => ({ createAuthClient: () => ({ signIn: { social: vi.fn() } }) }));
 
